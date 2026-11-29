@@ -482,7 +482,7 @@
             if (anyStepped) {
                 const FowTex = (root && root.Dungeon3DFowTex) || (typeof Dungeon3DFowTex !== 'undefined' ? Dungeon3DFowTex : null);
                 if (FowTex && FowTex.isEnabled() && w > 0 && h > 0) {
-                    FowTex.syncFromSmooth(d3d, smooth, w, h, true);
+                    FowTex.syncFromSmooth(d3d, smooth, w, h, Boolean(d3d._fowGpuActive));
                 }
             }
             if (anyStepped && d3d._visMeshes && d3d._visBindCount > 0) {

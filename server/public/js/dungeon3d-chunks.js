@@ -71,7 +71,7 @@
     }
 
     function updateMeshWorldBounds(d3d, minX, maxX, minY, maxY, meshes) {
-        if (!isEnabled() || !d3d || typeof THREE === 'undefined' || !Array.isArray(meshes)) return;
+        if (!d3d || typeof THREE === 'undefined' || !Array.isArray(meshes)) return;
         const cs = d3d.cellSize || 2.0;
         const wallH = (d3d.wallHeight || 3.2) + 5.0;
         const minWx = (minX - 1) * cs;
@@ -80,21 +80,19 @@
         const maxWz = (maxY + 1) * cs;
         for (let i = 0; i < meshes.length; i++) {
             const m = meshes[i];
-            if (!m || !m.geometry) continue;
-            if (!m.geometry.boundingBox) m.geometry.boundingBox = new THREE.Box3();
-            m.geometry.boundingBox.min.set(minWx - (m.position ? m.position.x : 0), -4.0, minWz - (m.position ? m.position.z : 0));
-            m.geometry.boundingBox.max.set(maxWx - (m.position ? m.position.x : 0), wallH, maxWz - (m.position ? m.position.z : 0));
-            if (!m.geometry.boundingSphere) m.geometry.boundingSphere = new THREE.Sphere();
-            m.geometry.boundingBox.getBoundingSphere(m.geometry.boundingSphere);
-            m.frustumCulled = m.count > 0;
+            if (!m) continue;
+            // Never overwrite m.geometry.boundingBox/Sphere (shared unit primitives) or cull dynamic InstancedMesh by stale r=-1 sphere
+            if (!m.boundingBox) m.boundingBox = new THREE.Box3();
+            m.boundingBox.min.set(minWx - (m.position ? m.position.x : 0), -4.0, minWz - (m.position ? m.position.z : 0));
+            m.boundingBox.max.set(maxWx - (m.position ? m.position.x : 0), wallH, maxWz - (m.position ? m.position.z : 0));
+            if (!m.boundingSphere) m.boundingSphere = new THREE.Sphere();
+            m.boundingBox.getBoundingSphere(m.boundingSphere);
+            m.frustumCulled = false;
         }
     }
 
-    function keepVeinDetail(x, y, depth) {
-        if (!isEnabled()) return true;
-        // ~40% thinning of noisy craggy vein clutter while preserving geological bands
-        const h = (((x * 73856093) ^ (y * 19349663) ^ ((depth || 1) * 83492791)) >>> 0) % 10;
-        return h < 6;
+    function keepVeinDetail() {
+        return true;
     }
 
     function applySplitShadows(d3d, canSunShadow) {

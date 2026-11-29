@@ -38,6 +38,7 @@
         const pillarMesh = new THREE.InstancedMesh(pillarGeo, pillarMat, MAX_PILLARS);
         pillarMesh.name = 'DungeonVaultPillars';
         pillarMesh.count = 0;
+        pillarMesh.frustumCulled = false;
         pillarMesh.castShadow = true;
         pillarMesh.receiveShadow = true;
         pillarMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -75,6 +76,7 @@
         const decalMesh = new T.InstancedMesh(decalGeo, decalMat, MAX_DECALS);
         decalMesh.name = 'DungeonFloorDecals';
         decalMesh.count = 0;
+        decalMesh.frustumCulled = false;
         decalMesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAX_DECALS * 3).fill(1), 3);
         decalMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
         d3d.scene.add(decalMesh);
@@ -91,6 +93,7 @@
         const hazMesh = new T.InstancedMesh(hazGeo, hazMat, MAX_HAZARDS);
         hazMesh.name = 'DungeonHazardClouds';
         hazMesh.count = 0;
+        hazMesh.frustumCulled = false;
         hazMesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAX_HAZARDS * 3).fill(1), 3);
         hazMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
         d3d.scene.add(hazMesh);

@@ -179,6 +179,15 @@ async function run() {
                         return origRender.apply(this, a);
                     };
                 }
+                const worldMeshes = [
+                    d3d.wallMesh, d3d.permWallMesh, d3d.floorMesh, d3d.ceilingMesh,
+                    d3d.magmaMesh, d3d.quartzMesh, d3d.goldVeinMesh, d3d.gemVeinMesh,
+                    d3d._w6dSystems && d3d._w6dSystems.pillarMesh,
+                    d3d._w6dSystems && d3d._w6dSystems.decalMesh,
+                    d3d._w6dSystems && d3d._w6dSystems.hazMesh
+                ].filter(Boolean);
+                const badCull = worldMeshes.filter((m) => m.frustumCulled !== false).length;
+                const badGeoBounds = worldMeshes.filter((m) => m.geometry && m.geometry.boundingSphere && m.geometry.boundingSphere.radius > 10).length;
                 if (typeof d3d.setCameraYaw === 'function') d3d.setCameraYaw((d3d.yaw || 0) + 0.5, true);
                 if (app.terminal && typeof app.terminal.setCameraFacing === 'function') app.terminal.setCameraFacing((d3d.yaw || 0));
                 if (app.terminal && origRender) app.terminal.render = origRender;
@@ -188,12 +197,16 @@ async function run() {
                     sigMatch: d3d._lastTerrainSig === sigBefore,
                     crtRedrawDelta: crtCalls,
                     facingDirty: app.terminal ? Boolean(app.terminal._facingDirty) : true,
+                    badCull,
+                    badGeoBounds,
                     txySent,
                     isV2: Boolean(window.THREE && window.THREE.IS_THREE_V2)
                 };
             })()`);
             assert.strictEqual(check.crtRedrawDelta, 0, `${realm}: expected 0 hidden CRT redraws on camera yaw, got ${check.crtRedrawDelta}`);
             assert.strictEqual(check.facingDirty, true, `${realm}: expected terminal._facingDirty === true when hidden CRT rotates`);
+            assert.strictEqual(check.badCull, 0, `${realm}: world/vein/decal InstancedMesh must keep frustumCulled=false`);
+            assert.strictEqual(check.badGeoBounds, 0, `${realm}: unit-primitive geometry.boundingSphere must stay uncorrupted`);
             assert.strictEqual(check.txySent, true, `${realm}: sendTargetXY failed`);
             assert.strictEqual(check.isV2, true, `${realm}: expected Three.js r187 active`);
             console.log(`[SoakWave6] PASS realm=${realm} (3D play, targetxy=${check.txySent}, crtDelta=0)`);

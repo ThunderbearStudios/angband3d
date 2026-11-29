@@ -600,6 +600,39 @@ async function main() {
             assert.strictEqual(jsErrors.length, 0, 'In-game JS errors: ' + jsErrors.join('; '));
             assert.strictEqual(consoleErrors.length, 0, 'In-game console errors: ' + consoleErrors.join('; '));
 
+            const wallVisGuard = await playCdp.evaluate(`(() => {
+                const d = window.__app?.dungeon;
+                if (!d) return { ok: false, reason: 'missing dungeon' };
+                const meshes = [
+                    d.wallMesh, d.permWallMesh, d.floorMesh, d.ceilingMesh,
+                    d.magmaMesh, d.quartzMesh, d.goldVeinMesh, d.gemVeinMesh,
+                    d._w6dSystems && d._w6dSystems.pillarMesh,
+                    d._w6dSystems && d._w6dSystems.decalMesh,
+                    d._w6dSystems && d._w6dSystems.hazMesh
+                ].filter(Boolean);
+                const badCull = meshes.filter((m) => m.frustumCulled !== false).map((m) => m.name || m.type);
+                const badGeoBounds = meshes.filter((m) => m.geometry && m.geometry.boundingSphere && m.geometry.boundingSphere.radius > 10).map((m) => m.name || m.type);
+                const culledDirs = [];
+                const origYaw = d.yaw || 0;
+                for (let deg = 0; deg < 360; deg += 45) {
+                    if (typeof d.setCameraYaw === 'function') d.setCameraYaw(deg * Math.PI / 180, true);
+                    d.camera?.updateMatrixWorld?.();
+                    const fr = new THREE.Frustum();
+                    if (d.camera?.projectionMatrix && d.camera?.matrixWorldInverse) {
+                        fr.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(d.camera.projectionMatrix, d.camera.matrixWorldInverse));
+                        for (const m of meshes) {
+                            if (m.count > 0 && m.frustumCulled && !fr.intersectsObject(m)) culledDirs.push((m.name || m.type) + '@' + deg);
+                        }
+                    }
+                }
+                if (typeof d.setCameraYaw === 'function') d.setCameraYaw(origYaw, true);
+                return { ok: true, checked: meshes.length, badCull, badGeoBounds, culledDirs };
+            })()`);
+            assert.strictEqual(wallVisGuard.ok, true, 'Missing dungeon during 360 wall check');
+            assert.strictEqual(wallVisGuard.badCull.length, 0, `InstancedMesh frustumCulled must be false: ${wallVisGuard.badCull.join(', ')}`);
+            assert.strictEqual(wallVisGuard.badGeoBounds.length, 0, `Shared unit geometry boundingSphere corrupted: ${wallVisGuard.badGeoBounds.join(', ')}`);
+            assert.strictEqual(wallVisGuard.culledDirs.length, 0, `Walls/floors culled at angles: ${wallVisGuard.culledDirs.join(', ')}`);
+
             const modelChecks = await playCdp.evaluate(`(async () => {
                 const d3d = window.__app?.dungeon;
                 const loader = d3d?._getGltfLoader?.();
