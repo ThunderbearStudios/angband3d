@@ -476,12 +476,29 @@ ${moduleEntries.join(',\n')}
                 const raw = String(rawCmd || '');
                 const line = raw.trim();
                 if (!line) return [];
+                if (line === 'delta on') {
+                    engine.deltaMode = true;
+                    return [{ t: 'ok', detail: 'delta_on' }];
+                }
+                if (line === 'delta off') {
+                    engine.deltaMode = false;
+                    return [{ t: 'ok', detail: 'delta_off' }];
+                }
                 if (line === 'save') {
                     const ok = engine.saveGame();
                     return [{ t: 'ok', detail: 'saved', ok: ok !== false }];
                 }
                 if (line === 'frame') {
-                    return [engine.buildFrame()];
+                    return [engine.buildFrame(true)];
+                }
+                if (line.startsWith('target_xy ') || line.startsWith('targetxy ')) {
+                    const parts = line.replace(/^target_?xy\\s+/, '').trim().split(/\\s+/);
+                    const tx = parseInt(parts[0], 10);
+                    const ty = parseInt(parts[1], 10);
+                    if (Number.isFinite(tx) && Number.isFinite(ty) && typeof engine.setTargetXY === 'function' && engine.setTargetXY(tx, ty)) {
+                        return [engine.buildFrame(true), { t: 'ok', detail: 'target_xy' }];
+                    }
+                    return [{ t: 'error', detail: 'bad target_xy' }];
                 }
                 if (line === 'quit' || line === 'exit') {
                     if (engine.state && engine.state.phase !== 'setup') {

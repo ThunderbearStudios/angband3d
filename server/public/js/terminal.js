@@ -48,11 +48,25 @@ class WebTerminal {
         this.setupZoomControls();
     }
 
+    _isContainerVisible() {
+        if (typeof document === 'undefined' || !this.canvas) return true;
+        if (this.canvas.id === 'death-terminal-canvas') return true;
+        const container = document.getElementById('terminal-container');
+        if (!container) return true;
+        if (container.classList && container.classList.contains('hidden')) return false;
+        if (container.style && container.style.display === 'none') return false;
+        if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+            if (window.getComputedStyle(container).display === 'none') return false;
+        }
+        return true;
+    }
+
     setCameraFacing(yaw) {
         if (typeof yaw !== 'number' || isNaN(yaw)) return;
         const sector = Math.round((((yaw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / (Math.PI / 4)) % 8;
         if (this.facingSector === sector && Math.abs((this.cameraYaw || 0) - yaw) < 0.001) return;
         this.cameraYaw = yaw; this.facingSector = sector;
+        if (!this._isContainerVisible()) { this._facingDirty = true; return; }
         if (this.lastTermData) this.render(this.lastTermData);
     }
 
@@ -738,6 +752,7 @@ class WebTerminal {
         if (!termData || !termData.rows) return;
         this.lastTermData = termData;
         this.lastRows = termData.rows;
+        this._facingDirty = false;
 
         const app = (typeof window !== 'undefined' && (window.app || window.__app)) || null;
         const effFrame = app?.currentFrame || app?.lastFrame || app?.getLastFrame?.() || (typeof window !== 'undefined' && window.__lastFrame) || null;

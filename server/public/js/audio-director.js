@@ -399,6 +399,10 @@
         case 'menuNav': return engine.synthMenuNav();
         case 'menuSelect': return engine.synthMenuSelect();
         case 'menuOpen': return engine.synthMenuOpen();
+        case 'silqSong': return engine.synthLevelUp();
+        case 'brogueHazard': return engine.synthElementalSpell('poison');
+        case 'dcssBranch': return engine.synthDungeonHorn();
+        case 'nethackChime': return engine.synthHeal();
         default: return null;
       }
     }

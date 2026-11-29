@@ -14,7 +14,8 @@
 })(typeof window !== 'undefined' ? window : globalThis, function (root) {
     'use strict';
 
-    const POLYHAVEN_KTX2_RE = /\/assets\/polyhaven\/textures\/([^/?#]+)\/(diff|nor_gl|arm)\.jpg(?:\?([^#]*))?$/i;
+    const POLYHAVEN_KTX2_RE = /\/assets\/polyhaven\/textures\/([^/?#]+)\/(diff|nor_gl|arm)\.(?:jpg|webp|png)(?:\?([^#]*))?$/i;
+    const SPRITE_ATLAS_KTX2_RE = /\/assets\/sprites\/(?:monsters|items)\/(?:monster|item)_(?:atlas|normal)\.(?:webp|png)(?:\?([^#]*))?$/i;
     const PMREM_LRU_CAP = 8;
 
     const BIOME_PMREM_PRESETS = Object.freeze({
@@ -38,8 +39,8 @@
 
     function toKtx2Url(url) {
         if (!url || typeof url !== 'string') return null;
-        if (!POLYHAVEN_KTX2_RE.test(url)) return null;
-        return url.replace(/\.(jpg|jpeg|png)(\?[^#]*)?$/i, '.ktx2$2');
+        if (!POLYHAVEN_KTX2_RE.test(url) && !SPRITE_ATLAS_KTX2_RE.test(url)) return null;
+        return url.replace(/\.(jpg|jpeg|png|webp)(\?[^#]*)?$/i, '.ktx2$2');
     }
 
     function ensureKtx2Loader(d3d) {
@@ -66,7 +67,7 @@
 
     function loadTexture(d3d, fallbackLoader, url, onLoad, isColorHint) {
         const resolvedUrl = (root && typeof root.__assetUrl === 'function') ? root.__assetUrl(url) : url;
-        const isColor = (isColorHint !== undefined) ? Boolean(isColorHint) : /\/diff\.(?:jpg|png|webp|ktx2)|BaseColor/i.test(url);
+        const isColor = (isColorHint !== undefined) ? Boolean(isColorHint) : /\/diff\.(?:jpg|png|webp|ktx2)|BaseColor|_atlas\.(?:webp|png|ktx2)/i.test(url);
         const ktxUrl = toKtx2Url(resolvedUrl);
         const ktxLoader = ktxUrl ? ensureKtx2Loader(d3d) : null;
 
@@ -138,33 +139,47 @@
                 }
             }
             const pal = BIOME_PMREM_PRESETS[key] || BIOME_PMREM_PRESETS.catacombs;
-            const ew = 128;
-            const eh = 64;
-            const envData = new Uint8Array(ew * eh * 4);
-            for (let y = 0; y < eh; y++) {
-                const v = y / (eh - 1);
-                const skyMix = Math.max(0, 1.0 - v * 2.0);
-                const gndMix = Math.max(0, (v - 0.5) * 2.0);
-                const eqBand = Math.exp(-Math.pow((v - 0.5) * 4.2, 2));
-                for (let x = 0; x < ew; x++) {
-                    const u = x / ew;
-                    const theta = u * Math.PI * 2.0;
-                    const warmLobe = Math.pow(Math.max(0, Math.cos(theta - 0.7)), 3.0) * Math.exp(-Math.pow((v - 0.48) * 3.4, 2));
-                    const coolLobe = Math.pow(Math.max(0, Math.cos(theta + 2.4)), 2.5) * Math.exp(-Math.pow((v - 0.44) * 3.6, 2));
-                    const idx = (y * ew + x) * 4;
-                    for (let c = 0; c < 3; c++) {
-                        const base = pal.horizon[c] * eqBand + pal.skyTop[c] * skyMix + pal.ground[c] * gndMix;
-                        const val = base + pal.keyWarm[c] * warmLobe * 0.72 + pal.fillCool[c] * coolLobe * 0.44;
-                        envData[idx + c] = Math.min(255, Math.max(0, Math.round(val * 255)));
+            const T_compat = getCompat();
+            const isWebGL2 = Boolean(d3d.renderer && d3d.renderer.capabilities && d3d.renderer.capabilities.isWebGL2);
+            const Lights = (root && root.Dungeon3DLights) || (typeof Dungeon3DLights !== 'undefined' ? Dungeon3DLights : null);
+            let eqTex;
+            if (Lights && typeof Lights.createHdrEquirectData === 'function') {
+                const hdr = Lights.createHdrEquirectData(pal, T, isWebGL2);
+                eqTex = hdr.type !== undefined
+                    ? new T.DataTexture(hdr.data, hdr.ew, hdr.eh, T.RGBAFormat, hdr.type)
+                    : new T.DataTexture(hdr.data, hdr.ew, hdr.eh, T.RGBAFormat);
+                eqTex.mapping = T.EquirectangularReflectionMapping;
+                if (hdr.useHalf && T.LinearSRGBColorSpace !== undefined) eqTex.colorSpace = T.LinearSRGBColorSpace;
+                else if (T_compat) T_compat.setTextureColorSpace(eqTex, true);
+                else if (typeof T.sRGBEncoding !== 'undefined') eqTex.encoding = T.sRGBEncoding;
+            } else {
+                const ew = 128;
+                const eh = 64;
+                const envData = new Uint8Array(ew * eh * 4);
+                for (let y = 0; y < eh; y++) {
+                    const v = y / (eh - 1);
+                    const skyMix = Math.max(0, 1.0 - v * 2.0);
+                    const gndMix = Math.max(0, (v - 0.5) * 2.0);
+                    const eqBand = Math.exp(-Math.pow((v - 0.5) * 4.2, 2));
+                    for (let x = 0; x < ew; x++) {
+                        const u = x / ew;
+                        const theta = u * Math.PI * 2.0;
+                        const warmLobe = Math.pow(Math.max(0, Math.cos(theta - 0.7)), 3.0) * Math.exp(-Math.pow((v - 0.48) * 3.4, 2));
+                        const coolLobe = Math.pow(Math.max(0, Math.cos(theta + 2.4)), 2.5) * Math.exp(-Math.pow((v - 0.44) * 3.6, 2));
+                        const idx = (y * ew + x) * 4;
+                        for (let c = 0; c < 3; c++) {
+                            const base = pal.horizon[c] * eqBand + pal.skyTop[c] * skyMix + pal.ground[c] * gndMix;
+                            const val = base + pal.keyWarm[c] * warmLobe * 0.72 + pal.fillCool[c] * coolLobe * 0.44;
+                            envData[idx + c] = Math.min(255, Math.max(0, Math.round(val * 255)));
+                        }
+                        envData[idx + 3] = 255;
                     }
-                    envData[idx + 3] = 255;
                 }
+                eqTex = new T.DataTexture(envData, ew, eh, T.RGBAFormat);
+                eqTex.mapping = T.EquirectangularReflectionMapping;
+                if (T_compat) T_compat.setTextureColorSpace(eqTex, true);
+                else if (typeof T.sRGBEncoding !== 'undefined') eqTex.encoding = T.sRGBEncoding;
             }
-            const eqTex = new T.DataTexture(envData, ew, eh, T.RGBAFormat);
-            eqTex.mapping = T.EquirectangularReflectionMapping;
-            const compat = getCompat();
-            if (compat) compat.setTextureColorSpace(eqTex, true);
-            else if (typeof T.sRGBEncoding !== 'undefined') eqTex.encoding = T.sRGBEncoding;
             eqTex.needsUpdate = true;
 
             try {
@@ -235,7 +250,7 @@
         disposePostFx(d3d);
         const budget = d3d.renderBudget || {};
         const gpuTier = String(budget.gpuTier || 'integrated').toLowerCase();
-        const isAllowedTier = Boolean(d3d._forcePostFx || ((gpuTier === 'performance' || gpuTier === 'ultra') && budget.tier !== 'phone'));
+        const isAllowedTier = Boolean(d3d._forcePostFx || ((gpuTier === 'performance' || gpuTier === 'ultra') && budget.tier !== 'phone') || (gpuTier === 'integrated' && root && root.GRAPHICS_CONFIG && root.GRAPHICS_CONFIG.postFx === true));
         const userEnabled = !(root && root.GRAPHICS_CONFIG && root.GRAPHICS_CONFIG.postFx === false);
         if (!isAllowedTier || !userEnabled) {
             d3d._postFx = { enabled: false, tier: gpuTier, bloomPass: null, gtaoPass: null, composer: null };
@@ -444,6 +459,7 @@ float yasdLavaVoronoi(vec2 x) {
             Promise.resolve(nav.gpu.requestAdapter()).then((adapter) => {
                 if (adapter) {
                     status.adapterFound = true;
+                    status.maxTexture2D = adapter.limits ? adapter.limits.maxTextureDimension2D : 0;
                     status.backend = 'webgl2-fallback';
                 }
             }).catch(() => {});

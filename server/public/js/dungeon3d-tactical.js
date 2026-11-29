@@ -5,11 +5,11 @@
 (function (root, factory) {
     'use strict';
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory();
+        module.exports = factory(root);
     } else {
-        root.Dungeon3DTactical = factory();
+        root.Dungeon3DTactical = factory(root);
     }
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (root) {
     'use strict';
 
     // Module-level singletons & scratch objects for ZERO-GC per-frame execution
@@ -266,6 +266,11 @@
                 if (d3d.renderGovernor) d3d.renderGovernor.wake(450);
             }
 
+            const FowTex = (root && root.Dungeon3DFowTex) || (typeof Dungeon3DFowTex !== 'undefined' ? Dungeon3DFowTex : null);
+            if (FowTex && FowTex.isEnabled()) {
+                FowTex.syncFromSmooth(d3d, smoothVis, w, h, Boolean(!outdoors || isBlind || (d3d._blindFactor || 0) > 0.01));
+            }
+
             if (outdoors) return;
 
             // Uniform Connected-Room Ceiling Flood-Fill & Latch (_levelRoomCeilCache)
@@ -394,6 +399,11 @@
 
         bindVisColor(d3d, meshSlot, mesh, instIdx, tileIdx, baseCol, outdoors) {
             if (!mesh) return;
+            const FowTex = (root && root.Dungeon3DFowTex) || (typeof Dungeon3DFowTex !== 'undefined' ? Dungeon3DFowTex : null);
+            if (FowTex && FowTex.isEnabled() && mesh.material && mesh.material._fowGpuSampled && d3d && d3d._fowGpuTex) {
+                mesh.setColorAt(instIdx, baseCol);
+                return;
+            }
             const blindOutdoors = Boolean(outdoors && d3d && (this.isPlayerBlind(d3d.lastFrame && d3d.lastFrame.player) || (d3d._blindFactor || 0) > 0.01));
             if ((outdoors && !blindOutdoors) || !d3d || !d3d._tileSmoothVis || tileIdx < 0 || tileIdx >= d3d._tileSmoothVis.length) {
                 mesh.setColorAt(instIdx, baseCol);
@@ -469,6 +479,12 @@
                 for (let i = 0; i < len; i++) stepTile(i);
             }
 
+            if (anyStepped) {
+                const FowTex = (root && root.Dungeon3DFowTex) || (typeof Dungeon3DFowTex !== 'undefined' ? Dungeon3DFowTex : null);
+                if (FowTex && FowTex.isEnabled() && w > 0 && h > 0) {
+                    FowTex.syncFromSmooth(d3d, smooth, w, h, true);
+                }
+            }
             if (anyStepped && d3d._visMeshes && d3d._visBindCount > 0) {
                 const meshes = d3d._visMeshes;
                 const mIdxArr = d3d._visBindMeshIdx;
@@ -986,22 +1002,54 @@
                 { a: -Math.PI * 0.5, label: 'W', color: '#e2e8f0', major: true },
                 { a: -Math.PI * 0.25, label: 'NW', color: '#94a3b8', major: false }
             ];
-            let html = '<div style="position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:rgba(255,255,255,0.45);"></div>';
+            if (!tape._compassCardEls || tape._compassCardEls.length !== cardinals.length) {
+                tape.textContent = '';
+                const hairline = document.createElement('div');
+                hairline.style.cssText = 'position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:rgba(255,255,255,0.45);';
+                tape.appendChild(hairline);
+                tape._compassCardEls = cardinals.map((c) => {
+                    const sp = document.createElement('span');
+                    sp.textContent = c.label;
+                    sp.style.cssText = `position:absolute;left:50%;top:50%;color:${c.color};font-size:${c.major ? '11px' : '9px'};font-weight:${c.major ? '700' : '500'};letter-spacing:0.5px;will-change:transform;`;
+                    tape.appendChild(sp);
+                    return sp;
+                });
+                tape._compassPipEls = [];
+                for (let k = 0; k < 16; k++) {
+                    const ps = document.createElement('span');
+                    ps.style.cssText = 'position:absolute;left:50%;bottom:1px;font-size:10px;line-height:1;display:none;will-change:transform;';
+                    tape.appendChild(ps);
+                    tape._compassPipEls.push(ps);
+                }
+            }
+            const tapeW = tape.clientWidth || 280;
             for (let i = 0; i < cardinals.length; i++) {
                 const c = cardinals[i];
+                const el = tape._compassCardEls[i];
                 const rel = normAngle(c.a - yawRad);
-                if (Math.abs(rel) > halfFov) continue;
-                const pct = 50 + (rel / halfFov) * 46;
-                const fs = c.major ? '11px' : '9px';
-                const fw = c.major ? '700' : '500';
-                html += `<span style="position:absolute;left:${pct.toFixed(1)}%;top:50%;transform:translate(-50%,-50%);color:${c.color};font-size:${fs};font-weight:${fw};letter-spacing:0.5px;">${c.label}</span>`;
+                if (Math.abs(rel) > halfFov) {
+                    el.style.display = 'none';
+                } else {
+                    el.style.display = '';
+                    const pxOff = (rel / halfFov) * 0.46 * tapeW;
+                    el.style.transform = `translate3d(calc(-50% + ${pxOff.toFixed(1)}px), -50%, 0)`;
+                }
             }
-            for (let i = 0; i < pips.length; i++) {
+            const maxPips = tape._compassPipEls.length;
+            const visiblePips = Math.min(maxPips, pips.length);
+            for (let i = 0; i < visiblePips; i++) {
                 const p = pips[i];
-                const pct = 50 + (p.rel / halfFov) * 46;
-                html += `<span style="position:absolute;left:${pct.toFixed(1)}%;bottom:1px;transform:translateX(-50%);color:${p.color};font-size:10px;line-height:1;text-shadow:0 0 6px ${p.color};">${p.glyph}</span>`;
+                const el = tape._compassPipEls[i];
+                const pxOff = (p.rel / halfFov) * 0.46 * tapeW;
+                el.style.display = '';
+                el.style.color = p.color;
+                el.style.textShadow = `0 0 6px ${p.color}`;
+                el.style.transform = `translate3d(calc(-50% + ${pxOff.toFixed(1)}px), 0, 0)`;
+                if (el.textContent !== p.glyph) el.textContent = p.glyph;
             }
-            tape.innerHTML = html;
+            for (let i = visiblePips; i < maxPips; i++) {
+                if (tape._compassPipEls[i].style.display !== 'none') tape._compassPipEls[i].style.display = 'none';
+            }
         },
 
         updateFlankThreatArcs(d3d, frame, camera) {
@@ -2068,7 +2116,11 @@
             const isWall = (kind === 'wall' || kind === 'vein');
             const isVein = (kind === 'vein');
             const hasCornerBevel = isWall;
-            const uniforms = {
+            const FowTex = (root && root.Dungeon3DFowTex) || (typeof Dungeon3DFowTex !== 'undefined' ? Dungeon3DFowTex : null);
+            const fowUniforms = FowTex ? FowTex.createUniforms(d3d) : {};
+            const LightsMod = (root && root.Dungeon3DLights) || (typeof Dungeon3DLights !== 'undefined' ? Dungeon3DLights : null);
+            const dynLightUniforms = LightsMod ? LightsMod.createUniforms(d3d) : {};
+            const uniforms = Object.assign({
                 uHeightMap: { value: null },
                 uHasHeightMap: { value: 0.0 },
                 uEnablePom: { value: 0.0 },
@@ -2086,7 +2138,8 @@
                 uVeinEmissive: { value: new THREE.Color(0.0, 0.0, 0.0) },
                 uRoughnessScale: { value: 1.0 },
                 uVeinMode: { value: Number(veinMode) || 0 }
-            };
+            }, fowUniforms, dynLightUniforms);
+            mat._fowGpuSampled = Boolean(FowTex);
             mat.userData.ws81Uniforms = uniforms;
             mat.userData.ws81Kind = kind;
             mat.userData.ws81VeinMode = Number(veinMode) || 0;
@@ -2215,6 +2268,8 @@
                     'vec3 yasdInstShade;',
                     'float yasdSavedSeam;',
                     window.Dungeon3DCompat ? window.Dungeon3DCompat.getUvRedefines(shader.fragmentShader) : '#define vUv yasdUv',
+                    FowTex ? FowTex.getFragHeaderGlsl() : '',
+                    LightsMod ? LightsMod.getFragHeaderGlsl() : '',
                     isVein ? [
                         'float yasdHash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
                         'float yasdVnoise(vec2 p) {',
@@ -2313,7 +2368,8 @@
                     '    yasdInstShade = vColor.rgb;',
                     '#endif',
                     'float antiTileTone = mix(0.92, 1.08, yasdNoiseMacro * 0.65 + yasdNoiseDetail * 0.35);',
-                    'diffuseColor.rgb *= antiTileTone * yasdPomShadow;'
+                    'diffuseColor.rgb *= antiTileTone * yasdPomShadow;',
+                    FowTex ? FowTex.getColorApplyGlsl() : ''
                 ].join('\n');
 
                 shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', colorAndGeoFrag);
@@ -2445,7 +2501,7 @@
                 // Geological emissive veins + FoW emissive attenuation on mineral veins (strictly crevice-gated!)
                 const emissiveGeoFrag = [
                     '#include <emissivemap_fragment>',
-                    'float yasdFowVis = smoothstep(0.18, 0.56, max(yasdInstShade.r, max(yasdInstShade.g, yasdInstShade.b)));',
+                    'float yasdFowVis = ' + (FowTex ? '(uFowEnabled > 0.5 ? smoothstep(0.18, 0.56, yasdSampleFowVis()) : smoothstep(0.18, 0.56, max(yasdInstShade.r, max(yasdInstShade.g, yasdInstShade.b))))' : 'smoothstep(0.18, 0.56, max(yasdInstShade.r, max(yasdInstShade.g, yasdInstShade.b)))') + ';',
                     '#ifdef YASD_IS_VEIN',
                     '    if (uHasArmMap > 0.5 && uHasHeightMap > 0.5) {',
                     '        if (uVeinMode < 0.5) {',
@@ -2466,6 +2522,9 @@
                 ].join('\n');
 
                 shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', emissiveGeoFrag);
+                if (LightsMod && shader.fragmentShader.includes('#include <lights_fragment_end>')) {
+                    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', LightsMod.getLightsAccumGlsl());
+                }
             };
         },
 
@@ -2536,6 +2595,10 @@
                     u.uVeinEmissive.value.set(gp.veinEmissive);
                     u.uRoughnessScale.value = gp.roughnessScale;
                 }
+                const FowTexSync = (root && root.Dungeon3DFowTex) || (typeof Dungeon3DFowTex !== 'undefined' ? Dungeon3DFowTex : null);
+                if (FowTexSync) FowTexSync.syncMaterialUniforms(mat, d3d);
+                const LightsSync = (root && root.Dungeon3DLights) || (typeof Dungeon3DLights !== 'undefined' ? Dungeon3DLights : null);
+                if (LightsSync) LightsSync.syncMaterialUniforms(mat, d3d);
             }
 
             this.setWallFixtureArchetype(d3d, gp.fixtureArchetype);
@@ -2560,6 +2623,10 @@
                     const rm = mat.roughnessMap;
                     u.uHasArmMap.value = (rm && !rm.isCanvasTexture && !rm.isDataTexture && !rm._isNeutralPlaceholder && !(rm.image && rm.image.tagName === 'CANVAS')) ? 1.0 : 0.0;
                     u.uEnablePom.value = (highGpu && u.uHasHeightMap.value > 0.5) ? 1.0 : 0.0;
+                    if (u.uFowEnabled) {
+                        const FowTexTick = (root && root.Dungeon3DFowTex) || (typeof Dungeon3DFowTex !== 'undefined' ? Dungeon3DFowTex : null);
+                        if (FowTexTick) FowTexTick.syncMaterialUniforms(mat, d3d);
+                    }
                 }
             }
             if (d3d.wallTorchFlameMaterial && d3d.wallTorchFlameMaterial.uniforms) {

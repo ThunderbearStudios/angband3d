@@ -2714,12 +2714,29 @@ class Dungeon3D {
             this.gltfLoader.setMeshoptDecoder(meshopt);
             this.gltfLoader._meshoptConfigured = true;
         }
+        const v2Pipe = (typeof window !== 'undefined' && window.Dungeon3DV2Pipeline) || null;
+        const compat = (typeof window !== 'undefined' && window.Dungeon3DCompat) || null;
+        if (this.gltfLoader && !this.gltfLoader._ktx2Configured && v2Pipe && compat && compat.isV2() && typeof this.gltfLoader.setKTX2Loader === 'function') {
+            const ktx2 = v2Pipe.ensureKtx2Loader(this);
+            if (ktx2) {
+                this.gltfLoader.setKTX2Loader(ktx2);
+                this.gltfLoader._ktx2Configured = true;
+            }
+        }
         return this.gltfLoader;
     }
 
     initModelResolvers() {
         this.objLoader = (typeof THREE.OBJLoader !== 'undefined') ? new THREE.OBJLoader() : null;
         this.gltfLoader = this._getGltfLoader();
+        this._ktx2GlbManifest = (typeof window !== 'undefined' && window.__ktx2GlbManifest) || null;
+        if (!this._ktx2GlbManifest && typeof fetch === 'function' && window.Dungeon3DCompat && window.Dungeon3DCompat.isV2()) {
+            const mUrl = (typeof window.__assetUrl === 'function') ? window.__assetUrl('/assets/ktx2-glb-manifest.json') : '/assets/ktx2-glb-manifest.json';
+            this._ktx2GlbManifestReady = fetch(mUrl).then(r => (r && r.ok ? r.json() : null)).then((m) => {
+                if (m && typeof m === 'object') { this._ktx2GlbManifest = m; window.__ktx2GlbManifest = m; }
+                return this._ktx2GlbManifest;
+            }).catch(() => null);
+        }
         this.gltfModels = {};
         this.objModels = {};
         this._gltfTemplateCache = new Map();
@@ -4428,30 +4445,42 @@ class Dungeon3D {
         return Math.max(-1.0, Math.min(1.0, lateral));
     }
 
+    _decodeFeatRow(row, mapW) {
+        if (!row || !row.f) return null;
+        if (row._featCacheSrc === row.f && row._featCache) return row._featCache;
+        const len = Math.max(mapW || 0, Math.floor(row.f.length / 2));
+        const arr = new Uint16Array(len);
+        const fStr = row.f;
+        const pairs = Math.min(len, Math.floor(fStr.length / 2));
+        for (let i = 0; i < pairs; i++) {
+            const c0 = fStr.charCodeAt(i * 2);
+            const c1 = fStr.charCodeAt(i * 2 + 1);
+            const hi = c0 >= 97 ? (c0 - 87) : (c0 >= 65 ? (c0 - 55) : (c0 >= 48 && c0 <= 57 ? c0 - 48 : 0));
+            const lo = c1 >= 97 ? (c1 - 87) : (c1 >= 65 ? (c1 - 55) : (c1 >= 48 && c1 <= 57 ? c1 - 48 : 0));
+            arr[i] = ((hi & 0xf) << 4) | (lo & 0xf);
+        }
+        row._featCacheSrc = row.f;
+        row._featCache = arr;
+        return arr;
+    }
+
     getFeatAt(map, x, y) {
         if (!map || !map.rows || y < 0 || y >= map.h || x < 0 || x >= map.w) return 0;
         const row = map.rows[y];
         if (!row || !row.f) return 0;
-        const idx = x * 2;
-        if (idx + 1 >= row.f.length) return 0;
-        const hi = parseInt(row.f[idx], 16) || 0;
-        const lo = parseInt(row.f[idx + 1], 16) || 0;
-        let feat = (hi << 4) | lo;
+        const featArr = this._decodeFeatRow(row, map.w);
+        if (!featArr || x >= featArr.length) return 0;
+        let feat = featArr[x];
 
-        // Disambiguate Tree (feat 25) vs Grass (feat 26) vs Bush (feat 42):
-        // In Angband and roguelike variants, open ground / lawn / meadow is '.' (or ',', '\'').
-        // Trees are solid obstacles represented by '#' (or '%', '*', '&', 'T').
-        // Dense bushes/brakes/flowers are green ':' (FEAT_BUSH = 42).
-        // A green '.' is GRASS, NEVER a 3D tree!
-        // In Sil-Q, feat 25 is FEAT_SUNLIGHT, never grass or tree!
-        if (row.g && x < row.g.length) {
-            const g = row.g[x];
+        // Disambiguate Tree (feat 25) vs Grass (feat 26) vs Bush (feat 42) using static row.t (preferred) or row.g:
+        const gSrc = (row.t && x < row.t.length) ? row.t : row.g;
+        if (gSrc && x < gSrc.length) {
+            const g = gSrc[x];
             let attr = 0;
             if (row.a && x * 2 + 1 < row.a.length) {
                 attr = (parseInt(row.a[x * 2], 16) << 4) | (parseInt(row.a[x * 2 + 1], 16) || 0);
             }
             if (this.realm === 'nethack' || this.realm === 'dcss' || this.realm === 'ryod') {
-                // # ROOT-CAUSE: Ensure '_' and '{' reliably resolve to feat 43 (High Altar) and feat 44 (Magic Fountain) across NetHack, DCSS, and RYOD.
                 if (g === '_') feat = 43;      // Consecrated High Altar
                 else if (g === '{') feat = 44; // Sparkling Magic Fountain
                 else if (this.realm === 'nethack' && g === '+') feat = 2;  // Closed Door
@@ -4459,8 +4488,9 @@ class Dungeon3D {
                 if (this.realm === 'nethack' && (feat === 2 || feat === 3)) {
                     const isW = (ry, rx) => {
                         const r = map.rows[ry];
-                        if (!r || !r.f || rx < 0 || rx * 2 + 1 >= r.f.length) return false;
-                        const fc = (parseInt(r.f[rx * 2], 16) << 4) | (parseInt(r.f[rx * 2 + 1], 16) || 0);
+                        if (!r || !r.f || rx < 0) return false;
+                        const fa = this._decodeFeatRow(r, map.w);
+                        const fc = (fa && rx < fa.length) ? fa[rx] : 0;
                         return fc >= 18 && fc <= 22;
                     };
                     const framedNS = isW(y - 1, x) && isW(y + 1, x);
@@ -4471,7 +4501,6 @@ class Dungeon3D {
                 (map.depth === 0 || (map.depth === undefined && this.lastDepth === 0)) &&
                 x > 1 && y > 1 && x < map.w - 2 && y < map.h - 2 &&
                 (feat <= 4 || feat === 22)) {
-                // # ROOT-CAUSE: Ensure Hengband / FrogComposBand Outpost storefronts & specialty guilds resolve reliably to store feats in Town.
                 if (g >= '1' && g <= '8') {
                     feat = 7 + (g.charCodeAt(0) - 49);
                 } else if (g === '9') {
@@ -4485,8 +4514,9 @@ class Dungeon3D {
                 } else if (g === '+') {
                     const isBldgWall = (ry, rx) => {
                         const r = map.rows[ry];
-                        if (!r || !r.f || rx < 0 || rx * 2 + 1 >= r.f.length) return false;
-                        const fc = (parseInt(r.f[rx * 2], 16) << 4) | (parseInt(r.f[rx * 2 + 1], 16) || 0);
+                        if (!r || !r.f || rx < 0) return false;
+                        const fa = this._decodeFeatRow(r, map.w);
+                        const fc = (fa && rx < fa.length) ? fa[rx] : 0;
                         return fc === 21 || fc === 22;
                     };
                     if ((isBldgWall(y - 1, x) && isBldgWall(y + 1, x)) || (isBldgWall(y, x - 1) && isBldgWall(y, x + 1))) {
@@ -4501,8 +4531,6 @@ class Dungeon3D {
                 } else if (feat === 42) {
                     feat = 42; // Feat 42: Bush / Brake / Foliage
                 } else if (g === ':') {
-                    // In Angband and variants: ':' in green (attr 3, 5, 11, 13) is a Bush / Brake!
-                    // In slate/grey/white (attr 1, 2, 9), ':' is Rubble (feat 16)!
                     const isGreen = (attr === 3 || attr === 5 || attr === 11 || attr === 13);
                     if (isGreen) {
                         feat = 42; // Bush
@@ -4887,12 +4915,32 @@ class Dungeon3D {
                     h = Math.imul(h ^ knownBit, 16777619) >>> 0;
                 }
             }
-            if (row.g) {
+            if (row.t) {
+                const tStr = row.t;
+                const startIdx = minX;
+                const endIdx = Math.min(tStr.length - 1, maxX);
+                for (let i = startIdx; i <= endIdx; i += 1) {
+                    h = Math.imul(h ^ tStr.charCodeAt(i), 16777619) >>> 0;
+                }
+            } else if (!row.f && row.g) {
                 const gStr = row.g;
                 const startIdx = minX;
                 const endIdx = Math.min(gStr.length - 1, maxX);
                 for (let i = startIdx; i <= endIdx; i += 1) {
                     h = Math.imul(h ^ gStr.charCodeAt(i), 16777619) >>> 0;
+                }
+            } else if (row.f && row.g) {
+                // Legacy frames without row.t: hash static terrain tokens ONLY, never moving monsters/@/items
+                const featArr = this._decodeFeatRow(row, mapW);
+                const gStr = row.g;
+                const endIdx = Math.min(gStr.length - 1, maxX);
+                for (let i = minX; i <= endIdx; i += 1) {
+                    const fc = (featArr && i < featArr.length) ? featArr[i] : 0;
+                    const ch = gStr.charCodeAt(i);
+                    // Only hash static terrain characters (# . , ' + : _ { ^ < > 0-9 ~ %) when unambiguous from entities
+                    if (fc === 0 || ch === 35 || ch === 46 || ch === 44 || ch === 39 || ch === 43 || ch === 58 || ch === 95 || ch === 123 || ch === 94 || ch === 60 || ch === 62 || ch === 126 || ch === 37 || (ch >= 48 && ch <= 57)) {
+                        h = Math.imul(h ^ ch, 16777619) >>> 0;
+                    }
                 }
             }
         }
@@ -5054,8 +5102,12 @@ class Dungeon3D {
                 }
             }
         }
-        if (this.wallMesh) this.wallMesh.castShadow = canSunShadow;
-        if (this.permWallMesh) this.permWallMesh.castShadow = canSunShadow;
+        if (typeof window !== 'undefined' && window.Dungeon3DChunks && window.Dungeon3DChunks.applySplitShadows) {
+            window.Dungeon3DChunks.applySplitShadows(this, canSunShadow);
+        } else {
+            if (this.wallMesh) this.wallMesh.castShadow = canSunShadow;
+            if (this.permWallMesh) this.permWallMesh.castShadow = canSunShadow;
+        }
         if (this.townRoofMesh) this.townRoofMesh.castShadow = canSunShadow;
 
         this.ambientLight.color.setHex(biome.ambientColor);
@@ -5757,7 +5809,10 @@ class Dungeon3D {
                     const vKey = feat === 17 ? 'magma' : feat === 18 ? 'quartz' : feat === 19 ? 'gold' : 'gem';
                     const vMesh = feat === 17 ? this.magmaMesh : feat === 18 ? this.quartzMesh : feat === 19 ? this.goldVeinMesh : this.gemVeinMesh;
                     const idx = veinCounts[vKey];
-                    if (vMesh && idx < veinCap) {
+                    const keepVein = (typeof window !== 'undefined' && window.Dungeon3DChunks && window.Dungeon3DChunks.keepVeinDetail)
+                        ? window.Dungeon3DChunks.keepVeinDetail(x, y, depth)
+                        : true;
+                    if (vMesh && idx < veinCap && keepVein) {
                         this.dummy.position.set(wx, (yBot + yTop) * 0.5, wz);
                         this.dummy.rotation.set(0, 0, 0);
                         this.dummy.scale.set(1.0, (yTop - yBot) / wallGeoH, 1.0);
@@ -6834,6 +6889,20 @@ class Dungeon3D {
         if (typeof this._emitDungeonSetDressing === 'function') {
             this._emitDungeonSetDressing(map, w, h, minX, maxX, minY, maxY, px, py, depth, outdoors, biome);
         }
+        if (typeof window !== 'undefined') {
+            if (window.Dungeon3DChunks && window.Dungeon3DChunks.updateMeshWorldBounds) {
+                window.Dungeon3DChunks.updateMeshWorldBounds(this, minX, maxX, minY, maxY, [
+                    this.wallMesh, this.permWallMesh, this.floorMesh, this.ceilingMesh,
+                    this.magmaMesh, this.quartzMesh, this.goldVeinMesh, this.gemVeinMesh
+                ]);
+            }
+            if (window.Dungeon3DLights && window.Dungeon3DLights.syncFromScene) {
+                window.Dungeon3DLights.syncFromScene(this, frame.player, this._activeWallSconces);
+            }
+            if (window.Dungeon3DDecals && window.Dungeon3DDecals.syncFromMapAndFrame) {
+                window.Dungeon3DDecals.syncFromMapAndFrame(this, map, w, h, frame, outdoors);
+            }
+        }
         this.updateMonsters(frame.monsters || [], frame.player);
         this.updateItems(frame.objects || frame.items || [], frame.player);
         if (typeof window !== 'undefined' && window.Dungeon3DTown && typeof window.Dungeon3DTown.buildTownArchitecture === 'function') {
@@ -6998,11 +7067,12 @@ class Dungeon3D {
 
         const createCaption = (text, pos, colorHex, isStore = false, storeIdx = 0, subOverride = '', iconOverride = '') => {
             const canvas = document.createElement('canvas');
-            canvas.width = isStore ? 1024 : 512;
-            canvas.height = 128;
+            canvas.width = isStore ? 512 : 256;
+            canvas.height = 64;
             const ctx = canvas.getContext('2d');
 
             ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.scale(0.5, 0.5);
 
             if (isStore) {
                 ctx.save();
@@ -7159,10 +7229,11 @@ class Dungeon3D {
 
                 // 2. Always-Visible Box-Free Overhead Floating Store Text (above roof ridges & chimneys; scales with distance)
                 const wfCanvas = document.createElement('canvas');
-                wfCanvas.width = 1024;
-                wfCanvas.height = 192;
+                wfCanvas.width = 512;
+                wfCanvas.height = 96;
                 const wfCtx = wfCanvas.getContext('2d');
-                wfCtx.clearRect(0, 0, 1024, 192);
+                wfCtx.clearRect(0, 0, 512, 96);
+                wfCtx.scale(0.5, 0.5);
                 wfCtx.font = '800 84px "Cinzel", "Outfit", "Segoe UI", sans-serif';
                 wfCtx.textAlign = 'center';
                 wfCtx.textBaseline = 'middle';
@@ -7644,13 +7715,18 @@ class Dungeon3D {
     _loadMonsterAtlasTextures() {
         if (this._monsterAtlasTexPromise) return this._monsterAtlasTexPromise;
         const texLoader = new THREE.TextureLoader(this._getAssetLoadingManager());
+        const v2Pipe = (typeof window !== 'undefined' && window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.loadTexture === 'function') ? window.Dungeon3DV2Pipeline : null;
+        const loadTex = (u, cb, isColor) => v2Pipe ? v2Pipe.loadTexture(this, texLoader, u, cb, isColor) : texLoader.load(u, cb, undefined, () => cb(null));
         this._monsterAtlasTexPromise = new Promise((resolve) => {
-            texLoader.load('/assets/sprites/monsters/monster_atlas.webp', (tex) => {
-                if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(tex, true);
-                else tex.encoding = THREE.sRGBEncoding;
-                tex.generateMipmaps = true;
-                tex.minFilter = THREE.LinearMipmapLinearFilter;
-                tex.magFilter = THREE.LinearFilter;
+            loadTex('/assets/sprites/monsters/monster_atlas.webp', (tex) => {
+                if (!tex) { console.warn('[3D] monster_atlas failed to load'); resolve(null); return; }
+                if (!tex._isKtx2) {
+                    if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(tex, true);
+                    else tex.encoding = THREE.sRGBEncoding;
+                    tex.generateMipmaps = true;
+                    tex.minFilter = THREE.LinearMipmapLinearFilter;
+                    tex.magFilter = THREE.LinearFilter;
+                }
                 if (this.renderer && this.renderer.capabilities) {
                     const anisoCap = (this.renderBudget && this.renderBudget.anisotropy) || 4;
                     tex.anisotropy = Math.min(anisoCap, this.renderer.capabilities.getMaxAnisotropy() || 1);
@@ -7661,15 +7737,15 @@ class Dungeon3D {
                     this.monsterBillboardMat.needsUpdate = true;
                 }
                 resolve(tex);
-            }, undefined, (err) => {
-                console.warn('[3D] monster_atlas.webp failed to load, falling back to procedural tokens:', err);
-                resolve(null);
-            });
+            }, true);
 
-            texLoader.load('/assets/sprites/monsters/monster_normal.webp', (tex) => {
-                tex.generateMipmaps = true;
-                tex.minFilter = THREE.LinearMipmapLinearFilter;
-                tex.magFilter = THREE.LinearFilter;
+            loadTex('/assets/sprites/monsters/monster_normal.webp', (tex) => {
+                if (!tex) return;
+                if (!tex._isKtx2) {
+                    tex.generateMipmaps = true;
+                    tex.minFilter = THREE.LinearMipmapLinearFilter;
+                    tex.magFilter = THREE.LinearFilter;
+                }
                 if (this.renderer && this.renderer.capabilities) {
                     const anisoCap = (this.renderBudget && this.renderBudget.anisotropy) || 4;
                     tex.anisotropy = Math.min(anisoCap, this.renderer.capabilities.getMaxAnisotropy() || 1);
@@ -7680,9 +7756,7 @@ class Dungeon3D {
                     this.monsterBillboardMat.normalScale = new THREE.Vector2(0.45, 0.45);
                     this.monsterBillboardMat.needsUpdate = true;
                 }
-            }, undefined, (err) => {
-                console.warn('[3D] monster_normal.webp failed to load:', err);
-            });
+            }, false);
         });
         return this._monsterAtlasTexPromise;
     }
@@ -8022,6 +8096,8 @@ class Dungeon3D {
     ensureItemAtlasReady() {
         if (this.itemAtlasReady) return this.itemAtlasReady;
         const texLoader = new THREE.TextureLoader(this._getAssetLoadingManager());
+        const v2PipeItem = (typeof window !== 'undefined' && window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.loadTexture === 'function') ? window.Dungeon3DV2Pipeline : null;
+        const loadItemTex = (u, cb, isColor) => v2PipeItem ? v2PipeItem.loadTexture(this, texLoader, u, cb, isColor) : texLoader.load(u, cb, undefined, () => cb(null));
         this.itemAtlasReady = new Promise((resolve) => {
             let texDone = false;
             let jsonDone = false;
@@ -8032,34 +8108,39 @@ class Dungeon3D {
                 }
             };
 
-            texLoader.load('/assets/sprites/items/item_atlas.webp', (tex) => {
-                if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(tex, true);
-                else tex.encoding = THREE.sRGBEncoding;
-                tex.generateMipmaps = true;
-                tex.minFilter = THREE.LinearMipmapLinearFilter;
-                tex.magFilter = THREE.LinearFilter;
-                if (this.renderer && this.renderer.capabilities) {
-                    const anisoCap = (this.renderBudget && this.renderBudget.anisotropy) || 4;
-                    tex.anisotropy = Math.min(anisoCap, this.renderer.capabilities.getMaxAnisotropy() || 1);
-                }
-                this.itemAtlasTex = tex;
-                if (typeof window !== 'undefined') window.__itemAtlasLoaded = true;
-                if (this.itemBillboardMat) {
-                    this.itemBillboardMat.map = tex;
-                    this.itemBillboardMat.needsUpdate = true;
+            loadItemTex('/assets/sprites/items/item_atlas.webp', (tex) => {
+                if (tex) {
+                    if (!tex._isKtx2) {
+                        if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(tex, true);
+                        else tex.encoding = THREE.sRGBEncoding;
+                        tex.generateMipmaps = true;
+                        tex.minFilter = THREE.LinearMipmapLinearFilter;
+                        tex.magFilter = THREE.LinearFilter;
+                    }
+                    if (this.renderer && this.renderer.capabilities) {
+                        const anisoCap = (this.renderBudget && this.renderBudget.anisotropy) || 4;
+                        tex.anisotropy = Math.min(anisoCap, this.renderer.capabilities.getMaxAnisotropy() || 1);
+                    }
+                    this.itemAtlasTex = tex;
+                    if (typeof window !== 'undefined') window.__itemAtlasLoaded = true;
+                    if (this.itemBillboardMat) {
+                        this.itemBillboardMat.map = tex;
+                        this.itemBillboardMat.needsUpdate = true;
+                    }
+                } else {
+                    console.warn('[3D] item_atlas failed to load, falling back to 3D item templates');
                 }
                 texDone = true;
                 checkDone();
-            }, undefined, (err) => {
-                console.warn('[3D] item_atlas.webp failed to load, falling back to 3D item templates:', err);
-                texDone = true;
-                checkDone();
-            });
+            }, true);
 
-            texLoader.load('/assets/sprites/items/item_normal.webp', (tex) => {
-                tex.generateMipmaps = true;
-                tex.minFilter = THREE.LinearMipmapLinearFilter;
-                tex.magFilter = THREE.LinearFilter;
+            loadItemTex('/assets/sprites/items/item_normal.webp', (tex) => {
+                if (!tex) return;
+                if (!tex._isKtx2) {
+                    tex.generateMipmaps = true;
+                    tex.minFilter = THREE.LinearMipmapLinearFilter;
+                    tex.magFilter = THREE.LinearFilter;
+                }
                 if (this.renderer && this.renderer.capabilities) {
                     const anisoCap = (this.renderBudget && this.renderBudget.anisotropy) || 4;
                     tex.anisotropy = Math.min(anisoCap, this.renderer.capabilities.getMaxAnisotropy() || 1);
@@ -8070,9 +8151,7 @@ class Dungeon3D {
                     this.itemBillboardMat.normalScale = new THREE.Vector2(0.45, 0.45);
                     this.itemBillboardMat.needsUpdate = true;
                 }
-            }, undefined, (err) => {
-                console.warn('[3D] item_normal.png failed to load:', err);
-            });
+            }, false);
 
             fetch('/assets/sprites/items/item_atlas.json')
                 .then(res => res.json())
@@ -8966,51 +9045,67 @@ class Dungeon3D {
         });
     }
 
-    _loadSingleGltfScene(url) {
+    async _loadSingleGltfScene(url) {
         const loader = this._getGltfLoader();
         if (!loader) return Promise.reject(new Error('GLTFLoader not available'));
-        const resolvedUrl = (typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(url) : url;
-        return new Promise((resolve, reject) => {
-            loader.load(resolvedUrl, gltf => {
-                const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-                if (!scene) {
-                    reject(new Error(`No scene in GLTF: ${url}`));
-                } else {
-                    scene._animations = gltf.animations || [];
-                    scene.traverse((c) => {
-                        if (c.isMesh) {
-                            c.castShadow = Boolean(this._enableDynamicShadows);
-                            c.receiveShadow = false;
-                            if (c.geometry) {
-                                c.geometry._sharedGeometry = true;
-                            }
-                            if (c.material) {
-                                const mats = Array.isArray(c.material) ? c.material : [c.material];
-                                for (const m of mats) {
-                                    if (m) {
-                                        m._sharedMaterial = true;
-                                        if (m.map) {
-                                            m.map._sharedTexture = true;
-                                            if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(m.map, true);
-                                            else if (typeof THREE.sRGBEncoding !== 'undefined') m.map.encoding = THREE.sRGBEncoding;
-                                        }
-                                        if (m.normalMap) m.normalMap._sharedTexture = true;
-                                        if (m.roughnessMap) m.roughnessMap._sharedTexture = true;
-                                        if (m.metalnessMap) m.metalnessMap._sharedTexture = true;
-                                        if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.preservePhysicalMaterial === 'function') {
-                                            window.Dungeon3DV2Pipeline.preservePhysicalMaterial(m);
-                                        } else if (m.roughness !== undefined && m.roughness < 0.24) {
-                                            m.roughness = 0.28;
+        if (!this._ktx2GlbManifest && this._ktx2GlbManifestReady) {
+            try { await this._ktx2GlbManifestReady; } catch (_) {}
+        }
+        const cleanPath = String(url || '').split('?')[0];
+        const canV2Ktx2 = Boolean(this._ktx2GlbManifest && this._ktx2Loader && window.Dungeon3DCompat && window.Dungeon3DCompat.isV2());
+        const v2Sidecar = canV2Ktx2 ? this._ktx2GlbManifest[cleanPath] : null;
+        const loadOnce = (targetUrl) => {
+            const resolvedUrl = (typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(targetUrl) : targetUrl;
+            return new Promise((resolve, reject) => {
+                loader.load(resolvedUrl, gltf => {
+                    const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+                    if (!scene) {
+                        reject(new Error(`No scene in GLTF: ${targetUrl}`));
+                    } else {
+                        scene._animations = gltf.animations || [];
+                        scene.traverse((c) => {
+                            if (c.isMesh) {
+                                c.castShadow = Boolean(this._enableDynamicShadows);
+                                c.receiveShadow = false;
+                                if (c.geometry) {
+                                    c.geometry._sharedGeometry = true;
+                                }
+                                if (c.material) {
+                                    const mats = Array.isArray(c.material) ? c.material : [c.material];
+                                    for (const m of mats) {
+                                        if (m) {
+                                            m._sharedMaterial = true;
+                                            if (m.map) {
+                                                m.map._sharedTexture = true;
+                                                if (!m.map.isCompressedTexture) {
+                                                    if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(m.map, true);
+                                                    else if (typeof THREE.sRGBEncoding !== 'undefined') m.map.encoding = THREE.sRGBEncoding;
+                                                }
+                                            }
+                                            if (m.normalMap) m.normalMap._sharedTexture = true;
+                                            if (m.roughnessMap) m.roughnessMap._sharedTexture = true;
+                                            if (m.metalnessMap) m.metalnessMap._sharedTexture = true;
+                                            if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.preservePhysicalMaterial === 'function') {
+                                                window.Dungeon3DV2Pipeline.preservePhysicalMaterial(m);
+                                            } else if (m.roughness !== undefined && m.roughness < 0.24) {
+                                                m.roughness = 0.28;
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                    });
-                    resolve(scene);
-                }
-            }, undefined, reject);
-        });
+                        });
+                        resolve(scene);
+                    }
+                }, undefined, reject);
+            });
+        };
+        if (v2Sidecar) {
+            try {
+                return await loadOnce(v2Sidecar);
+            } catch (_) {}
+        }
+        return loadOnce(url);
     }
 
     _loadSingleObjScene(url) {
@@ -11481,13 +11576,24 @@ class Dungeon3D {
         // # ROOT-CAUSE: Append ?v=11.9.9 when GLTFLoader fetches item_wand so Cloudflare Edge 7-day cache and browser HTTP caches serve the restored PBR wand.glb immediately.
         const rawUrl = (key === 'item_wand' && !String(path).includes('?')) ? `${path}?v=11.9.9` : path;
         const loadUrl = (typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(rawUrl) : rawUrl;
-        const promise = new Promise((resolve, reject) => {
-            loader.load(loadUrl, (gltf) => {
-                const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-                if (!scene) {
-                    reject(new Error(`No scene in GLTF: ${path}`));
-                    return;
-                }
+        const promise = (async () => {
+            if (!this._ktx2GlbManifest && this._ktx2GlbManifestReady) {
+                try { await this._ktx2GlbManifestReady; } catch (_) {}
+            }
+            const cleanPath = String(path || '').split('?')[0];
+            const canV2Ktx2 = Boolean(this._ktx2GlbManifest && this._ktx2Loader && window.Dungeon3DCompat && window.Dungeon3DCompat.isV2());
+            const v2Sidecar = canV2Ktx2 ? this._ktx2GlbManifest[cleanPath] : null;
+            const loadOnce = (targetUrl) => new Promise((res, rej) => loader.load(targetUrl, res, undefined, rej));
+            let gltf = null;
+            if (v2Sidecar) {
+                const sidecarUrl = (typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(v2Sidecar) : v2Sidecar;
+                try { gltf = await loadOnce(sidecarUrl); } catch (_) {}
+            }
+            if (!gltf) gltf = await loadOnce(loadUrl);
+            const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+            if (!scene) {
+                throw new Error(`No scene in GLTF: ${path}`);
+            }
 
                 const toRemove = [];
                 let keptSingleBook = false;
@@ -11670,11 +11776,10 @@ class Dungeon3D {
                     this.glbPool.registerPrototype(key, wrapper);
                 }
                 this._gltfLoadingPromises.delete(key);
-                resolve(wrapper);
-            }, undefined, (err) => {
-                this._gltfLoadingPromises.delete(key);
-                reject(err);
-            });
+                return wrapper;
+        })().catch((err) => {
+            this._gltfLoadingPromises.delete(key);
+            throw err;
         });
 
         this._gltfLoadingPromises.set(key, promise);

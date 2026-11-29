@@ -817,7 +817,7 @@
     }
 
     const ScreenModel = Object.freeze({ of: screenModelOf });
-    const ENGINE_VERBS = new Set(['key', 'keys', 'frame', 'map', 'save', 'ping']);
+    const ENGINE_VERBS = new Set(['key', 'keys', 'frame', 'map', 'save', 'ping', 'targetxy', 'target_xy']);
 
     function isAllowedEngineCommand(raw) {
         if (typeof raw !== 'string') return false;
@@ -826,6 +826,7 @@
         const sp = cmd.indexOf(' '), verb = sp === -1 ? cmd : cmd.slice(0, sp);
         if (!ENGINE_VERBS.has(verb)) return false;
         if (verb === 'keys' && cmd.length > 5 + 16) return false;
+        if ((verb === 'targetxy' || verb === 'target_xy') && !/^(?:targetxy|target_xy)\s+-?\d{1,4}\s+-?\d{1,4}$/.test(cmd)) return false;
         return true;
     }
 

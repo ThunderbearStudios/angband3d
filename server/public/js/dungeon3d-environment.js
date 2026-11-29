@@ -217,10 +217,18 @@ Dungeon3DProto._loadPolyHavenEnvironmentModels = function _loadPolyHavenEnvironm
     const loader = new THREE.GLTFLoader(envMgr);
     const meshopt = (typeof MeshoptDecoder !== 'undefined' && MeshoptDecoder) || (typeof window !== 'undefined' && window.MeshoptDecoder) || null;
     if (meshopt && typeof loader.setMeshoptDecoder === 'function') loader.setMeshoptDecoder(meshopt);
+    const v2Pipe = (typeof window !== 'undefined' && window.Dungeon3DV2Pipeline) || null;
+    const compat = (typeof window !== 'undefined' && window.Dungeon3DCompat) || null;
+    if (v2Pipe && compat && compat.isV2() && typeof loader.setKTX2Loader === 'function') {
+        const ktx2 = v2Pipe.ensureKtx2Loader(this);
+        if (ktx2) loader.setKTX2Loader(ktx2);
+    }
     const envTasks = [];
     const addGltfTask = (url, onDone) => {
+        const m = (this._ktx2GlbManifest || (typeof window !== 'undefined' && window.__ktx2GlbManifest)) || null;
+        const loadUrl = (m && v2Pipe && compat && compat.isV2() && this._ktx2Loader && m[url]) ? m[url] : url;
         envTasks.push(new Promise((resolve) => {
-            loader.load(url, (gltf) => {
+            loader.load(loadUrl, (gltf) => {
                 try {
                     const maybePromise = onDone(gltf);
                     if (maybePromise && typeof maybePromise.then === 'function') {

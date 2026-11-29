@@ -1187,6 +1187,7 @@ index 000000000..f93d86b1e
 +static void emit_map(FILE *fp)
 +{
 +	static wchar_t row_glyph[BRIDGE_MAX_W];
++	static wchar_t row_terrain[BRIDGE_MAX_W];
 +	static char row_attr[BRIDGE_MAX_W * 2 + 1];
 +	static char row_feat[BRIDGE_MAX_W * 2 + 1];
 +	static char row_flag[BRIDGE_MAX_W + 1];
@@ -1262,6 +1263,7 @@ index 000000000..f93d86b1e
 +			}
 +
 +			row_glyph[x] = c;
++			row_terrain[x] = (flags & 0x3) ? tc : L' ';
 +			row_attr[x * 2]     = hex_digits[((unsigned)a >> 4) & 0xf];
 +			row_attr[x * 2 + 1] = hex_digits[(unsigned)a & 0xf];
 +			row_feat[x * 2]     = hex_digits[(feat >> 4) & 0xf];
@@ -1308,6 +1310,7 @@ index 000000000..f93d86b1e
 +		if (y < 256) {
 +			uint64_t rh = 14695981039346656037ULL;
 +			rh = bridge_fnv1a(rh, row_glyph, (size_t)w * sizeof(wchar_t));
++			rh = bridge_fnv1a(rh, row_terrain, (size_t)w * sizeof(wchar_t));
 +			rh = bridge_fnv1a(rh, row_attr, (size_t)w * 2);
 +			rh = bridge_fnv1a(rh, row_feat, (size_t)w * 2);
 +			rh = bridge_fnv1a(rh, row_flag, (size_t)w);
@@ -1323,6 +1326,9 @@ index 000000000..f93d86b1e
 +		}
 +		bj_key(fp, "g");
 +		bj_wstring(fp, row_glyph, w);
++		fputc(',', fp);
++		bj_key(fp, "t");
++		bj_wstring(fp, row_terrain, w);
 +		fputc(',', fp);
 +		bj_kv_string(fp, "a", row_attr);
 +		fputc(',', fp);
@@ -2733,6 +2739,24 @@ index 000000000..f93d86b1e
 +	if (streq(cmd, "frame")) {
 +		force_full_frame = true;
 +		emit_frame();
++		return 0;
++	}
++
++	if (streq(cmd, "target_xy") || streq(cmd, "targetxy")) {
++		int tx = 0, ty = 0;
++		if (cave && rest && sscanf(rest, "%d %d", &tx, &ty) == 2 && square_in_bounds(cave, loc(tx, ty))) {
++			struct monster *mon = square_monster(cave, loc(tx, ty));
++			if (mon) {
++				target_set_monster(mon);
++			} else {
++				target_set_location(ty, tx);
++			}
++			force_full_frame = true;
++			emit_frame();
++			emit_event("ok", "target_xy");
++		} else {
++			emit_event("error", "bad target_xy");
++		}
 +		return 0;
 +	}
 +

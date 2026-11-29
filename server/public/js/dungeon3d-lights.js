@@ -1,0 +1,217 @@
+/**
+ * dungeon3d-lights.js — Wave 6D 16-Light Dynamic Uniform Array & IEEE-754 Float16 HDR PMREM Helper
+ * Pure UMD sibling module gated by YASD_FLAGS.DYNAMIC_LIGHT_ARRAY_16.
+ */
+(function (root, factory) {
+    'use strict';
+    const api = factory(root);
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    if (root) root.Dungeon3DLights = api;
+})(typeof self !== 'undefined' ? self : this, function (root) {
+    'use strict';
+
+    const MAX_LIGHTS = 16;
+
+    function isEnabled() {
+        const flags = root && root.YASD_FLAGS;
+        return !flags || flags.DYNAMIC_LIGHT_ARRAY_16 !== false;
+    }
+
+    // Encode IEEE 754 float32 to float16 bits (for WebGL2 HalfFloatType HDR DataTextures)
+    function floatToHalf(val) {
+        const f32 = floatToHalf._f32 || (floatToHalf._f32 = new Float32Array(1));
+        const u32 = floatToHalf._u32 || (floatToHalf._u32 = new Uint32Array(f32.buffer));
+        f32[0] = val;
+        const x = u32[0];
+        const sign = (x >>> 16) & 0x8000;
+        let exp = ((x >>> 23) & 0xff) - 127 + 15;
+        let mant = (x >>> 13) & 0x3ff;
+        if (exp <= 0) {
+            if (exp < -10) return sign;
+            mant = (mant | 0x400) >>> (1 - exp);
+            return sign | mant;
+        }
+        if (exp >= 31) return sign | 0x7bff;
+        return sign | (exp << 10) | mant;
+    }
+
+    function createHdrEquirectData(pal, T, isWebGL2) {
+        const ew = 128;
+        const eh = 64;
+        const useHalf = Boolean(isWebGL2 && T && T.HalfFloatType !== undefined);
+        const data = useHalf ? new Uint16Array(ew * eh * 4) : new Uint8Array(ew * eh * 4);
+        const peakBoost = useHalf ? 2.8 : 1.0;
+
+        for (let y = 0; y < eh; y++) {
+            const v = y / (eh - 1);
+            const skyMix = Math.max(0, 1.0 - v * 2.0);
+            const gndMix = Math.max(0, (v - 0.5) * 2.0);
+            const eqBand = Math.exp(-Math.pow((v - 0.5) * 4.2, 2));
+            for (let x = 0; x < ew; x++) {
+                const u = x / ew;
+                const theta = u * Math.PI * 2.0;
+                const warmLobe = Math.pow(Math.max(0, Math.cos(theta - 0.7)), 4.0) * Math.exp(-Math.pow((v - 0.48) * 3.4, 2));
+                const coolLobe = Math.pow(Math.max(0, Math.cos(theta + 2.4)), 2.5) * Math.exp(-Math.pow((v - 0.44) * 3.6, 2));
+                const idx = (y * ew + x) * 4;
+                for (let c = 0; c < 3; c++) {
+                    const base = pal.horizon[c] * eqBand + pal.skyTop[c] * skyMix + pal.ground[c] * gndMix;
+                    const hdrVal = base + pal.keyWarm[c] * warmLobe * 0.95 * peakBoost + pal.fillCool[c] * coolLobe * 0.48;
+                    if (useHalf) {
+                        data[idx + c] = floatToHalf(Math.max(0, hdrVal));
+                    } else {
+                        data[idx + c] = Math.min(255, Math.max(0, Math.round(hdrVal * 255)));
+                    }
+                }
+                data[idx + 3] = useHalf ? 0x3c00 : 255; // 1.0 in float16
+            }
+        }
+        return { data, ew, eh, type: useHalf ? T.HalfFloatType : (T ? T.UnsignedByteType : undefined), useHalf };
+    }
+
+    function ensureState(d3d) {
+        const T = (root && root.THREE) || (typeof THREE !== 'undefined' ? THREE : null);
+        if (!d3d || !T || typeof T.Vector4 !== 'function' || typeof T.Vector3 !== 'function') return null;
+        if (d3d._dynLightArrayState) return d3d._dynLightArrayState;
+
+        const posArr = [];
+        const colArr = [];
+        for (let i = 0; i < MAX_LIGHTS; i++) {
+            posArr.push(new T.Vector4(0, 0, 0, 0));
+            colArr.push(new T.Vector3(0, 0, 0));
+        }
+        d3d._dynLightArrayState = {
+            posArr,
+            colArr,
+            countUniform: { value: 0 },
+            posUniform: { value: posArr },
+            colUniform: { value: colArr }
+        };
+        return d3d._dynLightArrayState;
+    }
+
+    function createUniforms(d3d) {
+        const st = ensureState(d3d);
+        if (!st) {
+            return {
+                uYasdLightCount: { value: 0 },
+                uYasdLightPos: { value: [] },
+                uYasdLightCol: { value: [] }
+            };
+        }
+        return {
+            uYasdLightCount: st.countUniform,
+            uYasdLightPos: st.posUniform,
+            uYasdLightCol: st.colUniform
+        };
+    }
+
+    function syncMaterialUniforms(mat, d3d) {
+        const u = mat && mat.userData && mat.userData.ws81Uniforms;
+        if (!u || !u.uYasdLightCount) return;
+        const st = ensureState(d3d);
+        if (!st || !isEnabled()) {
+            u.uYasdLightCount.value = 0;
+            return;
+        }
+        u.uYasdLightCount.value = st.countUniform.value;
+        u.uYasdLightPos.value = st.posUniform.value;
+        u.uYasdLightCol.value = st.colUniform.value;
+    }
+
+    function syncFromScene(d3d, player, sconces, extras) {
+        if (!d3d || !isEnabled()) return 0;
+        const st = ensureState(d3d);
+        if (!st) return 0;
+
+        const cs = d3d.cellSize || 2.0;
+        const refX = player && typeof player.x === 'number' ? player.x * cs : (d3d.camera ? d3d.camera.position.x : 0);
+        const refZ = player && typeof player.y === 'number' ? player.y * cs : (d3d.camera ? d3d.camera.position.z : 0);
+
+        const cands = [];
+        if (Array.isArray(sconces)) {
+            for (let i = 0; i < sconces.length; i++) {
+                const s = sconces[i];
+                if (!s) continue;
+                const lx = Number.isFinite(s.mountX) ? s.mountX : s.x;
+                const ly = Number.isFinite(s.mountY) ? s.mountY : (Number.isFinite(s.y) ? s.y : 2.05);
+                const lz = Number.isFinite(s.mountZ) ? s.mountZ : s.z;
+                if (!Number.isFinite(lx) || !Number.isFinite(lz)) continue;
+                const distSq = (lx - refX) * (lx - refX) + (lz - refZ) * (lz - refZ);
+                cands.push({ x: lx, y: ly, z: lz, invR2: 1.0 / 34.0, r: 1.05, g: 0.62, b: 0.24, distSq });
+            }
+        }
+        if (Array.isArray(extras)) {
+            for (let i = 0; i < extras.length; i++) {
+                const e = extras[i];
+                if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.z)) continue;
+                const distSq = (e.x - refX) * (e.x - refX) + (e.z - refZ) * (e.z - refZ);
+                const radius = e.radius || 5.0;
+                cands.push({
+                    x: e.x, y: Number.isFinite(e.y) ? e.y : 1.1, z: e.z,
+                    invR2: 1.0 / Math.max(4.0, radius * radius),
+                    r: e.r ?? 1.0, g: e.g ?? 0.5, b: e.b ?? 0.2,
+                    distSq
+                });
+            }
+        }
+
+        cands.sort((a, b) => a.distSq - b.distSq);
+        const count = Math.min(MAX_LIGHTS, cands.length);
+        st.countUniform.value = count;
+        for (let i = 0; i < count; i++) {
+            const c = cands[i];
+            st.posArr[i].set(c.x, c.y, c.z, c.invR2);
+            st.colArr[i].set(c.r, c.g, c.b);
+        }
+        if (Array.isArray(d3d._ws81PbrMaterials)) {
+            for (let i = 0; i < d3d._ws81PbrMaterials.length; i++) {
+                syncMaterialUniforms(d3d._ws81PbrMaterials[i], d3d);
+            }
+        }
+        return count;
+    }
+
+    function getFragHeaderGlsl() {
+        return [
+            `uniform int uYasdLightCount;`,
+            `uniform vec4 uYasdLightPos[${MAX_LIGHTS}];`,
+            `uniform vec3 uYasdLightCol[${MAX_LIGHTS}];`
+        ].join('\n');
+    }
+
+    function getLightsAccumGlsl() {
+        return [
+            '#include <lights_fragment_end>',
+            'if (uYasdLightCount > 0) {',
+            '    vec3 yasdDynSum = vec3(0.0);',
+            '    float yasdLightFow = clamp(max(yasdInstShade.r, max(yasdInstShade.g, yasdInstShade.b)) * 1.15, 0.12, 1.0);',
+            `    for (int li = 0; li < ${MAX_LIGHTS}; li++) {`,
+            '        if (li >= uYasdLightCount) break;',
+            '        vec4 lp = uYasdLightPos[li];',
+            '        vec3 toL = lp.xyz - vWorldPos;',
+            '        float d2 = dot(toL, toL);',
+            '        float att = clamp(1.0 - d2 * lp.w, 0.0, 1.0);',
+            '        att *= att;',
+            '        if (att > 0.002) {',
+            '            vec3 ld = toL * inversesqrt(max(0.001, d2));',
+            '            float ndl = max(0.18, dot(yasdN, ld));',
+            '            yasdDynSum += uYasdLightCol[li] * (att * ndl * 0.42);',
+            '        }',
+            '    }',
+            '    reflectedLight.directDiffuse += diffuseColor.rgb * yasdDynSum * yasdLightFow;',
+            '}'
+        ].join('\n');
+    }
+
+    return {
+        MAX_LIGHTS,
+        isEnabled,
+        createHdrEquirectData,
+        ensureState,
+        createUniforms,
+        syncMaterialUniforms,
+        syncFromScene,
+        getFragHeaderGlsl,
+        getLightsAccumGlsl
+    };
+});

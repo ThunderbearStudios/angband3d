@@ -9,7 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'server', 'public');
@@ -43,11 +43,16 @@ function parseArgs(argv) {
     let bucket = 'yasd3d-assets';
     let prefix = '';
     let dryRun = false;
+    let concurrency = 6;
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         if (a === '--dry-run') dryRun = true;
         else if (a === '--bucket' && argv[i + 1]) bucket = argv[++i];
         else if (a === '--prefix' && argv[i + 1]) prefix = argv[++i];
+        else if (a === '--concurrency' && argv[i + 1]) {
+            const parsed = parseInt(argv[++i], 10);
+            if (!isNaN(parsed)) concurrency = Math.max(1, Math.min(12, parsed));
+        }
     }
     if (!prefix) {
         try {
@@ -58,7 +63,7 @@ function parseArgs(argv) {
         }
     }
     prefix = prefix.replace(/^\/+|\/+$/g, '');
-    return { bucket, prefix, dryRun };
+    return { bucket, prefix, dryRun, concurrency };
 }
 
 function collectFiles() {
@@ -88,7 +93,56 @@ function collectFiles() {
     return out;
 }
 
-function main() {
+function runWrangler(args) {
+    const localWrangler = path.join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
+    const npxCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js');
+    let bin;
+    let cmdArgs;
+    if (fs.existsSync(localWrangler)) {
+        bin = process.execPath;
+        cmdArgs = [localWrangler, ...args];
+    } else if (fs.existsSync(npxCli)) {
+        bin = process.execPath;
+        cmdArgs = [npxCli, '--yes', 'wrangler', ...args];
+    } else {
+        bin = 'npx';
+        cmdArgs = ['--yes', 'wrangler', ...args];
+    }
+    return new Promise((resolve) => {
+        const child = spawn(bin, cmdArgs, { cwd: ROOT, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
+        let stderr = '';
+        let stdout = '';
+        child.stdout.on('data', (d) => { stdout += d.toString(); });
+        child.stderr.on('data', (d) => { stderr += d.toString(); });
+        child.on('error', (err) => resolve({ status: 1, stdout, stderr: err.message || String(err) }));
+        child.on('close', (code) => resolve({ status: code === null ? 1 : code, stdout, stderr }));
+    });
+}
+
+async function uploadOne(opts, f) {
+    const key = `${opts.prefix}/${f.relPath}`;
+    const cacheCtrl = /\.(mp3|wav|ogg)$/i.test(f.relPath)
+        ? 'public,max-age=604800,no-transform'
+        : 'public,max-age=31536000,immutable';
+    const args = [
+        'r2', 'object', 'put',
+        `${opts.bucket}/${key}`,
+        '--file', f.fullPath,
+        '--content-type', f.contentType,
+        '--cache-control', cacheCtrl,
+        '--remote'
+    ];
+    let res = await runWrangler(args);
+    if (res.status !== 0) {
+        await new Promise((r) => setTimeout(r, 400));
+        res = await runWrangler(args);
+    }
+    if (res.status !== 0) {
+        throw new Error(`Failed uploading ${key}: ${res.stderr || res.stdout}`);
+    }
+}
+
+async function main() {
     const opts = parseArgs(process.argv.slice(2));
     const files = collectFiles();
     const totalMb = (files.reduce((s, f) => s + f.size, 0) / (1024 * 1024)).toFixed(2);
@@ -99,31 +153,25 @@ function main() {
         process.exit(0);
     }
 
-    const npxBin = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+    let nextIdx = 0;
     let uploaded = 0;
-    for (const f of files) {
-        const key = `${opts.prefix}/${f.relPath}`;
-        const cacheCtrl = /\.(mp3|wav|ogg)$/i.test(f.relPath)
-            ? 'public, max-age=604800, no-transform'
-            : 'public, max-age=31536000, immutable';
-        const res = spawnSync(npxBin, [
-            '--no-install', 'wrangler', 'r2', 'object', 'put',
-            `${opts.bucket}/${key}`,
-            '--file', f.fullPath,
-            '--content-type', f.contentType,
-            '--cache-control', cacheCtrl,
-            '--remote'
-        ], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' });
-        if (res.status !== 0) {
-            console.error(`[upload_r2_assets] Failed uploading ${key}: ${res.stderr || res.stdout}`);
-            process.exit(res.status || 1);
+    const workerCount = Math.min(opts.concurrency, Math.max(1, files.length));
+    const workers = Array.from({ length: workerCount }, async () => {
+        while (true) {
+            const idx = nextIdx++;
+            if (idx >= files.length) return;
+            await uploadOne(opts, files[idx]);
+            uploaded++;
+            if (uploaded % 50 === 0 || uploaded === files.length) {
+                console.log(`[upload_r2_assets] Uploaded ${uploaded}/${files.length}...`);
+            }
         }
-        uploaded++;
-        if (uploaded % 50 === 0 || uploaded === files.length) {
-            console.log(`[upload_r2_assets] Uploaded ${uploaded}/${files.length}...`);
-        }
-    }
+    });
+    await Promise.all(workers);
     console.log(`[upload_r2_assets] Complete: ${uploaded} objects uploaded to ${opts.bucket}/${opts.prefix}/`);
 }
 
-main();
+main().catch((err) => {
+    console.error(`[upload_r2_assets] ${err && err.message ? err.message : err}`);
+    process.exit(1);
+});

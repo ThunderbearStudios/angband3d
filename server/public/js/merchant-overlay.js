@@ -1,0 +1,130 @@
+/**
+ * merchant-overlay.js — Wave 6E Diegetic 3D Shop / Forge / Service Card Overlay
+ * Parses active store/service rows cleanly across Angband Town stores, Hengband/FCB buildings,
+ * Sil-Q Forge, and NetHack/FCB/RYOD shops with an always-present "CRT" escape hatch.
+ * Pure UMD module gated by YASD_FLAGS.MERCHANT_OVERLAY_3D.
+ */
+(function (root, factory) {
+    'use strict';
+    const api = factory(root);
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    if (root) root.MerchantOverlay3D = api;
+})(typeof self !== 'undefined' ? self : this, function (root) {
+    'use strict';
+
+    let _dismissedSig = '';
+    let _lastSig = '';
+
+    function isEnabled() {
+        const flags = root && root.YASD_FLAGS;
+        return !flags || flags.MERCHANT_OVERLAY_3D !== false;
+    }
+
+    function parseEntries(frame) {
+        const term = frame && frame.term;
+        if (!term || !Array.isArray(term.rows)) return { title: 'Merchant & Services', entries: [] };
+        const entries = [];
+        let title = 'Merchant & Services';
+        for (let i = 0; i < term.rows.length; i++) {
+            const r = term.rows[i];
+            const txt = String((r && r.g) || '').trim();
+            if (!txt) continue;
+            if (i <= 2 && /(?:store|shop|armoury|temple|alchemy|magic|black market|inn|guild|forge|bldg|market)/i.test(txt)) {
+                title = txt.slice(0, 64);
+            }
+            const m = txt.match(/^\s*([a-zA-Z0-9])\)\s+(.+)$/);
+            if (m) {
+                entries.push({ key: m[1], label: m[2].trim().slice(0, 72) });
+            }
+        }
+        return { title, entries };
+    }
+
+    function ensureEl() {
+        if (typeof document === 'undefined' || !document.body) return null;
+        let el = document.getElementById('yasd-merchant-overlay');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'yasd-merchant-overlay';
+            el.className = 'w6-merchant-overlay';
+            el.setAttribute('role', 'region');
+            el.setAttribute('aria-label', 'Merchant Store Overlay');
+            document.body.appendChild(el);
+        }
+        return el;
+    }
+
+    function sync(frame) {
+        if (!isEnabled()) return null;
+        const el = ensureEl();
+        if (!el) return null;
+        const sc = root && root.ScreenContext;
+        const isStore = Boolean(
+            frame && frame.phase === 'play' && (
+                frame.store || frame.inStore ||
+                (sc && typeof sc.isStore === 'function' && frame.term && Array.isArray(frame.term.rows) && sc.isStore(frame.term.rows.map(r => r.g || '').join('\n')))
+            )
+        );
+        if (!isStore) {
+            _dismissedSig = '';
+            if (_lastSig !== 'hidden') {
+                _lastSig = 'hidden';
+                el.style.display = 'none';
+            }
+            return null;
+        }
+        const parsed = parseEntries(frame);
+        const sig = parsed.title + '|' + parsed.entries.map(e => e.key + ':' + e.label).join('|');
+        if (_dismissedSig === sig) {
+            el.style.display = 'none';
+            return null;
+        }
+        if (parsed.entries.length === 0) {
+            el.style.display = 'none';
+            return null;
+        }
+        if (sig === _lastSig) return parsed;
+        _lastSig = sig;
+        el.style.display = 'flex';
+        el.textContent = '';
+
+        const head = document.createElement('div');
+        head.className = 'w6-merchant-head';
+        const h3 = document.createElement('h3');
+        h3.className = 'w6-merchant-title';
+        h3.textContent = parsed.title;
+        const crtBtn = document.createElement('button');
+        crtBtn.type = 'button';
+        crtBtn.className = 'w6-merchant-crt-btn';
+        crtBtn.textContent = '⌨ CRT';
+        crtBtn.title = 'Switch directly to Classic Terminal view';
+        crtBtn.addEventListener('click', () => {
+            _dismissedSig = sig;
+            el.style.display = 'none';
+            const app = root && root.app;
+            if (app && typeof app.setTerminalVisible === 'function') app.setTerminalVisible(true);
+        });
+        head.appendChild(h3);
+        head.appendChild(crtBtn);
+        el.appendChild(head);
+
+        const grid = document.createElement('div');
+        grid.className = 'w6-merchant-grid';
+        for (let i = 0; i < parsed.entries.length; i++) {
+            const item = parsed.entries[i];
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w6-merchant-item';
+            btn.textContent = `${item.key}) ${item.label}`;
+            btn.addEventListener('click', () => {
+                const app = root && root.app;
+                if (app && app.net && typeof app.net.sendKey === 'function') app.net.sendKey(item.key);
+            });
+            grid.appendChild(btn);
+        }
+        el.appendChild(grid);
+        return parsed;
+    }
+
+    return { isEnabled, parseEntries, sync };
+});

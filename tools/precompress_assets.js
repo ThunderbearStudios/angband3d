@@ -16,8 +16,8 @@ const path = require('path');
 const zlib = require('zlib');
 
 const targetDir = path.resolve(process.argv[2] || path.join(__dirname, '..', 'server', 'public'));
-const COMPRESSIBLE_EXTS = new Set(['.js', '.css', '.json', '.svg', '.wasm', '.data', '.gltf', '.obj', '.mtl', '.html', '.glb', '.ktx2', '.bin']);
-const BINARY_BR_ONLY_EXTS = new Set(['.glb', '.ktx2', '.bin']);
+const COMPRESSIBLE_EXTS = new Set(['.js', '.css', '.json', '.svg', '.wasm', '.data', '.gltf', '.obj', '.mtl', '.html', '.glb', '.bin']);
+const BINARY_BR_ONLY_EXTS = new Set(['.glb', '.bin']);
 
 function walk(dir, out = []) {
     if (!fs.existsSync(dir)) return out;
@@ -28,6 +28,7 @@ function walk(dir, out = []) {
             walk(full, out);
         } else if (entry.isFile()) {
             const ext = path.extname(entry.name).toLowerCase();
+            if (entry.name.endsWith('.ktx2.glb') || ext === '.ktx2') continue;
             if (COMPRESSIBLE_EXTS.has(ext) && !entry.name.endsWith('.br') && !entry.name.endsWith('.gz')) {
                 out.push(full);
             }

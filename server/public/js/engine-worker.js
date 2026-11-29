@@ -14,7 +14,7 @@ const commandQueue = [];
 let currentChar = 'Adventurer';
 let wasmPlayerAlive = true;
 const CARTRIDGE_REALMS = new Set(['nethack', 'dcss', 'brogue', 'rogue', 'ryod']);
-const WASM_REALMS = new Set(['angband', 'silq']);
+const WASM_REALMS = new Set(['angband', 'silq', 'frogcomposband']);
 const WORKER_VER = (() => {
     try {
         const m = self.location && self.location.search ? self.location.search.match(/[?&]v=([^&]+)/) : null;
@@ -104,7 +104,7 @@ self.onmessage = async (e) => {
                     }
                 } else if (WASM_REALMS.has(warmRealm) && typeof fetch === 'function') {
                     const baseWasm = (self.location && self.location.origin) ? self.location.origin + '/wasm/' : '/wasm/';
-                    const prefix = warmRealm === 'silq' ? 'silq' : 'angband';
+                    const prefix = warmRealm === 'silq' ? 'silq' : (warmRealm === 'frogcomposband' ? 'fcb' : 'angband');
                     await Promise.allSettled([
                         fetch(baseWasm + prefix + '.js' + V_SUFFIX),
                         fetch(baseWasm + prefix + '.wasm' + V_SUFFIX),
@@ -256,9 +256,11 @@ function pushCommand(cmd) {
 }
 
 async function startEngine(charName, isNew, saveFile, realm = 'angband') {
-    const isSilq = String(realm || 'angband').toLowerCase() === 'silq';
-    const engineLabel = isSilq ? 'Sil-Q' : 'Angband';
-    const wasmJs = isSilq ? 'silq.js' : 'angband.js';
+    const rk = String(realm || 'angband').toLowerCase();
+    const isSilq = rk === 'silq';
+    const isFcb = rk === 'frogcomposband';
+    const engineLabel = isSilq ? 'Sil-Q' : (isFcb ? 'FrogComposBand' : 'Angband');
+    const wasmJs = isSilq ? 'silq.js' : (isFcb ? 'fcb.js' : 'angband.js');
     self.postMessage({ type: 'status', message: `Loading ${engineLabel} WebAssembly runtime...` });
 
     const baseWasm = (typeof self !== 'undefined' && self.location && self.location.origin)
@@ -281,7 +283,8 @@ async function startEngine(charName, isNew, saveFile, realm = 'angband') {
     }
 
     const rawSlot = (saveFile || charName || 'Adventurer').trim().replace(/^\/lib\/save\//, '');
-    const targetSlot = isSilq && !rawSlot.startsWith('silq_') ? ('silq_' + rawSlot) : rawSlot;
+    const slotPrefix = isSilq ? 'silq_' : (isFcb ? 'frogcomposband_' : '');
+    const targetSlot = (slotPrefix && !rawSlot.startsWith(slotPrefix)) ? (slotPrefix + rawSlot) : rawSlot;
     const baseSlot = targetSlot.replace(/\.sav$/i, '');
     currentChar = baseSlot;
 
@@ -412,7 +415,9 @@ async function startEngine(charName, isNew, saveFile, realm = 'angband') {
         angbandModule = config;
         const factoryFn = isSilq
             ? (typeof createSilqModule === 'function' ? createSilqModule : self.createSilqModule)
-            : (typeof createAngbandModule === 'function' ? createAngbandModule : self.createAngbandModule);
+            : (isFcb
+                ? (typeof createFcbModule === 'function' ? createFcbModule : self.createFcbModule)
+                : (typeof createAngbandModule === 'function' ? createAngbandModule : self.createAngbandModule));
         if (typeof factoryFn !== 'function') {
             throw new Error(`Missing WASM factory for ${engineLabel}`);
         }

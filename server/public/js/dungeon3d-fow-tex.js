@@ -1,0 +1,140 @@
+/**
+ * dungeon3d-fow-tex.js — Wave 6A 198x66 R8 GPU FoW DataTexture
+ * Replaces per-frame CPU instanceColor writes on terrain/wall/ceiling/vein meshes
+ * with a single 13 KB GPU DataTexture sampled in applyWorldPbrShader.
+ * Falls back cleanly to CPU bindVisColor when ?flag_GPU_FOW_TEXTURE=0 or r128.
+ */
+(function (root, factory) {
+    'use strict';
+    const api = factory(root);
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    if (root) root.Dungeon3DFowTex = api;
+})(typeof self !== 'undefined' ? self : this, function (root) {
+    'use strict';
+
+    const FOW_TEX_W = 198;
+    const FOW_TEX_H = 66;
+
+    function isEnabled() {
+        const flags = root && root.YASD_FLAGS;
+        if (flags && flags.GPU_FOW_TEXTURE === false) return false;
+        const T = (root && root.THREE) || (typeof THREE !== 'undefined' ? THREE : null);
+        return Boolean(T && typeof T.DataTexture === 'function' && T.RedFormat !== undefined);
+    }
+
+    function ensureTexture(d3d) {
+        if (!d3d || !isEnabled()) return null;
+        if (d3d._fowGpuTex) return d3d._fowGpuTex;
+        const T = (root && root.THREE) || (typeof THREE !== 'undefined' ? THREE : null);
+        if (!T) return null;
+
+        const data = new Uint8Array(FOW_TEX_W * FOW_TEX_H);
+        data.fill(255);
+        const tex = new T.DataTexture(data, FOW_TEX_W, FOW_TEX_H, T.RedFormat, T.UnsignedByteType);
+        tex.minFilter = T.LinearFilter;
+        tex.magFilter = T.LinearFilter;
+        tex.wrapS = T.ClampToEdgeWrapping;
+        tex.wrapT = T.ClampToEdgeWrapping;
+        tex.generateMipmaps = false;
+        tex.flipY = false;
+        tex.needsUpdate = true;
+
+        d3d._fowGpuData = data;
+        d3d._fowGpuTex = tex;
+        d3d._fowGpuDirty = true;
+        return tex;
+    }
+
+    function syncFromSmooth(d3d, smoothVis, w, h, active = true) {
+        if (!d3d || !isEnabled()) return false;
+        const tex = ensureTexture(d3d);
+        const data = d3d._fowGpuData;
+        if (!tex || !data) return false;
+
+        d3d._fowGpuActive = Boolean(active);
+        if (!active || !smoothVis || w <= 0 || h <= 0) {
+            return true;
+        }
+
+        const copyW = Math.min(w, FOW_TEX_W);
+        const copyH = Math.min(h, FOW_TEX_H);
+        let changed = Boolean(d3d._fowGpuDirty);
+        for (let y = 0; y < copyH; y++) {
+            const srcBase = y * w;
+            const dstBase = y * FOW_TEX_W;
+            for (let x = 0; x < copyW; x++) {
+                const v = smoothVis[srcBase + x];
+                const b = v <= 0 ? 0 : (v >= 1 ? 255 : Math.round(v * 255));
+                if (data[dstBase + x] !== b) {
+                    data[dstBase + x] = b;
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            tex.needsUpdate = true;
+            d3d._fowGpuDirty = false;
+        }
+        return true;
+    }
+
+    function createUniforms(d3d) {
+        const T = (root && root.THREE) || (typeof THREE !== 'undefined' ? THREE : null);
+        const tex = ensureTexture(d3d);
+        return {
+            uFowTex: { value: tex },
+            uFowTexSize: { value: T && T.Vector2 ? new T.Vector2(FOW_TEX_W, FOW_TEX_H) : { x: FOW_TEX_W, y: FOW_TEX_H } },
+            uFowCellSize: { value: (d3d && d3d.cellSize) ? d3d.cellSize : 2.0 },
+            uFowEnabled: { value: (d3d && d3d._fowGpuTex && d3d._fowGpuActive) ? 1.0 : 0.0 }
+        };
+    }
+
+    function syncMaterialUniforms(mat, d3d) {
+        const u = mat && mat.userData && mat.userData.ws81Uniforms;
+        if (!u || !u.uFowEnabled) return;
+        const tex = ensureTexture(d3d);
+        if (u.uFowTex) u.uFowTex.value = tex;
+        if (u.uFowCellSize) u.uFowCellSize.value = (d3d && d3d.cellSize) ? d3d.cellSize : 2.0;
+        u.uFowEnabled.value = (tex && d3d && d3d._fowGpuActive && isEnabled()) ? 1.0 : 0.0;
+    }
+
+    function getFragHeaderGlsl() {
+        return [
+            'uniform sampler2D uFowTex;',
+            'uniform vec2 uFowTexSize;',
+            'uniform float uFowCellSize;',
+            'uniform float uFowEnabled;',
+            'float yasdSampleFowVis() {',
+            '    vec2 sampleXZ = vWorldPos.xz;',
+            '    #ifdef YASD_IS_WALL',
+            '        if (abs(vWorldNormal.y) < 0.8) sampleXZ -= normalize(vWorldNormal).xz * (uFowCellSize * 0.25);',
+            '    #endif',
+            '    vec2 fUv = (sampleXZ / max(0.1, uFowCellSize) + 0.5) / uFowTexSize;',
+            '    if (fUv.x < 0.0 || fUv.x > 1.0 || fUv.y < 0.0 || fUv.y > 1.0) return 0.0;',
+            '    return texture2D(uFowTex, fUv).r;',
+            '}'
+        ].join('\n');
+    }
+
+    function getColorApplyGlsl() {
+        return [
+            'if (uFowEnabled > 0.5) {',
+            '    float fVis = yasdSampleFowVis();',
+            '    float fCool = 1.0 - clamp((fVis - 0.38) / 0.62, 0.0, 1.0);',
+            '    diffuseColor.rgb *= vec3(fVis * (1.0 - fCool * 0.10), fVis * (1.0 - fCool * 0.04), fVis * (1.0 + fCool * 0.12));',
+            '}'
+        ].join('\n');
+    }
+
+    return {
+        FOW_TEX_W,
+        FOW_TEX_H,
+        isEnabled,
+        ensureTexture,
+        syncFromSmooth,
+        createUniforms,
+        syncMaterialUniforms,
+        getFragHeaderGlsl,
+        getColorApplyGlsl
+    };
+});

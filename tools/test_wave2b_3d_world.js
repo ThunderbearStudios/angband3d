@@ -367,7 +367,8 @@ function createDomMock() {
     };
     Tac.updateCompassTape(d3dComp, { phase: 'play', player: { x: 5, y: 5 }, monsters: [{ x: 4, y: 2, unique: true, race: 'Sauron' }] }, new THREE.PerspectiveCamera());
     const tapeEl = dom.document.getElementById('yasd-compass-tape');
-    assert.ok(tapeEl && tapeEl.innerHTML.includes('▼') && tapeEl.innerHTML.includes('♦'), '#yasd-compass-tape must render stair down and boss pips');
+    const tapeTxt = (tapeEl && ((tapeEl.innerHTML || '') + ' ' + (tapeEl.children || []).filter(c => c && (!c.style || c.style.display !== 'none')).map(c => c.textContent || '').join(' '))) || '';
+    assert.ok(tapeEl && tapeTxt.includes('▼') && tapeTxt.includes('♦'), '#yasd-compass-tape must render stair down and boss pips');
 
     // 4c. Procedural locomotion skips asleep & paralyzed
     const sleepEnt = { creatureMesh: { position: { y: 0 }, rotation: { x: 0, z: 0 }, scale: new THREE.Vector3(1, 1, 1) }, templateKey: 'bestiary_dragon', monsterData: { asleep: true, race: 'red dragon' } };

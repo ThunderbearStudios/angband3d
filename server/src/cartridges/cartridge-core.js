@@ -151,6 +151,10 @@ class UniversalCartridgeEngine {
         this.user = cliOpts.user.replace(/\.sav$/i, '');
         this.saveFile = path.join(this.saveDir, `${this.user}.sav`);
         this.seq = 0;
+        this.deltaMode = false;
+        this._lastSentMapHashes = null;
+        this._prevMapW = 0;
+        this._prevMapH = 0;
         const rawSeed = (cliOpts && cliOpts.seed) || (spec && spec.seed) || (spec && spec.ryodBlueprint && spec.ryodBlueprint.seed);
         this.baseSeed = RyodSystems ? RyodSystems.parseSeed(rawSeed || crypto.randomBytes(4).readUInt32LE(0)) : ((Number(rawSeed) >>> 0) || crypto.randomBytes(4).readUInt32LE(0));
         this.rngState = this.baseSeed;
@@ -3231,6 +3235,18 @@ class UniversalCartridgeEngine {
         this.advanceTurn();
     }
 
+    setTargetXY(tx, ty) {
+        const w = (this.state && this.state.width) || 66;
+        const h = (this.state && this.state.height) || 44;
+        if (!Number.isFinite(tx) || !Number.isFinite(ty) || tx < 0 || tx >= w || ty < 0 || ty >= h) return false;
+        const mons = (this.state && Array.isArray(this.state.monsters)) ? this.state.monsters : [];
+        const mon = mons.find(m => m && m.x === tx && m.y === ty && m.hp > 0);
+        this.state.cursor = { active: true, x: tx, y: ty, mode: mon ? 'target' : 'look', mon_id: mon ? (mon.idx || mon.id || 0) : 0 };
+        this.state.targetX = tx;
+        this.state.targetY = ty;
+        return true;
+    }
+
     prayAtAltar() {
         const p = this.state.player;
         const cell = this.state.map[p.y][p.x];
@@ -4453,6 +4469,16 @@ class UniversalCartridgeEngine {
         }
 
         const rows = [];
+        const monAt = new Int16Array(MAP_H * MAP_W).fill(-1);
+        const objAt = new Int16Array(MAP_H * MAP_W).fill(-1);
+        for (let i = 0; i < this.state.monsters.length; i++) {
+            const m = this.state.monsters[i];
+            if (m && m.x >= 0 && m.x < MAP_W && m.y >= 0 && m.y < MAP_H) monAt[m.y * MAP_W + m.x] = i;
+        }
+        for (let i = 0; i < this.state.objects.length; i++) {
+            const o = this.state.objects[i];
+            if (o && o.x >= 0 && o.x < MAP_W && o.y >= 0 && o.y < MAP_H && objAt[o.y * MAP_W + o.x] < 0) objAt[o.y * MAP_W + o.x] = i;
+        }
         const lastMsg = this.state.menuMode === 'direction'
             ? (this.state.pendingPrompt || 'In which direction?')
             : ((this.state.messages[this.state.messages.length - 1] && this.state.messages[this.state.messages.length - 1].text) || '');
@@ -4473,13 +4499,14 @@ class UniversalCartridgeEngine {
                 `${this.state.branchName.slice(0, 6)}:${String(this.state.depth).padStart(4, ' ')}`
             ][y] || '';
             let mapChars = '';
+            const rowBase = y * MAP_W;
             for (let x = 0; x < MAP_W; x++) {
                 if (x === p.x && y === p.y) { mapChars += '@'; continue; }
-                const mon = this.state.monsters.find(m => m.x === x && m.y === y);
                 const cell = this.state.map[y][x];
-                if (mon && cell.inView) { mapChars += mon.glyph; continue; }
-                const obj = this.state.objects.find(o => o.x === x && o.y === y);
-                if (obj && cell.inView) { mapChars += (obj.glyph || '?'); continue; }
+                const mIdx = monAt[rowBase + x];
+                if (mIdx >= 0 && cell.inView) { mapChars += this.state.monsters[mIdx].glyph; continue; }
+                const oIdx = objAt[rowBase + x];
+                if (oIdx >= 0 && cell.inView) { mapChars += (this.state.objects[oIdx].glyph || '?'); continue; }
                 mapChars += cell.known ? cell.glyph : ' ';
             }
             rows.push({ g: pad80(side.padEnd(13, ' ') + mapChars), a: attr80('01') });
@@ -4493,33 +4520,67 @@ class UniversalCartridgeEngine {
         return rows;
     }
 
-    buildFrame() {
+    buildFrame(forceFull = false) {
         this.seq++;
         const p = this.state.player;
+        const monAt = new Int16Array(MAP_H * MAP_W).fill(-1);
+        const objAt = new Int16Array(MAP_H * MAP_W).fill(-1);
+        for (let i = 0; i < this.state.monsters.length; i++) {
+            const m = this.state.monsters[i];
+            if (m && m.x >= 0 && m.x < MAP_W && m.y >= 0 && m.y < MAP_H) monAt[m.y * MAP_W + m.x] = i;
+        }
+        for (let i = 0; i < this.state.objects.length; i++) {
+            const o = this.state.objects[i];
+            if (o && o.x >= 0 && o.x < MAP_W && o.y >= 0 && o.y < MAP_H && objAt[o.y * MAP_W + o.x] < 0) objAt[o.y * MAP_W + o.x] = i;
+        }
+        const useDelta = Boolean(this.deltaMode && !forceFull && this._lastSentMapHashes && this._prevMapW === MAP_W && this._prevMapH === MAP_H && this._lastSentDepth === this.state.depth && this._lastSentPhase === this.state.phase);
+        if (!useDelta) {
+            this._lastSentMapHashes = new Array(MAP_H).fill('');
+            this._prevMapW = MAP_W;
+            this._prevMapH = MAP_H;
+            this._lastSentDepth = this.state.depth;
+            this._lastSentPhase = this.state.phase;
+        }
         const mapRows = [];
+        const doorStates = [];
         for (let y = 0; y < MAP_H; y++) {
-            let g = '', a = '', f = '', l = '';
+            let g = '', t = '', a = '', f = '', l = '';
+            const rowBase = y * MAP_W;
             for (let x = 0; x < MAP_W; x++) {
                 const cell = this.state.map[y][x];
-                let ch = cell.known ? cell.glyph : ' ';
+                const terrainCh = cell.known ? cell.glyph : ' ';
+                let ch = terrainCh;
                 let at = cell.known ? (cell.attr || 1) : 1;
                 if (x === p.x && y === p.y) {
                     ch = '@'; at = 1;
                 } else if (cell.inView) {
-                    const mon = this.state.monsters.find(m => m.x === x && m.y === y);
-                    const obj = this.state.objects.find(o => o.x === x && o.y === y);
-                    if (mon) { ch = mon.glyph; at = mon.attr || 1; }
-                    else if (obj) { ch = obj.glyph || '?'; at = obj.attr || 11; }
+                    const mIdx = monAt[rowBase + x];
+                    const oIdx = objAt[rowBase + x];
+                    if (mIdx >= 0) { const mon = this.state.monsters[mIdx]; ch = mon.glyph; at = mon.attr || 1; }
+                    else if (oIdx >= 0) { const obj = this.state.objects[oIdx]; ch = obj.glyph || '?'; at = obj.attr || 11; }
                 }
                 const featCode = cell.known ? cell.feat : FEAT.NONE;
+                if (cell.known && featCode === FEAT.CLOSED_DOOR) {
+                    doorStates.push({ x, y, s: cell.locked ? 'locked' : (cell.jammed ? 'jammed' : 'closed') });
+                }
                 const lighting = cell.roomLit ? 2 : (cell.inView ? 1 : 3);
                 const flag = (cell.known ? 1 : 0) | (cell.inView ? 2 : 0) | ((lighting & 3) << 2);
                 g += ch;
+                t += terrainCh;
                 a += at.toString(16).padStart(2, '0');
                 f += featCode.toString(16).padStart(2, '0');
                 l += flag.toString(16);
             }
-            mapRows.push({ g, a, f, l });
+            const rowSig = `${g}|${t}|${a}|${f}|${l}`;
+            if (useDelta) {
+                if (this._lastSentMapHashes[y] !== rowSig) {
+                    this._lastSentMapHashes[y] = rowSig;
+                    mapRows.push({ y, g, t, a, f, l });
+                }
+            } else {
+                this._lastSentMapHashes[y] = rowSig;
+                mapRows.push({ g, t, a, f, l });
+            }
         }
 
         const isOverlay = this.state.phase === 'setup' || this.state.menuMode !== 'none';
@@ -4816,7 +4877,14 @@ class UniversalCartridgeEngine {
                 inventory: inventoryList,
                 quiver: quiverList
             },
-            map: { h: MAP_H, w: MAP_W, height: MAP_H, width: MAP_W, rows: mapRows },
+            map: Object.assign(
+                { h: MAP_H, w: MAP_W, height: MAP_H, width: MAP_W, rows: mapRows },
+                useDelta ? { delta: true } : {},
+                doorStates.length > 0 ? { door_states: doorStates } : {}
+            ),
+            hazards: Array.isArray(this.state.activeHazards)
+                ? this.state.activeHazards.map(hz => ({ x: hz.x, y: hz.y, type: hz.type || 'caustic_gas', duration: hz.duration || 1 }))
+                : [],
             monsters: visibleMonsters
                 .map(m => {
                     const rIdx = m.r_idx || hashRaceIdx(m.race);
@@ -4890,7 +4958,7 @@ function runCartridgeMain(EngineOrSpec, specOrSaveDir, defaultSaveDir) {
     writeJson({
         t: 'hello',
         protocol: 1,
-        protocol_minor: 2,
+        protocol_minor: 3,
         version: spec.version || '1.0.0-bridge',
         realm: spec.realm,
         savefile: engine.saveFile
@@ -4906,19 +4974,41 @@ function runCartridgeMain(EngineOrSpec, specOrSaveDir, defaultSaveDir) {
         ]
     });
 
-    writeJson(engine.buildFrame());
+    writeJson(engine.buildFrame(true));
 
     const rl = readline.createInterface({ input: process.stdin, terminal: false });
     rl.on('line', (rawLine) => {
         const line = String(rawLine || '').trim();
         if (!line) return;
+        if (line === 'delta on') {
+            engine.deltaMode = true;
+            writeJson({ t: 'ok', detail: 'delta_on' });
+            return;
+        }
+        if (line === 'delta off') {
+            engine.deltaMode = false;
+            writeJson({ t: 'ok', detail: 'delta_off' });
+            return;
+        }
         if (line === 'save') {
             const ok = engine.saveGame();
             writeJson({ t: 'ok', detail: 'saved', ok: ok !== false });
             return;
         }
         if (line === 'frame') {
-            writeJson(engine.buildFrame());
+            writeJson(engine.buildFrame(true));
+            return;
+        }
+        if (line.startsWith('target_xy ') || line.startsWith('targetxy ')) {
+            const parts = line.replace(/^target_?xy\s+/, '').trim().split(/\s+/);
+            const tx = parseInt(parts[0], 10);
+            const ty = parseInt(parts[1], 10);
+            if (Number.isFinite(tx) && Number.isFinite(ty) && typeof engine.setTargetXY === 'function' && engine.setTargetXY(tx, ty)) {
+                writeJson(engine.buildFrame(true));
+                writeJson({ t: 'ok', detail: 'target_xy' });
+            } else {
+                writeJson({ t: 'error', detail: 'bad target_xy' });
+            }
             return;
         }
         if (line === 'quit' || line === 'exit') {

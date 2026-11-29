@@ -1,0 +1,131 @@
+@layer hud {
+/* Wave 6E Tactical Overlays — Scotopic Dark-Slate & Tarnished Brass (No Backdrop Blur) */
+.w6-threat-roster {
+    position: fixed;
+    top: calc(56px + var(--safe-top, 0px));
+    right: calc(12px + var(--safe-right, 0px));
+    z-index: 36;
+    display: none;
+    flex-direction: column;
+    gap: 5px;
+    width: min(240px, 44vw);
+    pointer-events: auto;
+}
+.w6-threat-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: rgba(17, 20, 26, 0.92);
+    border: 1px solid rgba(212, 175, 82, 0.42);
+    color: #e6eaf0;
+    font: 600 12px/1.2 var(--font-ui, sans-serif);
+    cursor: pointer;
+    text-align: left;
+    min-height: 32px;
+}
+.w6-threat-row:hover { border-color: #e5c368; background: rgba(26, 31, 41, 0.96); }
+.w6-threat-glyph { font: 700 14px/1 var(--font-terminal, monospace); min-width: 14px; text-align: center; }
+.w6-threat-meta { flex: 1; min-width: 0; overflow: hidden; }
+.w6-threat-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w6-threat-hp-track { height: 4px; border-radius: 2px; background: rgba(148, 163, 184, 0.25); margin-top: 3px; overflow: hidden; }
+.w6-threat-hp-fill { height: 100%; background: #ef4444; }
+.w6-threat-dist { font: 700 11px/1 var(--font-terminal, monospace); color: #e5c368; white-space: nowrap; }
+
+.w6-survival-strip {
+    position: fixed;
+    top: calc(10px + var(--safe-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 35;
+    display: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    pointer-events: none;
+}
+.w6-surv-badge {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(17, 20, 26, 0.9);
+    border: 1px solid rgba(212, 175, 82, 0.42);
+    color: #d4dae3;
+    font: 700 11px/1.2 var(--font-ui, sans-serif);
+}
+.w6-surv-badge.tone-warn { border-color: #f59e0b; color: #fde68a; }
+.w6-surv-badge.tone-danger { border-color: #ef4444; color: #fecaca; }
+.w6-surv-badge.tone-arc { border-color: #38bdf8; color: #bae6fd; }
+
+.w6-peek-controls {
+    position: fixed;
+    bottom: calc(74px + var(--safe-bottom, 0px));
+    right: calc(12px + var(--safe-right, 0px));
+    z-index: 36;
+    display: none;
+    gap: 6px;
+}
+.w6-peek-btn {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: rgba(17, 20, 26, 0.92);
+    border: 1px solid rgba(212, 175, 82, 0.48);
+    color: #e5c368;
+    font: 700 12px/1 var(--font-ui, sans-serif);
+    cursor: pointer;
+}
+.w6-peek-btn.active { background: #3b2a10; border-color: #f5d77f; color: #fff8e1; }
+
+.w6-merchant-overlay {
+    position: fixed;
+    inset: auto 16px 76px 16px;
+    margin: 0 auto;
+    max-width: 720px;
+    max-height: min(62dvh, 480px);
+    overflow-y: auto;
+    z-index: 46;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: rgba(14, 17, 24, 0.96);
+    border: 1px solid rgba(212, 175, 82, 0.62);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.9);
+}
+.w6-merchant-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.w6-merchant-title { font: 700 15px/1.2 var(--font-fantasy, Georgia, serif); color: #e5c368; margin: 0; }
+.w6-merchant-crt-btn {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 7px;
+    background: #1b2230;
+    border: 1px solid #38bdf8;
+    color: #bae6fd;
+    font: 700 12px/1 var(--font-ui, sans-serif);
+    cursor: pointer;
+}
+.w6-merchant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 7px; }
+.w6-merchant-item {
+    min-height: 44px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    background: rgba(24, 29, 39, 0.94);
+    border: 1px solid rgba(212, 175, 82, 0.34);
+    color: #e6eaf0;
+    text-align: left;
+    font: 600 12px/1.3 var(--font-terminal, monospace);
+    cursor: pointer;
+}
+.w6-merchant-item:hover { border-color: #f5d77f; background: rgba(38, 46, 62, 0.98); }
+
+#app-container:has(#splash-overlay:not(.hidden)) .w6-threat-roster,
+#app-container:has(#splash-overlay:not(.hidden)) .w6-survival-strip,
+#app-container:has(#splash-overlay:not(.hidden)) .w6-peek-controls,
+#app-container:has(#main-menu-overlay:not(.hidden)) .w6-threat-roster,
+#app-container:has(#main-menu-overlay:not(.hidden)) .w6-survival-strip,
+#app-container:has(#main-menu-overlay:not(.hidden)) .w6-peek-controls {
+    display: none !important;
+}
+}

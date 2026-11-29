@@ -153,9 +153,12 @@
                 }
             }
 
+            const nowTs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            const dtScale = Math.min(3.0, Math.max(0.25, ((nowTs - (this._lastPollTs || nowTs)) / 1000) * 60 || 1.0));
+            this._lastPollTs = nowTs;
             const rx = pad.axes ? (pad.axes[2] || 0) : 0, ry = pad.axes ? (pad.axes[3] || 0) : 0;
             if (!isUiMode && Math.hypot(rx, ry) > 0.18 && typeof window !== 'undefined' && window.__app && window.__app.dungeon && (!rad || !rad.isOpen)) {
-                window.__app.dungeon.rotateFreelook(-rx * 0.048, -ry * 0.032);
+                window.__app.dungeon.rotateFreelook(-rx * 0.048 * dtScale, -ry * 0.032 * dtScale);
                 if (window.__app.input && typeof window.__app.input.syncCompass === 'function') window.__app.input.syncCompass();
             }
 

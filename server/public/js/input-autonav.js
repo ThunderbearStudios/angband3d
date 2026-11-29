@@ -74,7 +74,14 @@
             const sx = Math.round(Number(startX)), sy = Math.round(Number(startY));
             let gx = Math.round(Number(goalX)), gy = Math.round(Number(goalY));
             if (sx === gx && sy === gy) return [];
-            const w = map.w || (map.rows[0] && map.rows[0].g ? map.rows[0].g.length : 80), keyOf = (x, y) => y * w + x;
+            const w = map.w || (map.rows[0] && map.rows[0].g ? map.rows[0].g.length : 80), h = map.h || map.rows.length, keyOf = (x, y) => y * w + x;
+            const hazardSet = new Set();
+            if (Array.isArray(frame.hazards)) {
+                for (let hi = 0; hi < frame.hazards.length; hi++) {
+                    const hz = frame.hazards[hi];
+                    if (hz && typeof hz.x === 'number' && typeof hz.y === 'number') hazardSet.add(keyOf(hz.x, hz.y));
+                }
+            }
             const occupiedByCreature = new Set();
             if (Array.isArray(frame.monsters)) {
                 for (const m of frame.monsters) {
@@ -90,8 +97,8 @@
                 const adj = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }, { dx: 1, dy: -1 }, { dx: 1, dy: 1 }, { dx: -1, dy: 1 }, { dx: -1, dy: -1 }];
                 let bestNeighbor = null, bestDist = Infinity;
                 for (const d of adj) {
-                    const nx = gx + d.dx, ny = gy + d.dy;
-                    if (occupiedByCreature.has(keyOf(nx, ny))) continue;
+                    const nx = gx + d.dx, ny = gy + d.dy, nKey = keyOf(nx, ny);
+                    if (occupiedByCreature.has(nKey) || hazardSet.has(nKey)) continue;
                     const nc = this._isTileWalkableForNav(map, nx, ny, false, outdoors);
                     if (nc.walkable && !nc.isTrap && !nc.isStore) {
                         const dist = Math.hypot(nx - sx, ny - sy);
@@ -102,33 +109,65 @@
                 gx = bestNeighbor.x; gy = bestNeighbor.y;
                 if (sx === gx && sy === gy) return [];
             }
+            const total = Math.max(1, w * h);
             const octile = (x1, y1, x2, y2) => { const dx = Math.abs(x1 - x2), dy = Math.abs(y1 - y2); return (dx + dy) + (1.41421356 - 2) * Math.min(dx, dy); };
-            const open = [{ x: sx, y: sy, g: 0, f: octile(sx, sy, gx, gy) }], gScore = new Map(), cameFrom = new Map(), stepMeta = new Map(), closed = new Set();
-            gScore.set(keyOf(sx, sy), 0);
+            const gScore = new Float32Array(total).fill(Infinity), cameFrom = new Int32Array(total).fill(-1), closed = new Uint8Array(total), doorMeta = new Uint8Array(total), trapMeta = new Uint8Array(total);
+            const startKey = keyOf(sx, sy), goalKey = keyOf(gx, gy);
+            gScore[startKey] = 0;
+            const heap = [{ k: startKey, x: sx, y: sy, g: 0, f: octile(sx, sy, gx, gy) }];
+            const heapPush = (node) => {
+                let i = heap.length;
+                heap.push(node);
+                while (i > 0) {
+                    const p = (i - 1) >> 1;
+                    if (heap[p].f <= node.f) break;
+                    heap[i] = heap[p]; i = p;
+                }
+                heap[i] = node;
+            };
+            const heapPop = () => {
+                const top = heap[0], last = heap.pop();
+                if (heap.length > 0) {
+                    let i = 0; const n = heap.length;
+                    while (true) {
+                        let l = (i << 1) + 1, r = l + 1, best = i;
+                        if (l < n && heap[l].f < heap[best].f) best = l;
+                        if (r < n && heap[r].f < heap[best].f) best = r;
+                        if (best === i) break;
+                        heap[i] = heap[best]; i = best;
+                    }
+                    heap[i] = last;
+                }
+                return top;
+            };
             const dirs = [{ dx: 0, dy: -1, w: 1.0 }, { dx: 1, dy: 0, w: 1.0 }, { dx: 0, dy: 1, w: 1.0 }, { dx: -1, dy: 0, w: 1.0 }, { dx: 1, dy: -1, w: 1.4142 }, { dx: 1, dy: 1, w: 1.4142 }, { dx: -1, dy: 1, w: 1.4142 }, { dx: -1, dy: -1, w: 1.4142 }];
+            const allowStoreWalk = ['ryod', 'nethack', 'dcss', 'brogue', 'rogue'].includes(String(this.realm || frame.realm || '').toLowerCase());
             let iterations = 0;
-            while (open.length > 0 && iterations++ < 4500) {
-                let bestIdx = 0;
-                for (let i = 1; i < open.length; i++) { if (open[i].f < open[bestIdx].f) bestIdx = i; }
-                const cur = open.splice(bestIdx, 1)[0], curKey = keyOf(cur.x, cur.y);
-                if (cur.x === gx && cur.y === gy) {
+            while (heap.length > 0 && iterations++ < 4500) {
+                const cur = heapPop(), curKey = cur.k;
+                if (curKey === goalKey) {
                     const path = [];
-                    for (let k = curKey; cameFrom.has(k); k = cameFrom.get(k)) path.push(stepMeta.get(k));
+                    for (let k = curKey; cameFrom[k] >= 0; k = cameFrom[k]) {
+                        path.push({ x: k % w, y: Math.floor(k / w), isClosedDoor: doorMeta[k] === 1, isTrap: trapMeta[k] === 1 });
+                    }
                     return path.reverse();
                 }
-                if (closed.has(curKey)) continue;
-                closed.add(curKey);
-                for (const d of dirs) {
-                    const nx = cur.x + d.dx, ny = cur.y + d.dy, nKey = keyOf(nx, ny);
-                    if (closed.has(nKey) || occupiedByCreature.has(nKey)) continue;
+                if (closed[curKey]) continue;
+                closed[curKey] = 1;
+                for (let di = 0; di < 8; di++) {
+                    const d = dirs[di], nx = cur.x + d.dx, ny = cur.y + d.dy;
+                    if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+                    const nKey = ny * w + nx;
+                    if (closed[nKey] || occupiedByCreature.has(nKey)) continue;
+                    if (hazardSet.has(nKey) && nKey !== goalKey) continue;
                     const tileInfo = this._isTileWalkableForNav(map, nx, ny, false, outdoors);
-                    const allowStoreWalk = ['ryod', 'nethack', 'dcss', 'brogue', 'rogue'].includes(String(this.realm || frame.realm || '').toLowerCase());
-                    if (!tileInfo.walkable || (tileInfo.isTrap && !(nx === gx && ny === gy)) || (tileInfo.isStore && !allowStoreWalk && !(nx === gx && ny === gy))) continue;
-                    const tentativeG = cur.g + d.w * tileInfo.cost, prevG = gScore.get(nKey);
-                    if (prevG === undefined || tentativeG < prevG) {
-                        gScore.set(nKey, tentativeG); cameFrom.set(nKey, curKey);
-                        stepMeta.set(nKey, { x: nx, y: ny, isClosedDoor: tileInfo.isClosedDoor, isTrap: tileInfo.isTrap });
-                        open.push({ x: nx, y: ny, g: tentativeG, f: tentativeG + octile(nx, ny, gx, gy) });
+                    if (!tileInfo.walkable || (tileInfo.isTrap && nKey !== goalKey) || (tileInfo.isStore && !allowStoreWalk && nKey !== goalKey)) continue;
+                    const tentativeG = cur.g + d.w * tileInfo.cost;
+                    if (tentativeG < gScore[nKey]) {
+                        gScore[nKey] = tentativeG; cameFrom[nKey] = curKey;
+                        doorMeta[nKey] = tileInfo.isClosedDoor ? 1 : 0;
+                        trapMeta[nKey] = tileInfo.isTrap ? 1 : 0;
+                        heapPush({ k: nKey, x: nx, y: ny, g: tentativeG, f: tentativeG + octile(nx, ny, gx, gy) });
                     }
                 }
             }
@@ -209,73 +248,95 @@
             const map = frame.map, px = frame.player.x, py = frame.player.y;
             const outdoors = Boolean((frame.player.depth === 0) || frame.is_wild_mode);
             const h = map.h || map.rows.length, w = map.w || (map.rows[0] && map.rows[0].g ? map.rows[0].g.length : 80);
+            const total = w * h;
             const dirs = [[0,-1],[1,0],[0,1],[-1,0],[1,-1],[1,1],[-1,1],[-1,-1]];
             const seen = visitedGoals || new Set();
+            const hazardSet = new Set();
+            if (Array.isArray(frame.hazards)) {
+                for (const hz of frame.hazards) {
+                    if (hz && typeof hz.x === 'number' && typeof hz.y === 'number') hazardSet.add(hz.y * w + hz.x);
+                }
+            }
+            const occupied = new Uint8Array(total);
+            if (Array.isArray(frame.monsters)) {
+                for (const m of frame.monsters) {
+                    if (m && m.visible !== false && typeof m.x === 'number' && typeof m.y === 'number' && !(m.x === px && m.y === py) && (m.captive || !(m.isPet || m.pet))) {
+                        const idx = m.y * w + m.x;
+                        if (idx >= 0 && idx < total) occupied[idx] = 1;
+                    }
+                }
+            }
+
+            // Single-pass BFS flood from (px, py) with parent pointers (replaces O(k * W*H) nested A* loops)
+            const visited = new Uint8Array(total), parent = new Int32Array(total).fill(-1), isDoor = new Uint8Array(total), distArr = new Int32Array(total).fill(0x7fffffff);
+            const startIdx = py * w + px;
+            const queue = [startIdx];
+            visited[startIdx] = 1; distArr[startIdx] = 0;
+            const reconstruct = (goalIdx) => {
+                const path = [];
+                for (let k = goalIdx; k >= 0 && k !== startIdx; k = parent[k]) {
+                    path.push({ x: k % w, y: Math.floor(k / w), isClosedDoor: isDoor[k] === 1, isTrap: false });
+                }
+                return path.reverse();
+            };
+
+            let stairsIdx = -1, frontierIdx = -1, frontierReason = 'frontier';
+            for (let head = 0; head < queue.length; head++) {
+                const curIdx = queue[head], cx = curIdx % w, cy = Math.floor(curIdx / w), isStart = (curIdx === startIdx);
+                const row = map.rows[cy];
+                const tCh = (row && row.t && cx < row.t.length) ? row.t[cx] : ((row && row.g && cx < row.g.length) ? row.g[cx] : ' ');
+                const tile = isStart ? { walkable: true, isClosedDoor: false, isTrap: false, isStore: false } : this._isTileWalkableForNav(map, cx, cy, false, outdoors);
+                if (!isStart && !seen.has(`${cx},${cy}`)) {
+                    if (frontierIdx < 0 && !tile.isTrap && !tile.isStore) {
+                        let bordersUnexplored = false;
+                        for (let i = 0; i < 8; i++) {
+                            if (this._isTileUnexplored(map, cx + dirs[i][0], cy + dirs[i][1], outdoors)) { bordersUnexplored = true; break; }
+                        }
+                        if (bordersUnexplored || tCh === '_' || tCh === '{') {
+                            frontierIdx = curIdx;
+                            frontierReason = (tCh === '_' || tCh === '{') ? 'poi' : 'frontier';
+                        }
+                    }
+                    if (stairsIdx < 0 && tCh === '>') stairsIdx = curIdx;
+                }
+                if (tile.isClosedDoor && !isStart) continue;
+                for (let i = 0; i < 8; i++) {
+                    const nx = cx + dirs[i][0], ny = cy + dirs[i][1];
+                    if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+                    const nIdx = ny * w + nx;
+                    if (visited[nIdx] || occupied[nIdx] || hazardSet.has(nIdx)) continue;
+                    const nt = this._isTileWalkableForNav(map, nx, ny, false, outdoors);
+                    if (!nt.walkable || nt.isTrap) continue;
+                    visited[nIdx] = 1; parent[nIdx] = curIdx; distArr[nIdx] = distArr[curIdx] + 1;
+                    isDoor[nIdx] = nt.isClosedDoor ? 1 : 0;
+                    queue.push(nIdx);
+                }
+            }
 
             const items = Array.isArray(frame.items) ? frame.items : (Array.isArray(frame.objects) ? frame.objects : []);
-            let bestItemGoal = null;
+            let bestItemIdx = -1, bestItemDist = Infinity, bestItemReason = 'item';
             for (const it of items) {
                 if (!it || typeof it.x !== 'number' || typeof it.y !== 'number' || (it.x === px && it.y === py)) continue;
-                const k = `${it.x},${it.y}`;
-                if (seen.has(k)) continue;
-                const p = this.computeMinimapPath(frame, px, py, it.x, it.y);
-                if (p && p.length > 0 && (!bestItemGoal || p.length < bestItemGoal.path.length)) {
-                    bestItemGoal = { x: it.x, y: it.y, path: p, reason: 'item' };
+                const idx = it.y * w + it.x;
+                if (idx >= 0 && idx < total && visited[idx] && !seen.has(`${it.x},${it.y}`) && distArr[idx] < bestItemDist) {
+                    bestItemDist = distArr[idx]; bestItemIdx = idx; bestItemReason = 'item';
                 }
             }
             if (Array.isArray(frame.monsters)) {
                 for (const m of frame.monsters) {
                     if (!m || !m.captive || seen.has(`${m.x},${m.y}`)) continue;
                     for (const [dx, dy] of dirs) {
-                        const ax = m.x + dx, ay = m.y + dy;
-                        if (seen.has(`${ax},${ay}`)) continue;
-                        const p = this.computeMinimapPath(frame, px, py, ax, ay);
-                        if (p && p.length > 0 && (!bestItemGoal || p.length < bestItemGoal.path.length)) {
-                            bestItemGoal = { x: ax, y: ay, path: p, reason: 'captive' };
+                        const ax = m.x + dx, ay = m.y + dy, idx = ay * w + ax;
+                        if (ax >= 0 && ax < w && ay >= 0 && ay < h && visited[idx] && !seen.has(`${ax},${ay}`) && distArr[idx] < bestItemDist) {
+                            bestItemDist = distArr[idx]; bestItemIdx = idx; bestItemReason = 'captive';
                         }
                     }
                 }
             }
-            if (bestItemGoal) return bestItemGoal;
-
-            const visited = new Uint8Array(w * h);
-            const queue = [{ x: px, y: py }];
-            visited[py * w + px] = 1;
-            let stairsGoal = null;
-
-            for (let head = 0; head < queue.length; head++) {
-                const cur = queue[head];
-                const isStart = (cur.x === px && cur.y === py);
-                const row = map.rows[cur.y];
-                const ch = (row && row.g && cur.x < row.g.length) ? row.g[cur.x] : ' ';
-                const tile = isStart ? { walkable: true, isClosedDoor: false, isTrap: false, isStore: false } : this._isTileWalkableForNav(map, cur.x, cur.y, false, outdoors);
-                if (!isStart && !seen.has(`${cur.x},${cur.y}`)) {
-                    let bordersUnexplored = false;
-                    for (let i = 0; i < 8; i++) {
-                        if (this._isTileUnexplored(map, cur.x + dirs[i][0], cur.y + dirs[i][1], outdoors)) { bordersUnexplored = true; break; }
-                    }
-                    if ((bordersUnexplored || ch === '_' || ch === '{') && !tile.isTrap && !tile.isStore) {
-                        const p = this.computeMinimapPath(frame, px, py, cur.x, cur.y);
-                        if (p && p.length > 0) return { x: cur.x, y: cur.y, path: p, reason: (ch === '_' || ch === '{') ? 'poi' : 'frontier' };
-                    }
-                    if (!stairsGoal && ch === '>') {
-                        const p = this.computeMinimapPath(frame, px, py, cur.x, cur.y);
-                        if (p && p.length > 0) stairsGoal = { x: cur.x, y: cur.y, path: p, reason: 'stairs' };
-                    }
-                }
-                if (tile.isClosedDoor && !isStart) continue;
-                for (let i = 0; i < 8; i++) {
-                    const nx = cur.x + dirs[i][0], ny = cur.y + dirs[i][1];
-                    if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-                    const idx = ny * w + nx;
-                    if (visited[idx]) continue;
-                    const nt = this._isTileWalkableForNav(map, nx, ny, false, outdoors);
-                    if (!nt.walkable || nt.isTrap) continue;
-                    visited[idx] = 1;
-                    queue.push({ x: nx, y: ny });
-                }
-            }
-            return stairsGoal;
+            if (bestItemIdx >= 0) return { x: bestItemIdx % w, y: Math.floor(bestItemIdx / w), path: reconstruct(bestItemIdx), reason: bestItemReason };
+            if (frontierIdx >= 0) return { x: frontierIdx % w, y: Math.floor(frontierIdx / w), path: reconstruct(frontierIdx), reason: frontierReason };
+            if (stairsIdx >= 0) return { x: stairsIdx % w, y: Math.floor(stairsIdx / w), path: reconstruct(stairsIdx), reason: 'stairs' };
+            return null;
         };
 
         InputProto.toggleAutoExplore = function toggleAutoExplore(frameOverride = null) {
@@ -511,8 +572,49 @@
                 if (this.network) this.network.sendKey(worldKey);
                 else if (typeof this.sendMovementKey === 'function') this.sendMovementKey(worldKey);
             };
-            if (isInitial) dispatchStep();
-            else nav.stepTimer = setTimeout(dispatchStep, nav.isExplore ? 85 : 42);
+            const customDelay = (typeof window !== 'undefined' && Number.isFinite(window.__yasdAutoNavDelayMs)) ? Math.max(0, window.__yasdAutoNavDelayMs) : 0;
+            if (isInitial || customDelay === 0) {
+                if (isInitial) dispatchStep();
+                else if (typeof queueMicrotask === 'function') queueMicrotask(dispatchStep);
+                else nav.stepTimer = setTimeout(dispatchStep, 0);
+            } else {
+                nav.stepTimer = setTimeout(dispatchStep, customDelay);
+            }
+        };
+
+        InputProto._queueMove = function _queueMove(moveKey) {
+            if (!moveKey) return;
+            const lf = (this.app && this.app.lastFrame) || (typeof window !== 'undefined' && window.__app && window.__app.lastFrame) || null;
+            this._bufferedMove = {
+                key: moveKey,
+                hp: (lf && lf.player && lf.player.hp !== undefined) ? Number(lf.player.hp) : undefined,
+                depth: lf && lf.player ? lf.player.depth : undefined,
+                ts: (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()
+            };
+        };
+
+        InputProto._clearBufferedMove = function _clearBufferedMove() {
+            this._bufferedMove = null;
+        };
+
+        InputProto._flushBufferedMove = function _flushBufferedMove(frame) {
+            const buf = this._bufferedMove;
+            if (!buf || !frame || !frame.player) return;
+            this._bufferedMove = null;
+            const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            const ui = frame.ui || {};
+            if (frame.phase !== 'play' || ui.more || (ui.overlay || 0) > 0 || !ui.awaiting_command) return;
+            if (buf.hp !== undefined && Number(frame.player.hp ?? 0) < buf.hp) return;
+            if (buf.depth !== undefined && frame.player.depth !== buf.depth) return;
+            if ((now - buf.ts) > 320 || (this._inFlightMoves || 0) >= 2) return;
+            this.sendMovementKey(buf.key);
+        };
+
+        InputProto.targetTileDirect = function targetTileDirect(tx, ty) {
+            if (this.network && typeof this.network.sendTargetXY === 'function') {
+                return this.network.sendTargetXY(tx, ty);
+            }
+            return false;
         };
     }
 

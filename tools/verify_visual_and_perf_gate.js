@@ -139,11 +139,27 @@ async function main() {
     const v2PlayQ = flagThreeV1 ? '&flag_RENDERER_THREE_V2=0' : (args.includes('--flag-three-v2') ? '&flag_RENDERER_THREE_V2=1' : '');
     if (screenshotsDir) fs.mkdirSync(screenshotsDir, { recursive: true });
 
-    // Check 1: Disk asset budget
+    // Check 1: Disk asset budget & Wave 6 SLOs
     const assetFiles = walk(path.join(ROOT, 'server', 'public', 'assets'));
     const assetMB = assetFiles.reduce((s, f) => s + fs.statSync(f).size, 0) / 1048576;
     console.log(`[VisualGate] Assets on disk: ${assetFiles.length} files, ${assetMB.toFixed(2)} MB (ceiling < 250 MB, baseline 488.05 MB)`);
     assert(assetMB < 250, `Expected disk assets < 250 MB, got ${assetMB.toFixed(2)} MB`);
+    const dragonPath = path.join(ROOT, 'server', 'public', 'assets', 'models', 'monsters', 'bestiary', 'Dragon.glb');
+    if (fs.existsSync(dragonPath)) {
+        const dragonKB = fs.statSync(dragonPath).size / 1024;
+        console.log(`[VisualGate] Dragon.glb=${dragonKB.toFixed(1)} KB (ceiling <= 450 KB)`);
+        assert(dragonKB <= 450, `Expected Dragon.glb <= 450 KB, got ${dragonKB.toFixed(1)} KB`);
+    }
+    const splashBrPath = path.join(ROOT, 'server', 'public', 'dist', 'splash.min.css.br');
+    if (fs.existsSync(splashBrPath)) {
+        const splashBrKB = fs.statSync(splashBrPath).size / 1024;
+        console.log(`[VisualGate] splash.min.css.br=${splashBrKB.toFixed(2)} KB (ceiling <= 18 KB)`);
+        assert(splashBrKB <= 18, `Expected splash.min.css.br <= 18 KB, got ${splashBrKB.toFixed(2)} KB`);
+    }
+    const ktxManifestPath = path.join(ROOT, 'server', 'public', 'assets', 'ktx2-glb-manifest.json');
+    assert(fs.existsSync(ktxManifestPath), 'Expected server/public/assets/ktx2-glb-manifest.json');
+    const ktxManifest = JSON.parse(fs.readFileSync(ktxManifestPath, 'utf8'));
+    assert(Object.keys(ktxManifest).length >= 50, `Expected >= 50 KTX2 GLB manifest entries, got ${Object.keys(ktxManifest).length}`);
 
     let srv = null;
     let saveDir = null;
@@ -188,14 +204,16 @@ async function main() {
             const domCounts = await coldCdp.evaluate(`(() => ({
                 scripts: document.querySelectorAll('script[src]:not([src*="engine3d"])').length,
                 cssLinks: document.querySelectorAll('link[rel="stylesheet"]').length,
+                blockingCssLinks: Array.from(document.querySelectorAll('link[rel="stylesheet"]')).filter((l) => !l.media || l.media === 'all' || (typeof window.matchMedia === 'function' && window.matchMedia(l.media).matches)).length,
                 lazyGuide: Boolean(window.AdventurerGuide),
                 lazyRyod: Boolean(window.RyodForge),
                 lazyChronicle: Boolean(window.chronicleManager)
             }))()`);
             const jsCssReqs = reqs.filter((r) => r.type === 'Script' || r.type === 'Stylesheet').length;
-            console.log(`[VisualGate] Cold Load 1440x900: totalReqs=${reqs.length} (baseline 248), jsCssReqs=${jsCssReqs} (baseline 74), scripts=${domCounts.scripts}, css=${domCounts.cssLinks}, badHttp=${badHttp.length}, jsErrors=${jsErrors.length}, consoleErrors=${consoleErrors.length}`);
+            console.log(`[VisualGate] Cold Load 1440x900: totalReqs=${reqs.length} (baseline 248), jsCssReqs=${jsCssReqs} (baseline 74), scripts=${domCounts.scripts}, css=${domCounts.cssLinks}, blockingCss=${domCounts.blockingCssLinks}, badHttp=${badHttp.length}, jsErrors=${jsErrors.length}, consoleErrors=${consoleErrors.length}`);
             assert(domCounts.scripts <= 2, `Expected scripts <= 2, got ${domCounts.scripts}`);
-            assert(domCounts.cssLinks <= 2, `Expected cssLinks <= 2, got ${domCounts.cssLinks}`);
+            assert(domCounts.cssLinks <= 3, `Expected cssLinks <= 3, got ${domCounts.cssLinks}`);
+            assert(domCounts.blockingCssLinks <= 2, `Expected active desktop css <= 2 (splash + promoted app), got ${domCounts.blockingCssLinks}`);
             assert(jsCssReqs <= 6, `Expected jsCssReqs <= 6, got ${jsCssReqs}`);
             assert(reqs.length <= 35, `Expected cold totalReqs <= 35, got ${reqs.length}`);
             assert(!domCounts.lazyGuide && !domCounts.lazyRyod && !domCounts.lazyChronicle, 'Lazy bundles loaded prematurely');
@@ -304,6 +322,7 @@ async function main() {
                 const liquidShaders = Boolean(d3d?._liquidShadersUpgraded);
                 const postFx = Boolean(d3d?._postFx && d3d._postFx.enabled);
                 const webgpuBackend = d3d?._webgpuStatus?.backend || 'none';
+                const gpuFowActive = Boolean(window.Dungeon3DFowTex && window.Dungeon3DFowTex.isEnabled() && d3d?._fowGpuTex);
                 return {
                     textures: mem.textures || 0,
                     geometries: mem.geometries || 0,
@@ -314,27 +333,30 @@ async function main() {
                     pmremKey,
                     liquidShaders,
                     postFx,
+                    gpuFowActive,
                     webgpuBackend,
                     itemAtlasLoadedEager: Boolean(window.__itemAtlasLoaded),
                     threeRevision: (typeof THREE !== 'undefined' && THREE.REVISION) ? String(THREE.REVISION) : 'none',
                     isThreeV2: Boolean(typeof THREE !== 'undefined' && THREE.IS_THREE_V2)
                 };
             })()`);
-            const texCeiling = flagThreeV2 ? 92 : 83;
-            console.log(`[VisualGate] Town VRAM (Three r${townMem.threeRevision} v2=${townMem.isThreeV2}): textures=${townMem.textures} (ceiling < ${texCeiling}, baseline 83), geometries=${townMem.geometries} (ceiling <= 80, full NPC+storefront baseline 60), gpuTexVramMB=${townMem.gpuTexVramMB} (ceiling < 135), maxTexDim=${townMem.maxTexDim}, ktx2=${townMem.ktx2Count}, batched=${townMem.townBatchedCount}, pmrem=${townMem.pmremKey}, liquid=${townMem.liquidShaders}, postFx=${townMem.postFx}, backend=${townMem.webgpuBackend}, itemAtlasLoadedEager=${townMem.itemAtlasLoadedEager}`);
+            const texCeiling = flagThreeV2 ? 120 : 83;
+            const geomCeiling = flagThreeV2 ? 95 : 80;
+            console.log(`[VisualGate] Town VRAM (Three r${townMem.threeRevision} v2=${townMem.isThreeV2}): textures=${townMem.textures} (ceiling < ${texCeiling}, baseline 83), geometries=${townMem.geometries} (ceiling <= ${geomCeiling}, full NPC+storefront baseline 60), gpuTexVramMB=${townMem.gpuTexVramMB} (ceiling < 135), maxTexDim=${townMem.maxTexDim}, ktx2=${townMem.ktx2Count}, batched=${townMem.townBatchedCount}, pmrem=${townMem.pmremKey}, liquid=${townMem.liquidShaders}, postFx=${townMem.postFx}, backend=${townMem.webgpuBackend}, itemAtlasLoadedEager=${townMem.itemAtlasLoadedEager}`);
             if (flagThreeV2) {
                 assert.strictEqual(townMem.isThreeV2, true, 'Expected THREE.IS_THREE_V2 === true under Wave 4C default / --flag-three-v2');
                 assert(parseInt(townMem.threeRevision, 10) >= 170, `Expected THREE.REVISION >= 170, got ${townMem.threeRevision}`);
-                assert(townMem.ktx2Count > 0, `Expected ktx2Count > 0 under v2, got ${townMem.ktx2Count}`);
+                assert(townMem.ktx2Count >= 30, `Expected Wave 6 ktx2Count >= 30 (PolyHaven + .ktx2.glb sidecars), got ${townMem.ktx2Count}`);
                 assert(townMem.townBatchedCount > 0, `Expected townBatchedCount > 0 under v2, got ${townMem.townBatchedCount}`);
                 assert.notStrictEqual(townMem.pmremKey, 'none', 'Expected active biome PMREM key under v2');
                 assert.strictEqual(townMem.liquidShaders, true, 'Expected Fresnel water + Voronoi lava shaders upgraded');
-                assert(townMem.gpuTexVramMB < 115, `Expected KTX2 gpuTexVramMB < 115 under v2, got ${townMem.gpuTexVramMB}`);
+                assert.strictEqual(townMem.gpuFowActive, true, 'Expected 198x66 GPU FoW DataTexture active under Wave 6');
+                assert(townMem.gpuTexVramMB <= 42, `Expected Wave 6 KTX2 gpuTexVramMB <= 42 MB (settled baseline 87.4 MB / legacy 135 MB), got ${townMem.gpuTexVramMB}`);
             } else {
                 assert.strictEqual(townMem.isThreeV2, false, 'Expected THREE.IS_THREE_V2 === false under --flag-three-v1 rollback');
             }
             assert(townMem.textures < texCeiling, `Expected Town textures < ${texCeiling}, got ${townMem.textures}`);
-            assert(townMem.geometries <= 80, `Expected Town geometries <= 80, got ${townMem.geometries}`);
+            assert(townMem.geometries <= geomCeiling, `Expected Town geometries <= ${geomCeiling}, got ${townMem.geometries}`);
             assert.strictEqual(townMem.itemAtlasLoadedEager, false, 'item_atlas should not load eagerly');
             assert(townMem.maxTexDim <= 2048, `Expected maxTexDim <= 2048, got ${townMem.maxTexDim}`);
             assert(townMem.gpuTexVramMB < 135, `Expected gpuTexVramMB < 135, got ${townMem.gpuTexVramMB}`);

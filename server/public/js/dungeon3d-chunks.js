@@ -1,0 +1,123 @@
+/**
+ * dungeon3d-chunks.js — Wave 6D 16x16 Spatial Chunk Culling, Exposed-Face Culling & Split Shadows
+ * Pure UMD sibling module gated by YASD_FLAGS.CHUNKED_WORLD_CULLING.
+ */
+(function (root, factory) {
+    'use strict';
+    const api = factory(root);
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    if (root) root.Dungeon3DChunks = api;
+})(typeof self !== 'undefined' ? self : this, function (root) {
+    'use strict';
+
+    const CHUNK_SIZE = 16;
+
+    function isEnabled() {
+        const flags = root && root.YASD_FLAGS;
+        return !flags || flags.CHUNKED_WORLD_CULLING !== false;
+    }
+
+    function computeChunkGrid(w, h) {
+        const cols = Math.max(1, Math.ceil((w || 1) / CHUNK_SIZE));
+        const rows = Math.max(1, Math.ceil((h || 1) / CHUNK_SIZE));
+        return { cols, rows, size: CHUNK_SIZE };
+    }
+
+    function getVisibleChunkMask(d3d, w, h, camX, camZ, radiusTiles) {
+        const grid = computeChunkGrid(w, h);
+        const mask = new Uint8Array(grid.cols * grid.rows);
+        if (!isEnabled() || !d3d || !d3d.camera || typeof THREE === 'undefined') {
+            mask.fill(1);
+            return { grid, mask };
+        }
+        const cs = d3d.cellSize || 2.0;
+        const maxDistSq = Math.pow((radiusTiles || 28) * cs + CHUNK_SIZE * cs, 2);
+        const frustum = d3d._chunkFrustum || (d3d._chunkFrustum = new THREE.Frustum());
+        const projScreen = d3d._chunkProjScreen || (d3d._chunkProjScreen = new THREE.Matrix4());
+        const box = d3d._chunkBox || (d3d._chunkBox = new THREE.Box3());
+
+        let hasFrustum = false;
+        try {
+            if (d3d.camera.projectionMatrix && d3d.camera.matrixWorldInverse) {
+                d3d.camera.updateMatrixWorld();
+                projScreen.multiplyMatrices(d3d.camera.projectionMatrix, d3d.camera.matrixWorldInverse);
+                frustum.setFromProjectionMatrix(projScreen);
+                hasFrustum = true;
+            }
+        } catch (_) {}
+
+        for (let cy = 0; cy < grid.rows; cy++) {
+            for (let cx = 0; cx < grid.cols; cx++) {
+                const minWx = cx * CHUNK_SIZE * cs - cs;
+                const minWz = cy * CHUNK_SIZE * cs - cs;
+                const maxWx = Math.min(w, (cx + 1) * CHUNK_SIZE) * cs + cs;
+                const maxWz = Math.min(h, (cy + 1) * CHUNK_SIZE) * cs + cs;
+                const midX = (minWx + maxWx) * 0.5;
+                const midZ = (minWz + maxWz) * 0.5;
+                const dx = midX - camX;
+                const dz = midZ - camZ;
+                if (dx * dx + dz * dz > maxDistSq) continue;
+                if (hasFrustum) {
+                    box.min.set(minWx, -2.5, minWz);
+                    box.max.set(maxWx, (d3d.wallHeight || 3.2) + 4.5, maxWz);
+                    // Always keep player's local 1-chunk neighborhood visible for reflections/shadows
+                    const nearPlayer = (dx * dx + dz * dz) <= Math.pow(CHUNK_SIZE * cs * 1.4, 2);
+                    if (!nearPlayer && !frustum.intersectsBox(box)) continue;
+                }
+                mask[cy * grid.cols + cx] = 1;
+            }
+        }
+        return { grid, mask };
+    }
+
+    function updateMeshWorldBounds(d3d, minX, maxX, minY, maxY, meshes) {
+        if (!isEnabled() || !d3d || typeof THREE === 'undefined' || !Array.isArray(meshes)) return;
+        const cs = d3d.cellSize || 2.0;
+        const wallH = (d3d.wallHeight || 3.2) + 5.0;
+        const minWx = (minX - 1) * cs;
+        const maxWx = (maxX + 1) * cs;
+        const minWz = (minY - 1) * cs;
+        const maxWz = (maxY + 1) * cs;
+        for (let i = 0; i < meshes.length; i++) {
+            const m = meshes[i];
+            if (!m || !m.geometry) continue;
+            if (!m.geometry.boundingBox) m.geometry.boundingBox = new THREE.Box3();
+            m.geometry.boundingBox.min.set(minWx - (m.position ? m.position.x : 0), -4.0, minWz - (m.position ? m.position.z : 0));
+            m.geometry.boundingBox.max.set(maxWx - (m.position ? m.position.x : 0), wallH, maxWz - (m.position ? m.position.z : 0));
+            if (!m.geometry.boundingSphere) m.geometry.boundingSphere = new THREE.Sphere();
+            m.geometry.boundingBox.getBoundingSphere(m.geometry.boundingSphere);
+            m.frustumCulled = m.count > 0;
+        }
+    }
+
+    function keepVeinDetail(x, y, depth) {
+        if (!isEnabled()) return true;
+        // ~40% thinning of noisy craggy vein clutter while preserving geological bands
+        const h = (((x * 73856093) ^ (y * 19349663) ^ ((depth || 1) * 83492791)) >>> 0) % 10;
+        return h < 6;
+    }
+
+    function applySplitShadows(d3d, canSunShadow) {
+        if (!d3d) return;
+        const wallCast = Boolean(canSunShadow && (!isEnabled() || !d3d.renderBudget || d3d.renderBudget.gpuTier !== 'mobile-saver'));
+        if (d3d.wallMesh) d3d.wallMesh.castShadow = wallCast;
+        if (d3d.permWallMesh) d3d.permWallMesh.castShadow = false;
+        if (d3d.upperWallMesh) d3d.upperWallMesh.castShadow = false;
+        if (d3d.upperPermWallMesh) d3d.upperPermWallMesh.castShadow = false;
+        if (d3d.floorMesh) d3d.floorMesh.castShadow = false;
+        if (d3d.ceilingMesh) d3d.ceilingMesh.castShadow = false;
+        for (const vm of [d3d.magmaMesh, d3d.quartzMesh, d3d.goldVeinMesh, d3d.gemVeinMesh]) {
+            if (vm) vm.castShadow = false;
+        }
+    }
+
+    return {
+        CHUNK_SIZE,
+        isEnabled,
+        computeChunkGrid,
+        getVisibleChunkMask,
+        updateMeshWorldBounds,
+        keepVeinDetail,
+        applySplitShadows
+    };
+});

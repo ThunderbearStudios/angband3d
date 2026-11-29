@@ -29,6 +29,10 @@ const ENGINE3D_APP_FILES = [
     'js/dungeon3d-vfx.js',
     'js/dungeon3d-atmosphere.js',
     'js/dungeon3d.js',
+    'js/dungeon3d-fow-tex.js',
+    'js/dungeon3d-chunks.js',
+    'js/dungeon3d-lights.js',
+    'js/dungeon3d-decals.js',
     'js/dungeon3d-tactical.js',
     'js/dungeon3d-town.js'
 ];
@@ -76,6 +80,7 @@ const JS_BUNDLES = {
         'js/audio-director.js',
         'js/audio.js',
         'js/audio-ambience.js',
+        'js/audio-acoustics.js',
         'js/terminal-lexer.js',
         'js/terminal.js',
         'js/hud-telemetry.js',
@@ -107,17 +112,27 @@ const JS_BUNDLES = {
     ],
     'adventurer-guide.min.js': [
         'js/adventurer-guide.js'
+    ],
+    'tactical-hud.min.js': [
+        'js/survival-strip-adapter.js',
+        'js/threat-roster.js',
+        'js/tactical-peek.js',
+        'js/merchant-overlay.js'
     ]
 };
 
 const CSS_BUNDLES = {
+    'splash.min.css': [
+        'css/splash-critical.css'
+    ],
     'app.min.css': [
         'css/tokens.css',
         'css/dungeon.css',
         'css/realm-cards.css',
         'css/hud-skin.css',
         'css/chronicle.css',
-        'css/sightline-polish.css'
+        'css/sightline-polish.css',
+        'css/wave6-tactical.css'
     ],
     'mobile-console.min.css': [
         'css/mobile-console.css'

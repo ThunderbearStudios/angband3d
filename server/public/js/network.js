@@ -435,7 +435,7 @@ class GameNetwork {
                                 } catch (_) {}
                             }
                         }
-                        if (msg.player.dead || (msg.player.hp !== undefined && msg.player.hp <= 0 && msg.player.hp_max > 0)) {
+                        if (msg.player.dead || (msg.player.hp !== undefined && msg.player.hp < 0 && msg.player.hp_max > 0)) {
                             this.isDead = true;
                         }
                     }
@@ -752,6 +752,15 @@ class GameNetwork {
             return;
         }
         this.ws.send(cmd);
+    }
+
+    sendTargetXY(x, y) {
+        const tx = Math.round(Number(x));
+        const ty = Math.round(Number(y));
+        if (!Number.isFinite(tx) || !Number.isFinite(ty)) return false;
+        if (typeof window !== 'undefined' && window.YASD_FLAGS && window.YASD_FLAGS.TARGET_XY_DIRECT === false) return false;
+        this.sendCommand(`targetxy ${tx} ${ty}`);
+        return true;
     }
 }
 

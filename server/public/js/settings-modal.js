@@ -203,13 +203,15 @@
     }
 
     if (typeof document !== 'undefined') {
-        document.addEventListener('DOMContentLoaded', () => {
+        const bindSettingsUi = () => {
             try {
                 if (localStorage.getItem('yasd3d_reduced_motion') === 'on') applyReducedMotion(true);
             } catch (_) {}
             const btn = document.getElementById('btn-open-settings');
             if (btn) btn.addEventListener('click', (e) => { if (e) e.preventDefault(); open(); });
-        });
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindSettingsUi, { once: true });
+        else bindSettingsUi();
     }
 
     return { open, close, syncControls };

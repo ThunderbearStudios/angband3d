@@ -5,14 +5,14 @@
 (function (root, factory) {
     'use strict';
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory();
+        module.exports = factory(root);
     } else {
-        root.YasdAutopsy = factory();
+        root.YasdAutopsy = factory(root);
     }
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (root) {
     'use strict';
 
-    const MAX_TURN_RING = 8;
+    const MAX_TURN_RING = 10;
     const CRYPT_STORAGE_KEY = 'a3d.crypt.v1';
     const CRYPT_DB_NAME = 'yasd3d_crypt_v1';
     const CRYPT_STORE = 'fallen';
@@ -332,7 +332,7 @@
         const r = String(realm || (frame && frame.realm) || 'angband').toLowerCase();
         recordFrame(frame, r);
 
-        const sequence = _turnRing.slice(-5);
+        const sequence = _turnRing.slice(-10);
         const recentMessages = [];
         for (let i = 0; i < sequence.length; i++) {
             for (let j = 0; j < sequence[i].messages.length; j++) {

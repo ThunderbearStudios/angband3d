@@ -1053,18 +1053,17 @@ class WebHUD {
             for (let rIdx = 0; rIdx < lines && (oy + rIdx) < map.h; rIdx++) {
                 const rObj = map.rows[oy + rIdx];
                 if (!rObj) continue;
-                const gSlice = rObj.g ? rObj.g.slice(ox, ox + cols) : '';
+                const tSrc = rObj.t || rObj.f || rObj.g || '';
+                const gSlice = tSrc.slice(ox, ox + cols);
                 const lSlice = rObj.l ? rObj.l.slice(ox, ox + cols) : '';
-                const aSlice = rObj.a ? rObj.a.slice(ox * 2, (ox + cols) * 2) : '';
                 for (let k = 0; k < gSlice.length; k++) visDigest = Math.imul(visDigest ^ gSlice.charCodeAt(k), 16777619) >>> 0;
                 for (let k = 0; k < lSlice.length; k++) visDigest = Math.imul(visDigest ^ lSlice.charCodeAt(k), 16777619) >>> 0;
-                for (let k = 0; k < aSlice.length; k++) visDigest = Math.imul(visDigest ^ aSlice.charCodeAt(k), 16777619) >>> 0;
             }
             this._minimapDigestSeq = digestSeq;
             this._minimapDigestBounds = digestBounds;
             this._minimapDigestVal = visDigest;
         }
-        const cacheKey = `${this.lastFrame?.realm || 'angband'}_${this.lastFrame?.player?.depth ?? 0}_${px}_${py}_${visDigest}_${ox}_${oy}_${this.minimapZoom}_${w}_${h}_${isBlind ? 1 : 0}`;
+        const cacheKey = `${this.lastFrame?.realm || 'angband'}_${this.lastFrame?.player?.depth ?? 0}_${visDigest}_${ox}_${oy}_${this.minimapZoom}_${w}_${h}_${isBlind ? 1 : 0}`;
         const dimsChanged = this.minimapTileCanvas.width !== w || this.minimapTileCanvas.height !== h;
         if (cacheKey !== this.minimapTileCacheKey || dimsChanged) {
             if (dimsChanged) { this.minimapTileCanvas.width = w; this.minimapTileCanvas.height = h; }
@@ -1087,7 +1086,8 @@ class WebHUD {
                 for (let colIdx = 0; colIdx < cols && (ox + colIdx) < map.w; colIdx++) {
                     const mx = ox + colIdx;
                     if (mx >= row.g.length) continue;
-                    const ch = row.g[mx];
+                    const chRaw = (row.t && mx < row.t.length) ? row.t[mx] : row.g[mx];
+                    const ch = chRaw === '@' ? '.' : chRaw;
                     const flag = (row.l && mx < row.l.length) ? (parseInt(row.l[mx], 16) || 0) : 0;
                     if (ch === ' ' || (flag & 0x3) === 0) {
                         const mem = d3dRef?.getRememberedTile?.(mx, my);
@@ -1100,7 +1100,7 @@ class WebHUD {
                         }
                         continue;
                     }
-                    const inView = (!isBlind && ((flag & 0x2) !== 0)) || (mx === px && my === py), sx = colIdx * cellSize, sy = rowIdx * cellSize;
+                    const inView = (!isBlind && ((flag & 0x2) !== 0)), sx = colIdx * cellSize, sy = rowIdx * cellSize;
                     const isFloor = ch === '.' || ch === ',' || ch === '\'';
                     tCtx.fillStyle = inView ? (isFloor ? 'rgba(36, 41, 56, 0.45)' : 'rgba(26, 30, 42, 0.35)') : 'rgba(8, 10, 15, 0.65)';
                     tCtx.fillRect(sx, sy, cellSize, cellSize);
@@ -1647,6 +1647,17 @@ class WebHUD {
             ht.renderDungeonFeelingPill(this._feelingPillEl || (typeof document !== 'undefined' && (this._feelingPillEl = document.getElementById('hud-feeling-pill'))), player, realm, frame);
         }
         if (typeof window !== 'undefined' && window.YasdAutopsy) window.YasdAutopsy.recordFrame(frame, realm);
+        if (typeof window !== 'undefined') {
+            if (!window.SurvivalStripAdapter && window.__loadLazyBundle && !this._tacticalHudLoading) {
+                this._tacticalHudLoading = true;
+                window.__loadLazyBundle('tactical-hud').catch(() => {});
+            }
+            const yawRad = (window.__app && window.__app.dungeon) ? -window.__app.dungeon.yaw : (this.currentCameraYaw || 0);
+            if (window.SurvivalStripAdapter) window.SurvivalStripAdapter.sync(frame, realm);
+            if (window.ThreatRoster) window.ThreatRoster.sync(frame, yawRad);
+            if (window.TacticalPeek3D) window.TacticalPeek3D.sync(frame);
+            if (window.MerchantOverlay3D) window.MerchantOverlay3D.sync(frame);
+        }
         const isSilQ = realm === 'silq' || (player.stats && player.stats.gra !== undefined);
         if (this._lastBodyRealm !== realm) {
             this._lastBodyRealm = realm;

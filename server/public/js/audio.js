@@ -955,6 +955,7 @@ class SoundEngine {
         const dir = this._audioDirector || (typeof AudioDirector === 'function' ? (this._audioDirector = new AudioDirector()) : null);
         const threat = dir ? dir.evaluateThreat(frame, activeRealm) : { tier: 0, bossMon: null };
         if (dir) dir.applyContextualHints(this, threat, frame);
+        if (typeof AudioAcoustics !== 'undefined' && typeof AudioAcoustics.syncFromFrame === 'function') AudioAcoustics.syncFromFrame(this, frame);
 
         const inStore = Boolean(frame.store || frame.inStore || (typeof window !== 'undefined' && window.ScreenContext && typeof window.ScreenContext.isStore === 'function' && frame.screenText && window.ScreenContext.isStore(frame.screenText)));
         const inArena = Boolean(p.arena || /arena/i.test(p.location || ''));

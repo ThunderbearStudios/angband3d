@@ -1940,15 +1940,15 @@ class InputController {
                 this.clearDirectionHint();
                 const runActive = this.isRunningActive(e);
                 if (diagMap[lowerK]) {
-                    if (moveSeqPending || (runActive && e.repeat)) return;
+                    if (moveSeqPending || (runActive && e.repeat)) return runActive ? undefined : this._queueMove?.(this.getRelativeDirectionKey(diagMap[lowerK]));
                     if (this.dungeon && typeof this.dungeon.commitFreelookFacing === 'function') this.dungeon.commitFreelookFacing();
                     this.sendMoveOrRun(diagMap[lowerK], false);
                 } else if (lowerK === 'w' || lowerK === 's') {
-                    if (moveSeqPending || (runActive && e.repeat)) return;
+                    if (moveSeqPending || (runActive && e.repeat)) return runActive ? undefined : this._queueMove?.(this.getRelativeDirectionKey(lowerK === 'w' ? 8 : 2));
                     if (this.dungeon && typeof this.dungeon.commitFreelookFacing === 'function') this.dungeon.commitFreelookFacing();
                     this.sendMoveOrRun(lowerK === 'w' ? 8 : 2, false);
                 } else if (e.shiftKey) {
-                    if (moveSeqPending) return;
+                    if (moveSeqPending) return this._queueMove?.(this.getRelativeDirectionKey(lowerK === 'a' ? 4 : 6));
                     if (this.dungeon && typeof this.dungeon.commitFreelookFacing === 'function') this.dungeon.commitFreelookFacing();
                     this.sendMoveOrRun(lowerK === 'a' ? 4 : 6, false);
                 } else {
@@ -1959,7 +1959,7 @@ class InputController {
         }
         const viMove = (!this.wasdMode && isTopLevelCommandPrompt && !isPromptActive && !e.ctrlKey && !e.altKey && !e.metaKey) ? window.YasdPrimitives?.resolveViKeyDir?.(e.key, { viMode: this.viKeyMode, realm, shiftKey: e.shiftKey }) : null;
         if (viMove) {
-            e.preventDefault(); if (moveSeqPending) return;
+            e.preventDefault(); if (moveSeqPending) return viMove.isRun ? undefined : this._queueMove?.(this.getRelativeDirectionKey(viMove.dir));
             this.handleRelativeDirection(viMove.dir, viMove.isRun); return;
         }
 
@@ -1970,7 +1970,7 @@ class InputController {
                 const holdKey = (typeof RealmKeys !== 'undefined' && RealmKeys.realmKey) ? (RealmKeys.realmKey('hold', realm) || ',') : ',';
                 this.network.sendKey(holdKey); return;
             }
-            if (moveSeqPending) return;
+            if (moveSeqPending) return this.isRunningActive(e) ? undefined : this._queueMove?.(this.getRelativeDirectionKey(dirKey));
             if (this.dungeon && typeof this.dungeon.commitFreelookFacing === 'function') this.dungeon.commitFreelookFacing();
             if (this.isRunningActive(e)) { if (!e.repeat) this.sendRunMove(dirKey); }
             else { const moveKey = this.getRelativeDirectionKey(dirKey); if (moveKey) this.sendMovementKey(moveKey); }
@@ -1986,7 +1986,7 @@ class InputController {
 
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
-            if (moveSeqPending) return;
+            if (moveSeqPending) return this.isRunningActive(e) ? undefined : this._queueMove?.(this.getRelativeDirectionKey(e.key === 'ArrowUp' ? 8 : 2));
             if (this.dungeon && typeof this.dungeon.commitFreelookFacing === 'function') this.dungeon.commitFreelookFacing();
             const dir = e.key === 'ArrowUp' ? 8 : 2;
             if (this.isRunningActive(e)) { if (!e.repeat) this.sendRunMove(dir); }
@@ -1998,7 +1998,7 @@ class InputController {
             const diagDir = { 'Home': 7, 'PageUp': 9, 'End': 1, 'PageDown': 3 }[e.key];
             if (diagDir) {
                 e.preventDefault();
-                if (moveSeqPending) return;
+                if (moveSeqPending) return this.isRunningActive(e) ? undefined : this._queueMove?.(this.getRelativeDirectionKey(diagDir));
                 if (this.dungeon && typeof this.dungeon.commitFreelookFacing === 'function') this.dungeon.commitFreelookFacing();
                 if (this.isRunningActive(e)) { if (!e.repeat) this.sendRunMove(diagDir); }
                 else { const moveKey = this.getRelativeDirectionKey(diagDir); if (moveKey) this.sendMovementKey(moveKey); }
@@ -2931,6 +2931,7 @@ class InputController {
             this._lastAutoNavSeq = frame.seq;
             this.stepMinimapAutoNav(frame, false);
         }
+        if (this._flushBufferedMove) this._flushBufferedMove(frame);
         if (!frame || !frame.player || !frame.map) return;
         const player = frame.player;
         const px = player.x;

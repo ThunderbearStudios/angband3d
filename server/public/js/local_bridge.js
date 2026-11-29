@@ -325,6 +325,9 @@ class LocalGameBridge {
         if (rk === 'silq' && typeof window !== 'undefined' && window.YASD_FLAGS && window.YASD_FLAGS.SILQ_WASM_LOCAL === true) {
             return true;
         }
+        if (rk === 'frogcomposband' && typeof window !== 'undefined' && window.YASD_FLAGS && window.YASD_FLAGS.FCB_WASM_LOCAL === true) {
+            return true;
+        }
         return false;
     }
 
@@ -353,9 +356,12 @@ class LocalGameBridge {
         }
 
         if (this.onStatus) {
-            this.onStatus(this.currentRealm === 'angband'
-                ? 'Initializing Local WebAssembly Engine (0ms)...'
-                : `Initializing Local ${this.currentRealm.toUpperCase()} Cartridge (0ms)...`);
+            const localLabel = this.currentRealm === 'angband'
+                ? 'WebAssembly Engine'
+                : (this.currentRealm === 'silq' ? 'Sil-Q WebAssembly Engine'
+                    : (this.currentRealm === 'frogcomposband' ? 'FrogComposBand WebAssembly Engine'
+                        : `${this.currentRealm.toUpperCase()} Cartridge`));
+            this.onStatus(`Initializing Local ${localLabel} (0ms)...`);
         }
 
         this._watchdogTimer = setTimeout(() => {
@@ -607,6 +613,15 @@ class LocalGameBridge {
         });
     }
 
+    sendTargetXY(x, y) {
+        const tx = Math.round(Number(x));
+        const ty = Math.round(Number(y));
+        if (!Number.isFinite(tx) || !Number.isFinite(ty)) return false;
+        if (typeof window !== 'undefined' && window.YASD_FLAGS && window.YASD_FLAGS.TARGET_XY_DIRECT === false) return false;
+        this.sendCommand(`targetxy ${tx} ${ty}`);
+        return true;
+    }
+
     async listSaves() {
         return LocalSaveManager.listSaves();
     }
@@ -657,7 +672,7 @@ class LocalGameBridge {
     static consumeWarmWorker(realm = 'angband') {
         const rk = String(realm || 'angband').toLowerCase();
         if (!LocalGameBridge.supportsRealm(rk)) return null;
-        const key = (rk === 'angband' || rk === 'silq') ? `wasm:${rk}` : 'cartridges';
+        const key = (rk === 'angband' || rk === 'silq' || rk === 'frogcomposband') ? `wasm:${rk}` : 'cartridges';
         const entry = this._warmWorkerPool && this._warmWorkerPool.get(key);
         if (!entry || !entry.worker) return null;
         this._warmWorkerPool.delete(key);
@@ -673,7 +688,7 @@ class LocalGameBridge {
         const rk = String(realm || 'angband').toLowerCase();
         if (!LocalGameBridge.supportsRealm(rk)) return;
         if (!this._prewarmedRealms) this._prewarmedRealms = new Set();
-        const key = (rk === 'angband' || rk === 'silq') ? `wasm:${rk}` : 'cartridges';
+        const key = (rk === 'angband' || rk === 'silq' || rk === 'frogcomposband') ? `wasm:${rk}` : 'cartridges';
         if (this._prewarmedRealms.has(key)) return;
         this._prewarmedRealms.add(key);
 

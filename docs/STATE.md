@@ -1,24 +1,28 @@
 # Execution State (Read First, Update Last)
 
 ## Active Task
-**v13.3.4 — Waves 0–4C, 9-Realm Menu/PromptMirror & Panel Remediation, Sil-Q Owner Parity, Brotli GLB & Live Production Release — COMPLETE**
+**v14.0.0 — Waves 0–6 (6A–6F) Performance, KTX2/GLB VRAM, Cold Boot, 3D Visuals/Audio & 9-Realm Overhaul — COMPLETE**
 
-- **Checklist** (`v13.3.4`):
-  - [x] **Waves 0–1 (Security, `perMessageDeflate`, ResonantOVH & Edge Failover)**: Rootless Podman primary (`yasd3d.service`, `yasd3d.slice` CPUs `4-5,12-13`, `MemoryMax=8G`; strictly isolated from `games.slice` `arma-reforger.service` on `0-3,6-11,14-15`), `vault.db` SQLite WAL + NVMe cache, and Cloudflare Edge Worker `yasd3d-edge` with automatic Cloud Run failover.
-  - [x] **Wave 2 (C Bridges, Float32 Meshopt GLBs, 3D HRTF Audio, Opus Music & Sil-Q WASM)**: Protocol v1.3 dirty-row deltas & `128 KiB` `setvbuf`, `+8px` UV dilation + Meshopt GLBs, 3D HRTF SFX (`AUDIO_HRTF_3D`), `57` Opus `.ogg` tracks, Splash boot split, lazy Sil-Q C-WASM (`395.2 KB .br`), and Tier-2 mechanical fidelity upgrades (Brogue/DCSS/Rogue).
-  - [x] **Wave 3 (CSS `@layer`, Native `<dialog>`/`popover`, AAA Ergonomics)**: Unified `@layer` tokens (`!important` `3,814 -> 44`), native `<dialog>`/`popover`/Container Queries, 8-slot SVG hotbar, and compact mobile/desktop layout.
-  - [x] **Wave 4 (Three.js `r187` Default, KTX2/BasisU, `BatchedMesh` & HDR PostFX)**: `three@0.187.0` ESM (`RENDERER_THREE_V2: true` with `?flag_RENDERER_THREE_V2=0` `r128` rollback), 45 KTX2 BasisU PBR textures, `BatchedMesh` roofs/props, PMREM IBL, tier-gated half-res HDR PostFX (`GTAOPass` + `UnrealBloomPass`), Fresnel Water & Voronoi Lava shaders.
-  - [x] **9-Realm Panel, Menu, `PromptMirror` & Wire Perf (`v13.3.3`–`v13.3.4`)**: `extractSpellItems()`, container-scoped `resolveScreenModelItems()`, `{`/`}` & col-50+ actions, zero-empty-overlay CRT fallback, live Settings **`Prompt & Menu Style`** toggle (`window.__setYasdFlag`), Sil-Q `>8`-char `.owner.json` `4403` parity fix (`server.js:3763-3797`), build-time Brotli-11 `.glb.br`/`.ktx2.br`/`.bin.br` (`-39.8%` `precompress_assets.js`), `sw.js` versioned `?v=` precache & 7-day `/assets/*` + `/wasm/*` Edge caching, and `--mute-audio` across CDP/playtest runners.
+- **Checklist** (`v14.0.0`):
+  - [x] **Waves 0–4C**: Rootless Podman (`yasd3d.service` in `yasd3d.slice` CPUs `4-5,12-13`, off `games.slice`), `vault.db` SQLite WAL, Cloudflare Edge Worker + Cloud Run failover, Protocol v1.3, `@layer` CSS, Three.js `r187` default (`?flag_RENDERER_THREE_V2=0` `r128` fallback), HRTF SFX, Opus `.ogg` Jukebox, HDR PostFX.
+  - [x] **Wave 6A (Perf Loop)**: Terrain `"t"` glyph rows across all 5 native bridges & cartridges, `Uint16Array` feat cache, `198×66` GPU FoW `DataTexture` (`dungeon3d-fow-tex.js`), CRT yaw skip, static minimap key, binary heap A*, Brogue hazard avoidance, Dijkstra Auto-Explore, 1-deep input buffer.
+  - [x] **Wave 6B (VRAM & GLBs)**: KTX2 atlases, `Dragon.glb` morph-pruned (`284.93 KB`), `115` `.ktx2.glb` sidecars wired in `_loadSingleGltfScene` & `_loadGltfTemplate`, Town sign canvas 0.5× scaling, `assets` (`232.83 MB < 250 MB`), Town GPU VRAM (`35.19 MB <= 42 MB`, `ktx2=33`).
+  - [x] **Wave 6C (Cold Boot & WASM)**: `splash.min.css` (`1.92 KB .br`), async `#app-main-css`, `readyState` DOM guards, HTTP `103` Early Hints (`early-hints.js`), tree-shaken `three-v2-entry.js` (`91` symbols), rebuilt `silq.wasm` & `fcb.wasm` (`8/9` local WASM/Cartridge realms), `ASSETS_R2` (`R2_ASSET_PREFIX = "v14.0.0"`).
+  - [x] **Wave 6D–6F (Visuals, Acoustics & Tactics)**: `16×16` chunk culling, 16-light sconce array & float16 PMREM, realm particles & height mist, pillars/decals/hazard clouds, 3-IR acoustic convolver, 1-packet `targetxy`, lazy `tactical-hud.min.js` (`10.4 KB min`), `10`-turn `yasd-autopsy.js`, Chrome 9-realm + `r128` soak (`test_9realm_soak_wave6.js`).
 
 ## Completed Workstreams
 | WS | Scope | Status |
 | :--- | :--- | :--- |
-| WS0–WS95 | 9 Realms, 3D Bestiary, Codex, Checkpoints, Linux `0.<slot>` Parity (`v12.0.0–v13.1.4`) | `[x]` |
-| Wave 0–1 | Hardening, `perMessageDeflate`, ResonantOVH Podman Cutover & Cloudflare Failover (`v13.3.0`) | `[x]` |
-| Wave 2A–2C2 | Protocol v1.3, Meshopt GLBs, 3D HRTF Audio, Opus OGG, Sil-Q WASM & Tier-2 Soul (`v13.3.0-w2c2`) | `[x]` |
-| Wave 3A–3C | Dual-Reality Menus, 8-Layer `@layer` CSS, `<dialog>`/`popover`/Container Queries (`v13.3.0-w3c`) | `[x]` |
-| Wave 4A–4C | Three.js `r187` ESM Default, KTX2 BasisU, `BatchedMesh`, PMREM IBL & HDR PostFX (`v13.3.0-w4c`) | `[x]` |
-| v13.3.3–v13.3.4 | 9-Realm Panel & `PromptMirror`/Spell/Cartridge Fixes, Sil-Q `4403`, `.glb.br`, Muted Soak | `[x]` |
+| WS0–WS95 | 9 Realms, 3D Bestiary, Codex, Checkpoints, Linux `0.<slot>` (`v12.0.0–v13.1.4`) | `[x]` |
+| Wave 0–4C | Security, OVH/Edge, Protocol v1.3, `@layer` CSS, Three.js `r187` (`v13.3.0–v13.3.4`) | `[x]` |
+| Wave 6A–6F | Perf Loop, KTX2/GLB VRAM, Splash Split + 103 + FCB WASM, 3D VFX/Audio, `targetxy`, 9-Realm Soak (`v14.0.0`) | `[x]` |
 
-## Mandatory Verification Gate
-1. `node tools/run_tests.js --tier fast` (`61/61`) 2. `node server/test/server_test.js` (`24/24`) 3. `python tools/smoke_test.py` (`11/11`) 4. `node tools/test_9realm_menu_prompts_e2e.js` (`10/10`) 5. `node tools/verify_visual_and_perf_gate.js` (`7`-VP PASS, `189.39 MB`, Town `43.52 MB` VRAM) 6. `node tools/playtest/cli.js` (L1 `10/10` + L2 `10/10` `40`-turn soak, `0` bugs) 7. `node tools/check_loc_budget.js && node tools/check_version_sync.js` (`v13.3.4`).
+## Mandatory Verification Gate (`v14.0.0`)
+1. `node tools/check_loc_budget.js && node tools/check_version_sync.js && node tools/audit_three_exports.js`
+2. `node tools/run_tests.js --tier fast` | `node server/test/server_test.js` | `python tools/smoke_test.py` | `node tools/test_9realm_menu_prompts_e2e.js`
+3. `node tools/verify_visual_and_perf_gate.js` | `node tools/test_9realm_soak_wave6.js` | `node tools/pre_push_ci_gate.js`
+
+## Remote Deploy Commands (When Deploying `v14.0.0`)
+- `node tools/upload_r2_assets.js --prefix v14.0.0`
+- `npx wrangler deploy -c edge/wrangler.yasd3d.toml`
+- OVH (`yasd3d.service` in `yasd3d.slice`, leaving `games.slice` untouched): `git pull`, rebuild native binaries (`angband`, `silq`, `frogcomposband`, `hengband`), restart `yasd3d.service`.

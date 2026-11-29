@@ -7,7 +7,8 @@ window.__assetUrl = window.__assetUrl || function (u) {
     return u + (u.includes('?') ? '&v=' : '?v=') + (window.APP_VERSION || '12.0.4');
 };
 
-window.addEventListener('DOMContentLoaded', () => {
+(function __yasdInitAppOnDomReady() {
+function __initApp() {
     // Pure screen classifier (js/screen-context.js, WS2). Loaded before app.js in index.html.
     // Fail loudly if missing: a silent fallback would reintroduce divergent heuristic copies.
     const SC = window.ScreenContext;
@@ -8067,4 +8068,10 @@ window.addEventListener('DOMContentLoaded', () => {
         showSplash();
         checkSaves();
     }
-});
+}
+if (typeof document !== 'undefined' && document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', __initApp, { once: true });
+} else {
+    __initApp();
+}
+})();

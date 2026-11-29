@@ -1,5 +1,5 @@
 // Angband3D Service Worker — Split-Epoch PWA Shell + Persistent 3D/WASM Asset Cache
-const CACHE_NAME = 'angband3d-v13.3.4';
+const CACHE_NAME = 'angband3d-v14.0.0';
 const SW_VER = CACHE_NAME.replace(/^angband3d-v/, '');
 const ASSET_CACHE = 'angband3d-assets-v4';
 const SHELL_ASSETS = [

@@ -7,9 +7,9 @@
  */
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory();
-    else root.Dungeon3DAtmosphere = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+    if (typeof module === 'object' && module.exports) module.exports = factory(root);
+    else root.Dungeon3DAtmosphere = factory(root);
+})(typeof self !== 'undefined' ? self : this, function (root) {
     'use strict';
 
     const REALM_SLATE_FOG = Object.freeze({
@@ -85,6 +85,70 @@
         if (typeof window !== 'undefined' && window.AudioAmbience && typeof window.AudioAmbience.sync === 'function') {
             window.AudioAmbience.sync(d3d.audio, realm, outdoors ? 0 : depth);
         }
+        if (!outdoors && (!root.YASD_FLAGS || root.YASD_FLAGS.REALM_ATMOSPHERE_V2 !== false)) {
+            syncHeightMistAndShafts(d3d, realm, depth);
+        } else if (d3d._heightMistMesh) {
+            d3d._heightMistMesh.visible = false;
+        }
+    }
+
+    const REALM_PARTICLE_PROFILES = Object.freeze({
+        rogue:         { color: 0xffb366, opacity: 0.30, drift: 0.15 },
+        ryod:          { color: 0xc084fc, opacity: 0.34, drift: 0.18 },
+        hengband:      { color: 0xff6b57, opacity: 0.35, drift: 0.24 },
+        dcss:          { color: 0x7be0b4, opacity: 0.28, drift: 0.13 },
+        brogue:        { color: 0xff944d, opacity: 0.34, drift: 0.22 },
+        nethack:       { color: 0x86efac, opacity: 0.26, drift: 0.12 },
+        silq:          { color: 0x93c5fd, opacity: 0.27, drift: 0.11 },
+        frogcomposband:{ color: 0xd8b4fe, opacity: 0.29, drift: 0.16 },
+        angband:       { color: 0xc8d2e6, opacity: 0.28, drift: 0.14 }
+    });
+
+    function ensureHeightMist(d3d) {
+        if (!d3d || !d3d.scene || typeof THREE === 'undefined') return null;
+        if (d3d._heightMistMesh) return d3d._heightMistMesh;
+        const geo = new THREE.PlaneGeometry(34, 34);
+        geo.rotateX(-Math.PI / 2);
+        const mat = new THREE.ShaderMaterial({
+            uniforms: {
+                uTime: { value: 0 },
+                uColor: { value: new THREE.Color(0x28364d) },
+                uOpacity: { value: 0.14 }
+            },
+            vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+            fragmentShader: [
+                'uniform float uTime; uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv;',
+                'void main() {',
+                '  vec2 p = vUv * 2.0 - 1.0;',
+                '  float rad = clamp(1.0 - dot(p, p), 0.0, 1.0);',
+                '  float wave = 0.65 + 0.35 * sin(vUv.x * 12.0 + uTime * 0.4) * cos(vUv.y * 12.0 - uTime * 0.35);',
+                '  float a = rad * rad * wave * uOpacity;',
+                '  if (a < 0.004) discard;',
+                '  gl_FragColor = vec4(uColor, a);',
+                '}'
+            ].join('\n'),
+            transparent: true,
+            depthWrite: false
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.name = 'DungeonHeightMist';
+        mesh.position.set(0, 0.18, 0);
+        mesh.frustumCulled = false;
+        d3d.scene.add(mesh);
+        d3d._heightMistMesh = mesh;
+        return mesh;
+    }
+
+    function syncHeightMistAndShafts(d3d, realm, depth) {
+        if (prefersReducedMotion() || (d3d.renderBudget && d3d.renderBudget.gpuTier === 'mobile-saver')) {
+            if (d3d._heightMistMesh) d3d._heightMistMesh.visible = false;
+            return;
+        }
+        const mist = ensureHeightMist(d3d);
+        if (!mist) return;
+        mist.visible = Number(depth || 0) > 0;
+        const baseHex = REALM_SLATE_FOG[realm] || 0x1a2232;
+        mist.material.uniforms.uColor.value.setHex(baseHex).multiplyScalar(1.35);
     }
 
     function ensureAmbientParticles(d3d) {

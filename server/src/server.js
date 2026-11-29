@@ -23,6 +23,7 @@ const { generateChronicleSketch } = require('./sketch-service');
 const vpsConfig = require('./vps-config');
 const { createVaultIndex } = require('./vault-sqlite');
 const { createNvmeMediaCache } = require('./media-cache-nvme');
+const { sendEarlyHints } = require('./early-hints');
 const vaultIndex = createVaultIndex(vpsConfig.DB_DIR ? path.join(vpsConfig.DB_DIR, 'vault.db') : '');
 const nvmeCache = createNvmeMediaCache({ cacheDir: vpsConfig.CACHE_DIR, maxBytes: vpsConfig.NVME_CACHE_MAX_BYTES });
 const {
@@ -2578,6 +2579,7 @@ const server = http.createServer((req, res) => {
             const hasVersionQuery = Boolean(req.url && /[?&]v=/.test(req.url));
             let cacheControl = 'no-cache, must-revalidate';
             if (posixPath === '/index.html' || posixPath === '/' || posixPath === '/sw.js' || posixPath === '/version.json' || ext === '.html') {
+                if (posixPath === '/index.html' || posixPath === '/') sendEarlyHints(req, res, CACHED_APP_VERSION);
                 cacheControl = 'no-store, no-cache, must-revalidate, max-age=0, no-transform';
             } else if (['.mp4', '.webm', '.m4a'].includes(ext)) {
                 cacheControl = 'no-cache, no-store, must-revalidate';
@@ -3456,7 +3458,7 @@ function attachWebSocketToSession(session, ws) {
     // local_bridge.js) AND bridge dispatchers: key <spec> | keys <seq> | frame | map | save | ping | quickbirth.
     // 'quit' stays out on purpose: the JSON {t:'quit'} path saves gracefully first.
     // LESSON L1: never shrink this list without grepping every sender ('save' was nearly dropped once).
-    const ENGINE_VERBS = new Set(['key', 'keys', 'frame', 'map', 'delta', 'save', 'ping', 'quickbirth']);
+    const ENGINE_VERBS = new Set(['key', 'keys', 'frame', 'map', 'delta', 'save', 'ping', 'quickbirth', 'targetxy']);
     const CANONICAL_KEY_MAP = {
         escape: 'escape',
         esc: 'escape',
@@ -3532,6 +3534,7 @@ function attachWebSocketToSession(session, ws) {
         if ((verb === 'key' || verb === 'keys') && sp === -1) return null;
         if (verb === 'delta' && cmd !== 'delta on' && cmd !== 'delta off') return null;
         if (verb === 'keys' && cmd.length > 5 + 16) return null; // client only sends "keys .<dir>"
+        if (verb === 'targetxy' && !/^targetxy\s+-?\d{1,4}\s+-?\d{1,4}$/.test(cmd)) return null;
         return cmd;
     };
 

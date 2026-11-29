@@ -3,7 +3,7 @@
     // Derive canonical asset version from boot.js?v=... before any subsystem loads (CSP-clean, zero inline script)
     const cur = document.currentScript;
     const vMatch = cur && cur.src ? cur.src.match(/[?&]v=([^&]+)/) : null;
-    const ver = (vMatch && vMatch[1]) || window.ASSET_VERSION || window.APP_VERSION || '13.3.4';
+    const ver = (vMatch && vMatch[1]) || window.ASSET_VERSION || window.APP_VERSION || '14.0.0';
     window.ASSET_VERSION = ver;
     window.__ASSET_V = ver;
     window.APP_VERSION = window.APP_VERSION || ver;
@@ -12,13 +12,26 @@
         return u + (u.includes('?') ? '&v=' : '?v=') + (window.__ASSET_V || window.APP_VERSION || ver);
     };
 
-    // Wave 2C runtime feature flags (defaults + localStorage + URL ?flag_<KEY>=0|1 overrides)
+    // Wave 2C / Wave 6 runtime feature flags (defaults + localStorage + URL ?flag_<KEY>=0|1 overrides)
     const defaultFlags = {
         AUDIO_HRTF_3D: true,
         PROMPT_MIRROR_3D: true,
-        SILQ_WASM_LOCAL: false,
+        SILQ_WASM_LOCAL: true,
+        FCB_WASM_LOCAL: true,
         RENDERER_THREE_V2: true,
-        WEBGPU_EXPERIMENTAL: false
+        WEBGPU_EXPERIMENTAL: false,
+        GPU_FOW_TEXTURE: true,
+        CHUNKED_WORLD_CULLING: true,
+        DYNAMIC_LIGHT_ARRAY_16: true,
+        REALM_ATMOSPHERE_V2: true,
+        DUNGEON_DECALS_V1: true,
+        AUDIO_ACOUSTICS_V1: true,
+        TARGET_XY_DIRECT: true,
+        THREAT_ROSTER_HUD: true,
+        TACTICAL_PEEK_3D: true,
+        MERCHANT_OVERLAY_3D: true,
+        SURVIVAL_STRIP_9REALM: true,
+        YASD_AUTOPSY_10TURN: true
     };
     try {
         const storedFlags = window.localStorage && localStorage.getItem('yasd_flags_v1');
@@ -70,7 +83,44 @@
         return p;
     };
 
-    document.addEventListener('DOMContentLoaded', () => {
+    window.__ensureGameBundle = function () {
+        return window.__loadLazyBundle('game');
+    };
+
+    function promoteAsyncMainCss() {
+        if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+        const mainCss = document.getElementById('app-main-css');
+        if (!mainCss || mainCss.media === 'all') return;
+        const activate = () => { mainCss.media = 'all'; };
+        if (mainCss.sheet) {
+            activate();
+        } else {
+            mainCss.addEventListener('load', activate, { once: true });
+            mainCss.addEventListener('error', activate, { once: true });
+            setTimeout(activate, 1500);
+        }
+    }
+
+    promoteAsyncMainCss();
+
+    function onBootDomReady() {
+        promoteAsyncMainCss();
+        if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+
+        const triggerGame = () => { window.__ensureGameBundle().catch(() => {}); };
+        for (const id of ['splash-overlay', 'main-menu-overlay']) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('pointerdown', triggerGame, { once: true, passive: true });
+                el.addEventListener('keydown', triggerGame, { once: true });
+            }
+        }
+        if (window.location && /[?&](?:play|autoplay)=1\b/.test(window.location.search || '')) {
+            triggerGame();
+        } else {
+            setTimeout(triggerGame, 80);
+        }
+
         // Stop propagation for Hengband language selector wrap
         const langWrap = document.querySelector('.splash-lang-select-wrap');
         if (langWrap) {
@@ -88,5 +138,10 @@
             s.src = '/js/demo-recorder.js?v=' + encodeURIComponent(window.__ASSET_V || ver);
             document.body.appendChild(s);
         }
-    });
+    }
+
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onBootDomReady, { once: true });
+        else onBootDomReady();
+    }
 })();
