@@ -45,11 +45,14 @@ function checkPatchAndWorktree() {
                 cwd: path.join(ROOT, 'engine'),
                 stdio: 'pipe'
             });
-            execFileSync('git', ['apply', '--check', patchPath], {
+            execFileSync('git', ['apply', patchPath], {
                 cwd: tmpDir,
                 stdio: 'pipe'
             });
-            console.log('[pre-push] Clean git apply --check against Angband 4.2.6: PASS');
+            const appliedMb = fs.readFileSync(path.join(tmpDir, 'src/main-bridge.c'), 'utf8').replace(/\r\n/g, '\n');
+            const localMb = fs.readFileSync(path.join(ROOT, 'engine/src/main-bridge.c'), 'utf8').replace(/\r\n/g, '\n');
+            assert.strictEqual(appliedMb, localMb, 'Applied src/main-bridge.c must match engine/src/main-bridge.c without hunk truncation');
+            console.log('[pre-push] Clean git apply + full main-bridge.c parity against Angband 4.2.6: PASS');
         } finally {
             try {
                 execFileSync('git', ['worktree', 'remove', '--force', tmpDir], {

@@ -283,10 +283,10 @@ index 000000000..0350760fc
 +endmacro()
 diff --git a/src/main-bridge.c b/src/main-bridge.c
 new file mode 100644
-index 000000000..f93d86b1e
+index 000000000..77ef0d9c6
 --- /dev/null
 +++ b/src/main-bridge.c
-@@ -0,0 +1,2704 @@
+@@ -0,0 +1,2728 @@
 +/**
 + * \file main-bridge.c
 + * \brief JSON state bridge front end, for driving Angband from an external client.
