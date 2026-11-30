@@ -1793,6 +1793,14 @@ class ChronicleAudioRouter {
                 this._disconnectPhysicalSources({ preserveResolve: resolve, preserveStaging: true });
                 this.activePlaybackResolve = resolve;
 
+                if (typeof Audio === 'undefined') {
+                    this.isSpeaking = false;
+                    this.duckGameAudio(false);
+                    this._emitVocalState('idle');
+                    if (this.activePlaybackResolve === resolve) this.activePlaybackResolve = null;
+                    return resolve({ error: 'Audio element unavailable', bufferUnavailable: true });
+                }
+
                 const audio = new Audio();
                 audio.src = url;
                 audio.playbackRate = Math.max(0.5, Math.min(2.5, this.speed || 1.0));

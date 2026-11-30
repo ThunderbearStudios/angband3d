@@ -35,9 +35,28 @@ async function runVocalExclusionTest() {
         Array: Array,
         setTimeout: setTimeout,
         clearTimeout: clearTimeout,
+        abortController: AbortController,
         AbortController: AbortController,
         addEventListener: () => {},
-        fetch: global.fetch,
+        fetch: async () => {
+            const wav = new ArrayBuffer(44);
+            return {
+                ok: true,
+                status: 200,
+                headers: { get: () => 'audio/wav' },
+                arrayBuffer: async () => wav
+            };
+        },
+        Audio: function MockAudio() {
+            return {
+                src: '',
+                playbackRate: 1.0,
+                volume: 1.0,
+                play: async () => {},
+                pause: () => {},
+                load: () => {}
+            };
+        },
         URLSearchParams: require('url').URLSearchParams,
         localStorage: {
             getItem: (k) => mockLocalStorage[k] || null,
@@ -121,6 +140,7 @@ async function runVocalExclusionTest() {
         state: 'running',
         currentTime: 0,
         resume: async () => {},
+        decodeAudioData: async () => mockBuffer,
         createGain: () => ({
             gain: {
                 value: 1.0,
@@ -257,12 +277,12 @@ async function runVocalExclusionTest() {
     }
     console.log(`  ✓ Unvoiced ledger accumulated ${mgr.unvoicedEventLedger.length} events quietly in background.`);
 
-    // Test 2: Urgent combat event (Kill) arrives while walking narration is active
-    console.log('[Vocal Exclusion Test] Test 2: Urgent event (Kill) preempts active speech with zero overlap...');
+    // Test 2a: Non-mortal-peril combat kill coalesces cleanly without interrupting active narration
+    console.log('[Vocal Exclusion Test] Test 2a: Routine kill (95% HP) coalesces without interrupting speech...');
     const combatFrame = {
         phase: 'play',
         inPlay: true,
-        player: Object.assign({}, hero, { turn: 108, chp: 95 }),
+        player: Object.assign({}, hero, { turn: 108, chp: 95, mhp: 100 }),
         dungeon: { depth: 1 }
     };
     mgr.filter.eventQueue.push({
@@ -275,6 +295,29 @@ async function runVocalExclusionTest() {
 
     await mgr.onFrame(combatFrame);
 
+    if (voiceEvents.filter(e => e.type === 'start').length !== 1) {
+        throw new Error(`Expected non-mortal-peril kill to coalesce without mid-sentence preemption, got ${voiceEvents.filter(e => e.type === 'start').length} starts`);
+    }
+    console.log('  ✓ Routine kill coalesced without mid-sentence interruption.');
+
+    // Test 2b: Mortal peril (<= 30% HP) preempts active speech with zero overlap
+    console.log('[Vocal Exclusion Test] Test 2b: Mortal peril (<= 30% HP) preempts active speech with zero overlap...');
+    const perilFrame = {
+        phase: 'play',
+        inPlay: true,
+        player: Object.assign({}, hero, { turn: 109, chp: 15, mhp: 100 }),
+        dungeon: { depth: 1 }
+    };
+    mgr.filter.eventQueue.push({
+        type: 'COMBAT_EPISODE',
+        turn: 109,
+        player: perilFrame.player,
+        data: { hitsTaken: 80, attacker: 'Uruk captain' },
+        summary: 'The Uruk captain deals a grievous blow!'
+    });
+
+    await mgr.onFrame(perilFrame);
+
     // Wait for seamless handoff micro-fade and breath pause to complete
     await new Promise(r => setTimeout(r, 200));
 
@@ -284,11 +327,14 @@ async function runVocalExclusionTest() {
     }
     console.log(`  ✓ Max concurrent voices remained strictly <= 1 (actual: ${maxConcurrentVoices}).`);
 
-    // Verify active voice count is currently 1 (the new kill beat)
+    // Verify active voice count is currently 1 (the new mortal-peril beat)
     if (activeVoiceCount !== 1) {
         throw new Error(`Expected exactly 1 active voice after preemption, got ${activeVoiceCount}`);
     }
-    console.log('  ✓ Exactly 1 voice active after seamless combat preemption.');
+    if (voiceEvents.filter(e => e.type === 'start').length < 2) {
+        throw new Error(`Expected mortal peril preemption to start a second voice, got ${voiceEvents.filter(e => e.type === 'start').length}`);
+    }
+    console.log('  ✓ Exactly 1 voice active after seamless mortal-peril preemption.');
 
     // Clean up
     mgr.audio.stopSpeaking();
@@ -340,10 +386,10 @@ async function runVocalExclusionTest() {
     if (!renderedCard || !renderedCard.innerHTML.includes('catchup-context-banner')) {
         throw new Error('Expected rendered story entry to contain .catchup-context-banner HTML');
     }
-    if (!renderedCard.innerHTML.includes('Caught Up (+')) {
-        throw new Error('Expected header badge to include Caught Up (+...)');
+    if (!renderedCard.innerHTML.includes('• (+') || !renderedCard.innerHTML.includes('Action Flurry')) {
+        throw new Error('Expected catch-up header badge (• (+...)) and Action Flurry banner badge');
     }
-    console.log('  ✓ Catch-up card correctly includes .catchup-context-banner and Caught Up header badge.');
+    console.log('  ✓ Catch-up card correctly includes .catchup-context-banner, • (+...), and Action Flurry badge.');
 
     // Mark card interrupted
     mgr.markCurrentBeatInterrupted('catchup', '4 paces');
