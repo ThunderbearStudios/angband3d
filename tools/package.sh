@@ -24,7 +24,7 @@ popd > /dev/null
 
 # 2. Stage distribution files
 echo "[2/4] Staging distribution..."
-rm -rf "${STAGE_DIR}"
+rm -rf "${STAGE_DIR:?}"
 mkdir -p "${STAGE_DIR}/engine/build/game"
 
 cp "${REPO_ROOT}/engine/build/game/angband" "${STAGE_DIR}/engine/build/game/"
