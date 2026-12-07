@@ -145,9 +145,11 @@ async function main() {
         assert(e.size < 900 * 1024, `MountainLion.glb size=${e.size} must be < 900 KB`);
     });
     assertModelStats('werewolf.glb', (e) => {
+        const tris = getTris(e.json);
         const joints = (e.json.skins || []).reduce((s, sk) => s + sk.joints.length, 0);
-        assert.strictEqual(joints, 0, `werewolf.glb must have 0 bones after static LBS bake, got ${joints}`);
-        assert.strictEqual((e.json.skins || []).length, 0, 'werewolf.glb must have 0 skins');
+        assert(tris > 100 && tris <= 5000, `werewolf.glb tris=${tris} must be <= 5000`);
+        assert(joints <= 110, `werewolf.glb joints=${joints} must stay <= 110 for WebGL skinning`);
+        assert(e.size < 600 * 1024, `werewolf.glb size=${e.size} must be < 600 KB`);
     });
 
     // 5. Round-trip decode EVERY EXT_meshopt_compression bufferView on key models using bundled vendor MeshoptDecoder

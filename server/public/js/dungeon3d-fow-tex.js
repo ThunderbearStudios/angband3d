@@ -22,15 +22,24 @@
         return Boolean(T && typeof T.DataTexture === 'function' && T.RedFormat !== undefined);
     }
 
-    function ensureTexture(d3d) {
+    function ensureTexture(d3d, reqW = FOW_TEX_W, reqH = FOW_TEX_H) {
         if (!d3d || !isEnabled()) return null;
-        if (d3d._fowGpuTex) return d3d._fowGpuTex;
+        const needW = Math.max(FOW_TEX_W, Number(reqW) || 0);
+        const needH = Math.max(FOW_TEX_H, Number(reqH) || 0);
+        if (d3d._fowGpuTex && (d3d._fowGpuW || FOW_TEX_W) >= needW && (d3d._fowGpuH || FOW_TEX_H) >= needH) {
+            return d3d._fowGpuTex;
+        }
         const T = (root && root.THREE) || (typeof THREE !== 'undefined' ? THREE : null);
         if (!T) return null;
 
-        const data = new Uint8Array(FOW_TEX_W * FOW_TEX_H);
+        if (d3d._fowGpuTex && typeof d3d._fowGpuTex.dispose === 'function') {
+            try { d3d._fowGpuTex.dispose(); } catch (_) {}
+        }
+        const texW = Math.max(d3d._fowGpuW || FOW_TEX_W, needW);
+        const texH = Math.max(d3d._fowGpuH || FOW_TEX_H, needH);
+        const data = new Uint8Array(texW * texH);
         data.fill(255);
-        const tex = new T.DataTexture(data, FOW_TEX_W, FOW_TEX_H, T.RedFormat, T.UnsignedByteType);
+        const tex = new T.DataTexture(data, texW, texH, T.RedFormat, T.UnsignedByteType);
         tex.minFilter = T.NearestFilter !== undefined ? T.NearestFilter : T.LinearFilter;
         tex.magFilter = T.NearestFilter !== undefined ? T.NearestFilter : T.LinearFilter;
         tex.wrapS = T.ClampToEdgeWrapping;
@@ -41,13 +50,15 @@
 
         d3d._fowGpuData = data;
         d3d._fowGpuTex = tex;
+        d3d._fowGpuW = texW;
+        d3d._fowGpuH = texH;
         d3d._fowGpuDirty = true;
         return tex;
     }
 
     function syncFromSmooth(d3d, smoothVis, w, h, active = true) {
         if (!d3d || !isEnabled()) return false;
-        const tex = ensureTexture(d3d);
+        const tex = ensureTexture(d3d, w, h);
         const data = d3d._fowGpuData;
         if (!tex || !data) return false;
 
@@ -56,8 +67,10 @@
             return true;
         }
 
-        const copyW = Math.min(w, FOW_TEX_W);
-        const copyH = Math.min(h, FOW_TEX_H);
+        const texW = d3d._fowGpuW || FOW_TEX_W;
+        const texH = d3d._fowGpuH || FOW_TEX_H;
+        const copyW = Math.min(w, texW);
+        const copyH = Math.min(h, texH);
         let changed = Boolean(d3d._fowGpuDirty);
         if (d3d._fowLastW !== w || d3d._fowLastH !== h) {
             data.fill(255);
@@ -67,7 +80,7 @@
         }
         for (let y = 0; y < copyH; y++) {
             const srcBase = y * w;
-            const dstBase = y * FOW_TEX_W;
+            const dstBase = y * texW;
             for (let x = 0; x < copyW; x++) {
                 const v = smoothVis[srcBase + x];
                 const b = v <= 0 ? 0 : (v >= 1 ? 255 : Math.round(v * 255));
@@ -81,15 +94,20 @@
             tex.needsUpdate = true;
             d3d._fowGpuDirty = false;
         }
+        if (Array.isArray(d3d._ws81PbrMaterials)) {
+            for (let i = 0; i < d3d._ws81PbrMaterials.length; i++) syncMaterialUniforms(d3d._ws81PbrMaterials[i], d3d);
+        }
         return true;
     }
 
     function createUniforms(d3d) {
         const T = (root && root.THREE) || (typeof THREE !== 'undefined' ? THREE : null);
         const tex = ensureTexture(d3d);
+        const curW = (d3d && d3d._fowGpuW) || FOW_TEX_W;
+        const curH = (d3d && d3d._fowGpuH) || FOW_TEX_H;
         return {
             uFowTex: { value: tex },
-            uFowTexSize: { value: T && T.Vector2 ? new T.Vector2(FOW_TEX_W, FOW_TEX_H) : { x: FOW_TEX_W, y: FOW_TEX_H } },
+            uFowTexSize: { value: T && T.Vector2 ? new T.Vector2(curW, curH) : { x: curW, y: curH } },
             uFowCellSize: { value: (d3d && d3d.cellSize) ? d3d.cellSize : 2.0 },
             uFowEnabled: { value: (d3d && d3d._fowGpuTex && d3d._fowGpuActive) ? 1.0 : 0.0 }
         };
@@ -100,6 +118,12 @@
         if (!u || !u.uFowEnabled) return;
         const tex = ensureTexture(d3d);
         if (u.uFowTex) u.uFowTex.value = tex;
+        if (u.uFowTexSize && u.uFowTexSize.value) {
+            const curW = (d3d && d3d._fowGpuW) || FOW_TEX_W;
+            const curH = (d3d && d3d._fowGpuH) || FOW_TEX_H;
+            if (typeof u.uFowTexSize.value.set === 'function') u.uFowTexSize.value.set(curW, curH);
+            else { u.uFowTexSize.value.x = curW; u.uFowTexSize.value.y = curH; }
+        }
         if (u.uFowCellSize) u.uFowCellSize.value = (d3d && d3d.cellSize) ? d3d.cellSize : 2.0;
         u.uFowEnabled.value = (tex && d3d && d3d._fowGpuActive && isEnabled()) ? 1.0 : 0.0;
     }

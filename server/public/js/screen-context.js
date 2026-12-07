@@ -546,28 +546,25 @@
         const items = [];
         const seenKeys = new Set();
         const fcbSidebarRe = /\s{2,}(?:LEVEL|EXP|AU|STR|INT|WIS|DEX|CON|CHR|Cur AC|HP|SP|\|\s*\S.*)$/;
-        const tabularRe = /(?:^|\s)([a-zA-Z])\)\s+([^\r\n]+?)\s+(?:\[[^\]]+\]\s+)?(\d{1,2})\s+(\d{1,3})\s+(\d{1,3})%(?:\s+(.*))?$/;
-        const nethackRe = /(?:^|\s)([a-zA-Z])\)\s+([^\(\r\n]+?)\s+\(Level\s+(\d+),\s+(\d+)\s+(?:Pw|MP|SP)(?:\s*[—-]\s*(.*))?\)/i;
+        const tabularRe = /(?:^|\s)(?:\d+\/)?([a-zA-Z])\)\s+([^\r\n]+?)\s+(?:\[[^\]]+\]\s+)?(\d{1,2})\s+(\d{1,3})\s+(\d{1,3})%(?:\s+(.*))?$/;
+        const nethackRe = /(?:^|\s)(?:\d+\/)?([a-zA-Z])\)\s+([^\(\r\n]+?)\s+\(Level\s+(\d+),\s+(\d+)\s+(?:Pw|MP|SP)(?:\s*[—-]\s*(.*))?\)/i;
+        const songRe = /(?:^|\s)([a-zA-Z])\)\s+((?:Song\s+of|Elbereth|Slaying|Silence|Freedom|Trees|Staying|Este)[^\r\n]{2,52}?)(?:\s{2,}|\s*$)/i;
         for (let r = 1; r < rows.length; r++) {
             const rawLine = (rows[r] && rows[r].g) ? rows[r].g : '';
             const decoded = (isHeng && typeof decode === 'function') ? decode(rawLine) : rawLine;
             const line = decoded.replace(fcbSidebarRe, '').trimEnd();
             if (!line) continue;
-            let m = line.match(tabularRe);
+            const m = line.match(tabularRe) || line.match(nethackRe) || line.match(songRe);
             if (m) {
                 const key = m[1], name = m[2].trim();
                 if (!seenKeys.has(key) && name && !/^Name\b/i.test(name)) {
                     seenKeys.add(key);
-                    items.push({ key, letter: key, name, label: name, level: Number(m[3]), mana: Number(m[4]), cost: Number(m[4]), fail: Number(m[5]), info: (m[6] || '').trim(), source: 'spell', display: `[${key}]` });
-                }
-                continue;
-            }
-            m = line.match(nethackRe);
-            if (m) {
-                const key = m[1], name = m[2].trim();
-                if (!seenKeys.has(key) && name) {
-                    seenKeys.add(key);
-                    items.push({ key, letter: key, name, label: name, level: Number(m[3]), mana: Number(m[4]), cost: Number(m[4]), info: (m[5] || '').trim(), source: 'spell', display: `[${key}]` });
+                    const obj = { key, letter: key, name, label: name, source: 'spell', display: `[${key}]` };
+                    if (m[3] !== undefined) { obj.level = Number(m[3]); obj.mana = Number(m[4]); obj.cost = Number(m[4]); }
+                    if (m[6] !== undefined || (m[4] !== undefined && m[5] !== undefined && line.match(tabularRe))) {
+                        obj.fail = Number(m[5]); obj.info = (m[6] || '').trim();
+                    } else if (m[5]) { obj.info = m[5].trim(); }
+                    items.push(obj);
                 }
             }
         }
@@ -675,6 +672,8 @@
         } else if ((legacy && (legacy.isYesNoPrompt || legacy.mode === 'yesno')) ||
                    /\[y\/n\]|\(y\/n\)|\[ynq?\]|\(ynq?\)|\[ynaq\]|y\/n\?|\bdrink from the fountain\b|really\s+(?:drop|destroy)|are you sure|よろしいですか/i.test(activeLower)) {
             kind = 'yesno'; verb = null;
+        } else if (/^rest\s*\(|rest\s*\(\d+-9999/i.test(activeLower)) {
+            kind = 'rest'; verb = null;
         } else if (/^(?:repeat\s+count|count)\b|:\s*count\b/i.test(activeLower)) {
             kind = 'count'; verb = null;
         } else if ((legacy && (legacy.isQuantityPrompt || legacy.mode === 'quantity')) || /(?:how\s+many|quantity|how\s+much|何個)/i.test(activeLower)) {
@@ -717,17 +716,17 @@
         return { kind, text, verb, src: 'scraper' };
     }
 
-    let smLastSeq = null, smLastFrameObj = null, smLastRealm = null, smLastLang = null, smLastDecode = null, smLastMirror3d = null, smLastForceTerminal = null, cachedScreenModel = null;
+    let smLastSeq = null, smLastFrameObj = null, smLastRealm = null, smLastLang = null, smLastDecode = null, smLastMirror3d = null, smLastForceTerminal = null, smLastBridgeSpells = null, cachedScreenModel = null;
 
     function screenModelOf(frame, realm, opts) {
         if (realm && typeof realm === 'object' && !opts) { opts = realm; realm = (frame && frame.realm) || 'angband'; }
         realm = realm || (frame && frame.realm) || 'angband';
         opts = opts || {};
-        const optLang = opts.lang || '', optDecode = Boolean(opts.decode), optMirror3d = Boolean(opts.mirror3d), optForceTerminal = Boolean(opts.forceTerminal);
+        const optLang = opts.lang || '', optDecode = Boolean(opts.decode), optMirror3d = Boolean(opts.mirror3d), optForceTerminal = Boolean(opts.forceTerminal), optBridgeSpells = Boolean(opts.hasBridgeSpells);
 
         const isMatch = frame && cachedScreenModel && !opts.forceRefresh &&
             realm === smLastRealm && optLang === smLastLang && optDecode === smLastDecode &&
-            optMirror3d === smLastMirror3d && optForceTerminal === smLastForceTerminal &&
+            optMirror3d === smLastMirror3d && optForceTerminal === smLastForceTerminal && optBridgeSpells === smLastBridgeSpells &&
             (frame === smLastFrameObj || (frame.seq !== undefined && smLastSeq !== null && frame.seq === smLastSeq && (frame.term === smLastFrameObj?.term || frame.term?.rows === smLastFrameObj?.term?.rows)));
         if (isMatch) return cachedScreenModel;
 
@@ -770,13 +769,13 @@
             else if (isDirTargeting) mirror = 'direction';
             else if (optMirror3d) {
                 if (prompt.kind === 'yesno') mirror = 'yesno';
-                else if (prompt.kind === 'quantity') mirror = 'quantity';
+                else if (prompt.kind === 'quantity' || prompt.kind === 'rest') mirror = 'quantity';
                 else if (prompt.kind === 'count') mirror = 'count';
                 else if (prompt.kind === 'screen') mirror = null;
                 else if (prompt.kind === 'string') mirror = /inscribe|inscription|engrave/i.test((prompt.text || '') + ' ' + row0) ? 'string' : null;
-                else if (isSpellPrompt) mirror = (spellItems.length > 0 || (frame && Array.isArray(frame.spells) && frame.spells.length > 0)) ? 'spell' : null;
-                else if (prompt.kind === 'menu' && (row0Lower.includes('command for ') || String(prompt.text || '').toLowerCase().includes('command for ') || row0Lower.includes('に対するコマンド'))) {
-                    mirror = (regions.length > 0 || !rows.length || rows.length <= 2) ? 'item-menu' : null;
+                else if (isSpellPrompt) mirror = (spellItems.length > 0 || (frame && Array.isArray(frame.spells) && frame.spells.length > 0) || optBridgeSpells) ? 'spell' : null;
+                else if (prompt.kind === 'item_action' || (prompt.kind === 'menu' && (row0Lower.includes('command for ') || String(prompt.text || '').toLowerCase().includes('command for ') || row0Lower.includes('に対するコマンド')))) {
+                    mirror = (prompt.kind === 'item_action' || regions.length > 0 || !rows.length || rows.length <= 2) ? 'item-menu' : null;
                 }
                 else if (prompt.kind === 'item' || (legacy && legacy.mode === 'item-list' && legacy.promptKind === 'select')) mirror = 'item';
             }
@@ -811,6 +810,7 @@
             smLastDecode = optDecode;
             smLastMirror3d = optMirror3d;
             smLastForceTerminal = optForceTerminal;
+            smLastBridgeSpells = optBridgeSpells;
             cachedScreenModel = result;
         }
         return result;

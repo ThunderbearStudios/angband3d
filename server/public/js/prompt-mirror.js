@@ -45,9 +45,9 @@
             case 'more': actions = [{ key: 'space', label: 'Continue', badge: '[Space]', primary: true }]; break;
             case 'yesno': actions = [{ key: 'y', label: 'Yes', badge: '[y]', primary: true }, { key: 'n', label: 'No', badge: '[n]', danger: true }, { key: 'escape', label: 'Cancel', badge: '[Esc]' }]; break;
             case 'quantity':
-            case 'count': actions = [{ key: '-', label: '-1', badge: '[-]' }, { key: '+', label: '+1', badge: '[+]' }, { key: '*', label: 'All (*)', badge: '[*]' }, { key: '&', label: 'Max (&)', badge: '[&]' }, { key: 'enter', label: 'Confirm', badge: '[⏎]', primary: true }, { key: 'escape', label: 'Cancel', badge: '[Esc]' }]; break;
+            case 'count': actions = [{ key: '1', label: '1', badge: '[1]' }, { key: '-', label: '-1', badge: '[-]' }, { key: '+', label: '+1', badge: '[+]' }, { key: '*', label: 'All (*)', badge: '[*]' }, { key: '&', label: 'Max (&)', badge: '[&]' }, { key: 'enter', label: 'Confirm', badge: '[⏎]', primary: true }, { key: 'escape', label: 'Cancel', badge: '[Esc]' }]; break;
             case 'item':
-                switchChips = [{ key: '/', label: 'Equip [/]' }, { key: '|', label: 'Quiver [|]' }, { key: '-', label: 'Floor [-]' }];
+                switchChips = (r === 'angband' || r === 'silq' || r === 'frogcomposband' || r === 'hengband') ? [{ key: '/', label: 'Equip [/]' }, { key: '|', label: 'Quiver [|]' }, { key: '-', label: 'Floor [-]' }] : [];
                 if (/\*\s*(?:to see|=list)|'\*'で一覧/i.test(row0Text + ' ' + title)) switchChips.push({ key: '*', label: 'Show All [*]' });
                 actions = [{ key: 'escape', label: 'Cancel', badge: '[Esc]' }];
                 items = (model.items || []).map((it) => ({ letter: it.letter || it.key || '', name: it.name || it.label || it.rowLabel || 'Item', slot: it.slot !== undefined ? it.slot : null, source: it.source || 'pack', vm: it.vm }));
@@ -69,7 +69,7 @@
             case 'direction': {
                 const targetKey = (r === 'silq') ? 'f' : 't';
                 targetChip = { key: targetKey, label: `Target [${targetKey}]` };
-                actions = [{ key: '1', label: 'SW', badge: '[1]' }, { key: '2', label: 'S', badge: '[2]' }, { key: '3', label: 'SE', badge: '[3]' }, { key: '4', label: 'W', badge: '[4]' }, { key: targetKey, label: targetChip.label, badge: `[${targetKey}]`, primary: true }, { key: '6', label: 'E', badge: '[6]' }, { key: '7', label: 'NW', badge: '[7]' }, { key: '8', label: 'N', badge: '[8]' }, { key: '9', label: 'NE', badge: '[9]' }, { key: '*', label: 'Cycle [*]', badge: '[*]' }, { key: 'escape', label: 'Cancel', badge: '[Esc]' }];
+                actions = [{ key: '1', label: 'SW', badge: '[1]' }, { key: '2', label: 'S', badge: '[2]' }, { key: '3', label: 'SE', badge: '[3]' }, { key: '4', label: 'W', badge: '[4]' }, { key: targetKey, label: targetChip.label, badge: `[${targetKey}]`, primary: true }, { key: '6', label: 'E', badge: '[6]' }, { key: '7', label: 'NW', badge: '[7]' }, { key: '8', label: 'N', badge: '[8]' }, { key: '9', label: 'NE', badge: '[9]' }, { key: '*', label: 'Cycle [*]', badge: '[*]' }, { key: 'enter', label: 'Confirm', badge: '[⏎]' }, { key: 'escape', label: 'Cancel', badge: '[Esc]' }];
                 break;
             }
             case 'spell': {
@@ -127,7 +127,12 @@
             e.preventDefault(); e.stopPropagation();
             if (key === '__toggle_crt__') { window.__app?.toggleTerminalView?.(); return; }
             const fn = _activeSendKey || (typeof window !== 'undefined' && window.__app && window.__app.network && typeof window.__app.network.sendKey === 'function' ? window.__app.network.sendKey.bind(window.__app.network) : null);
-            if (fn) fn(key);
+            if (!fn) return;
+            if (key === 'enter') {
+                const strInp = container.querySelector('.prompt-mirror-input');
+                if (strInp && strInp.value) { for (const ch of strInp.value) fn(ch); }
+            }
+            fn(key);
         });
     }
 
@@ -159,11 +164,13 @@
         titleEl.className = 'prompt-mirror-title';
         titleEl.textContent = spec.title;
         header.appendChild(titleEl);
+        const r = String(realm || (frame && frame.realm) || 'angband').toLowerCase();
         const crtBtn = document.createElement('button');
         crtBtn.type = 'button'; crtBtn.className = 'prompt-mirror-crt-btn';
         crtBtn.setAttribute('data-mirror-key', '__toggle_crt__');
-        crtBtn.title = 'Switch to Classic 80x24 CRT Terminal [Tab]';
-        crtBtn.textContent = '[Tab] CRT';
+        const crtKeyHint = (r === 'silq' || r === 'dcss') ? 'Alt+T' : 'Tab';
+        crtBtn.title = `Switch to Classic 80x24 CRT Terminal [${crtKeyHint}]`;
+        crtBtn.textContent = `[${crtKeyHint}] CRT`;
         header.appendChild(crtBtn);
         container.appendChild(header);
 

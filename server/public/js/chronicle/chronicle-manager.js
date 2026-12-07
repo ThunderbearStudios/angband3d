@@ -2822,7 +2822,7 @@ class ChronicleManager {
 
     showHudToast(text, duration = 3200) {
         if (!this.hudToastEl) return;
-        this.hudToastEl.innerHTML = text;
+        this.hudToastEl.textContent = text;
         this.hudToastEl.style.display = 'inline-flex';
         this.hudToastEl.classList.remove('fade-out');
         this.hudToastEl.classList.add('visible');
@@ -2965,7 +2965,7 @@ class ChronicleManager {
             this.store.appendChapter(this.activeChronicle, beat);
         }
         this.renderStoryEntry(beat, true);
-        this.showHudToast(`🕯️ Sworn: ${this.escapeHtml(beat.title || vowId)}`);
+        this.showHudToast(`🕯️ Sworn: ${beat.title || vowId}`);
 
         if (this.audio && !this._isAudioMuted()) {
             const narrProfile = this.grounder.resolveVoiceProfile(null, hero, 'vow', this.tradition, false, realmKey, langMode);
@@ -4290,7 +4290,7 @@ class ChronicleManager {
         if (this.statusTextEl) {
             this.statusTextEl.textContent = `${toneTitle}: Sketching ${ctxData.hero.name}...`;
         }
-        this.showHudToast(`${toneTitle}: Painting ${this.escapeHtml(ctxData.hero.name || 'Hero')} at ${this.escapeHtml(ctxData.locationLabel || 'Dungeon')}...`);
+        this.showHudToast(`${toneTitle}: Painting ${ctxData.hero.name || 'Hero'} at ${ctxData.locationLabel || 'Dungeon'}...`);
 
         const sceneKey = `${ctxData.realm}:${ctxData.locationLabel}`;
         if (!forceRefresh && this._preWarmedSceneKey === sceneKey && this._preWarmedSceneUrl) {

@@ -66,7 +66,7 @@
       goal: 'Claim 3+ Runes & the Orb of Zot',
       cadence: 'Anti-Grind Tactical Action',
       art: '/assets/realms/dcss.webp',
-      fit: 'contain',
+      fit: 'cover',
       hook: 'Pledge yourself to eccentric gods in the Ecumenical Temple, branch into the Lair, Orcish Mines, Snake Pit, and Vaults, claim three Runes of Zot, and sprint upward with the Orb.',
       pillars: [
         ['Living Pantheon & Piety', 'Serve Okawaru, Trog, Vehumet, Sif Muna, Yredelemnul, or Xom—unlocking divine invocations and risking divine wrath.'],
@@ -85,7 +85,7 @@
       goal: 'Offer the Amulet on the Astral Plane',
       cadence: 'Emergent Sandbox Alchemy',
       art: '/assets/realms/nethack.webp',
-      fit: 'contain',
+      fit: 'cover',
       hook: 'Every potion, altar, fountain, cockatrice corpse, and faithful pet obeys interlocking physical laws. Outsmart shopkeepers, solve Sokoban, and ascend to the Astral Plane.',
       pillars: [
         ['Blessed, Uncursed & Cursed (BUC)', 'Test items on faithful pets or co-aligned altars, dip blades into sparkling fountains for Excalibur, and write scrolls with magic markers.'],
@@ -161,7 +161,7 @@
       goal: 'Recover the Amulet of Yendor',
       cadence: 'Pure 20-Minute Arcade Tension',
       art: '/assets/realms/rogue.webp',
-      fit: 'contain',
+      fit: 'cover',
       hook: 'Where the entire genre began on 1980 BSD Unix terminals. Ration scarce food, test unidentified potions by quaffing them, survive Aquators and Dragons, and climb back to daylight.',
       pillars: [
         ['The Original Unidentified Pack', 'Every run scrambles potion colors, scroll syllables, ring stones, and wand woods—rewarding deduction and nerve.'],

@@ -1,0 +1,353 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const https = require('https');
+const RyodCompiler = require('./cartridges/ryod-compiler');
+
+function sendJson(res, status, obj) {
+    if (res.headersSent) return;
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(obj));
+}
+
+function readJsonBody(req, maxBytes = 32768) {
+    return new Promise((resolve, reject) => {
+        const chunks = [];
+        let total = 0;
+        let done = false;
+        req.on('data', (chunk) => {
+            if (done) return;
+            total += chunk.length;
+            if (total > maxBytes) {
+                done = true;
+                reject(Object.assign(new Error('Payload too large'), { status: 413 }));
+                return;
+            }
+            chunks.push(chunk);
+        });
+        req.on('end', () => {
+            if (done) return;
+            done = true;
+            try {
+                const raw = Buffer.concat(chunks).toString('utf8').trim();
+                resolve(raw ? JSON.parse(raw) : {});
+            } catch (_) {
+                reject(Object.assign(new Error('Invalid JSON body'), { status: 400 }));
+            }
+        });
+        req.on('error', (err) => {
+            if (done) return;
+            done = true;
+            reject(err);
+        });
+    });
+}
+
+function buildProceduralWeave(prompt, seed) {
+    const cleanPrompt = String(prompt || 'Ancient Obsidian Labyrinth').trim().slice(0, 240);
+    const seedNum = (Number(seed) >>> 0) || (parseInt(crypto.createHash('sha256').update(cleanPrompt).digest('hex').slice(0, 8), 16) >>> 0);
+    const base = RyodCompiler.rollCoherentBlueprint({ prompt: cleanPrompt, seed: seedNum });
+    let mapLayout = base.mapLayout || 'classic';
+    if (/clockwork|gear|brass|vault|turret/.test(cleanPrompt.toLowerCase())) mapLayout = 'clockwork';
+    else if (/lava|magma|volcan|island|caldera/.test(cleanPrompt.toLowerCase())) mapLayout = 'magma_islands';
+    else if (/cathedral|arena|colosseum|temple/.test(cleanPrompt.toLowerCase())) mapLayout = 'cathedral';
+    else if (/cavern|fungal|underdark|cave/.test(cleanPrompt.toLowerCase())) mapLayout = 'caverns';
+
+    const snippet = cleanPrompt.replace(/[^A-Za-z0-9 '\-]/g, '').trim().slice(0, 32) || base.title;
+    const wovenStory = {
+        title: `${snippet} (${base.biome.toUpperCase()})`.slice(0, 58),
+        subtitle: `Woven from: "${cleanPrompt.slice(0, 72)}"`,
+        elderRumor: `Listen well, delver: ${cleanPrompt.slice(0, 120)} hides a traitor beside the deepest vault.`,
+        nemesisName: base.nemesisName,
+        nemesisTaunt: `So you dare tread into ${snippet}? Your bones will line my altar!`,
+        actGuardians: [
+            `Warden of ${snippet.slice(0, 20)}`,
+            `Ashen Marshal`,
+            `Chronicle Sentinel`,
+            `Archon of the Rift`
+        ],
+        acts: base.acts
+    };
+    const blueprint = RyodCompiler.normalizeConfig({ ...base, mapLayout, wovenStory });
+    return { source: 'procedural', blueprint };
+}
+
+function callGeminiWeave(prompt, deps) {
+    const { geminiHttpsAgent, hasVertexCandidate, getGcpAuthContext, apiKey } = deps;
+    const schema = {
+        type: 'OBJECT',
+        properties: {
+            biome: { type: 'STRING' },
+            mapLayout: { type: 'STRING' },
+            heroOrigin: { type: 'STRING' },
+            powerDiscipline: { type: 'STRING' },
+            victoryMode: { type: 'STRING' },
+            mutatorId: { type: 'STRING' },
+            title: { type: 'STRING' },
+            subtitle: { type: 'STRING' },
+            elderRumor: { type: 'STRING' },
+            nemesisName: { type: 'STRING' },
+            nemesisTaunt: { type: 'STRING' },
+            actGuardians: { type: 'ARRAY', items: { type: 'STRING' } }
+        },
+        required: ['biome', 'mapLayout', 'heroOrigin', 'title', 'subtitle', 'nemesisName', 'nemesisTaunt']
+    };
+    const body = JSON.stringify({
+        contents: [{
+            role: 'user',
+            parts: [{
+                text: `Generate a coherent roguelike dungeon campaign JSON for this theme prompt: "${String(prompt || '').slice(0, 280)}".\nChoose biome from: obsidian, bioluminescent, fungal_spores, clockwork_abyss, astral_void, frosted_crypt, sunken_ruins.\nChoose mapLayout from: classic, caverns, cathedral, clockwork, magma_islands.\nChoose heroOrigin from: warrior, mage, rogue, ranger, priest, samurai, valkyrie, red_dragon, beholder, arch_lich, vampire_scion, iron_golem, minotaur.\nChoose powerDiscipline from: arcane, shadow, piety, martial, primal.\nChoose victoryMode from: boss_kill, three_runes, ascension, relic_ascent.`
+            }]
+        }],
+        generationConfig: {
+            maxOutputTokens: 2048,
+            temperature: 0.7,
+            responseMimeType: 'application/json',
+            responseSchema: schema
+        }
+    });
+
+    const doHttps = (urlStr, headers) => new Promise((resolve, reject) => {
+        const req = https.request(urlStr, {
+            method: 'POST',
+            agent: geminiHttpsAgent,
+            timeout: 12000,
+            headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), ...headers }
+        }, (resp) => {
+            const chunks = [];
+            resp.on('data', (d) => chunks.push(d));
+            resp.on('end', () => {
+                const text = Buffer.concat(chunks).toString('utf8');
+                if (resp.statusCode < 200 || resp.statusCode >= 300) {
+                    return reject(new Error(`Gemini status ${resp.statusCode}`));
+                }
+                try {
+                    const parsed = JSON.parse(text);
+                    const partText = parsed && parsed.candidates && parsed.candidates[0] && parsed.candidates[0].content && parsed.candidates[0].content.parts && parsed.candidates[0].content.parts[0] && parsed.candidates[0].content.parts[0].text;
+                    if (!partText) return reject(new Error('Empty Gemini payload'));
+                    resolve(JSON.parse(partText));
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+        req.on('timeout', () => { req.destroy(new Error('Gemini timeout')); });
+        req.on('error', reject);
+        req.write(body);
+        req.end();
+    });
+
+    if (apiKey) {
+        return doHttps('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent', {
+            'x-goog-api-key': apiKey
+        });
+    }
+    if (typeof hasVertexCandidate === 'function' && hasVertexCandidate() && typeof getGcpAuthContext === 'function') {
+        return getGcpAuthContext({ forceRefresh: false }).then(({ token, projectId }) => {
+            const vUrl = `https://aiplatform.googleapis.com/v1beta1/projects/${encodeURIComponent(projectId)}/locations/global/publishers/google/models/gemini-3.8-flash:generateContent`;
+            return doHttps(vUrl, { Authorization: `Bearer ${token}` });
+        });
+    }
+    return Promise.reject(new Error('No Gemini credentials configured'));
+}
+
+function createRyodRoutes(deps = {}) {
+    const {
+        getSaveDirsForRealm,
+        ryodLimiter,
+        clientIp,
+        geminiHttpsAgent,
+        hasVertexCandidate,
+        getGcpAuthContext
+    } = deps;
+    const memWeaveCache = new Map();
+
+    function getRyodSubdir(subName) {
+        const dirs = typeof getSaveDirsForRealm === 'function' ? getSaveDirsForRealm('ryod') : [];
+        const base = dirs[0] || path.resolve(process.cwd(), 'lib/save/ryod');
+        const target = path.join(base, subName);
+        fs.mkdirSync(target, { recursive: true });
+        return target;
+    }
+
+    function readJsonFileSafe(filePath, fallback) {
+        try {
+            if (!fs.existsSync(filePath)) return fallback;
+            return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        } catch (_) {
+            return fallback;
+        }
+    }
+
+    function writeJsonFileSafe(filePath, data) {
+        fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+    }
+
+    function checkRateLimit(req, res) {
+        if (typeof ryodLimiter === 'function' && typeof clientIp === 'function') {
+            const wait = ryodLimiter(clientIp(req));
+            if (wait > 0) {
+                sendJson(res, 429, { error: `Rate limit exceeded. Retry in ${wait}s.` });
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function handleRyodRoute(req, res, urlObj, pathname) {
+        if (pathname === '/api/ryod/weave' && req.method === 'POST') {
+            if (checkRateLimit(req, res)) return true;
+            readJsonBody(req).then(async (body) => {
+                const prompt = String(body.prompt || '').trim().slice(0, 280);
+                if (!prompt) {
+                    sendJson(res, 400, { error: 'prompt is required' });
+                    return;
+                }
+                const seedNum = body.seed != null ? (Number(body.seed) >>> 0) : null;
+                const cacheKey = crypto.createHash('sha256').update(`${prompt.toLowerCase()}|${seedNum || ''}`).digest('hex').slice(0, 24);
+                if (memWeaveCache.has(cacheKey)) {
+                    sendJson(res, 200, { ...memWeaveCache.get(cacheKey), cached: true });
+                    return;
+                }
+                const cacheFile = path.join(getRyodSubdir('.weave-cache'), `${cacheKey}.json`);
+                const diskCached = readJsonFileSafe(cacheFile, null);
+                if (diskCached && diskCached.blueprint) {
+                    memWeaveCache.set(cacheKey, diskCached);
+                    sendJson(res, 200, { ...diskCached, cached: true });
+                    return;
+                }
+
+                const apiKey = String(req.headers['x-api-key'] || process.env.GEMINI_API_KEY || '').trim();
+                let result = null;
+                if (apiKey || (typeof hasVertexCandidate === 'function' && hasVertexCandidate())) {
+                    try {
+                        const rawAi = await callGeminiWeave(prompt, { geminiHttpsAgent, hasVertexCandidate, getGcpAuthContext, apiKey });
+                        const seed = seedNum || (parseInt(cacheKey.slice(0, 8), 16) >>> 0);
+                        const wovenStory = {
+                            title: String(rawAi.title || '').slice(0, 64),
+                            subtitle: String(rawAi.subtitle || '').slice(0, 96),
+                            elderRumor: String(rawAi.elderRumor || '').slice(0, 220),
+                            nemesisName: String(rawAi.nemesisName || '').slice(0, 64),
+                            nemesisTaunt: String(rawAi.nemesisTaunt || '').slice(0, 140),
+                            actGuardians: Array.isArray(rawAi.actGuardians) ? rawAi.actGuardians.slice(0, 4) : undefined
+                        };
+                        const blueprint = RyodCompiler.normalizeConfig({
+                            seed,
+                            biome: rawAi.biome,
+                            mapLayout: rawAi.mapLayout,
+                            heroOrigin: rawAi.heroOrigin,
+                            powerDiscipline: rawAi.powerDiscipline,
+                            victoryMode: rawAi.victoryMode,
+                            mutatorId: rawAi.mutatorId,
+                            wovenStory
+                        });
+                        result = { source: 'gemini-3.8-flash', blueprint };
+                    } catch (_) {
+                        result = null;
+                    }
+                }
+                if (!result) {
+                    result = buildProceduralWeave(prompt, seedNum);
+                }
+                memWeaveCache.set(cacheKey, result);
+                try { writeJsonFileSafe(cacheFile, result); } catch (_) {}
+                sendJson(res, 200, { ...result, cached: false });
+            }).catch((err) => {
+                sendJson(res, err.status || 400, { error: err.message || 'Invalid weave request' });
+            });
+            return true;
+        }
+
+        if (pathname === '/api/ryod/daily-leaderboard') {
+            const rawDate = urlObj.searchParams.get('date') || '';
+            const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : new Date().toISOString().slice(0, 10);
+            const filePath = path.join(getRyodSubdir('.leaderboard'), `${dateKey}.json`);
+            if (req.method === 'GET' || req.method === 'HEAD') {
+                const entries = readJsonFileSafe(filePath, []);
+                sendJson(res, 200, { date: dateKey, entries: Array.isArray(entries) ? entries.slice(0, 50) : [] });
+                return true;
+            }
+            if (req.method === 'POST') {
+                if (checkRateLimit(req, res)) return true;
+                readJsonBody(req).then((body) => {
+                    const postDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? String(body.date) : dateKey;
+                    const targetPath = path.join(getRyodSubdir('.leaderboard'), `${postDate}.json`);
+                    const current = readJsonFileSafe(targetPath, []);
+                    const list = Array.isArray(current) ? current.slice() : [];
+                    const entry = {
+                        heroName: String(body.heroName || 'Wanderer').replace(/[^A-Za-z0-9 '\-_]/g, '').slice(0, 28) || 'Wanderer',
+                        score: Math.max(0, Math.min(9999999, Math.round(Number(body.score) || 0))),
+                        pactHeat: Math.max(0, Math.min(20, Math.round(Number(body.pactHeat) || 0))),
+                        depth: Math.max(0, Math.min(99, Math.round(Number(body.depth) || 1))),
+                        turns: Math.max(0, Math.min(999999, Math.round(Number(body.turns) || 0))),
+                        winner: Boolean(body.winner),
+                        avatarId: body.avatarId ? String(body.avatarId).slice(0, 24) : null,
+                        ryodHash: body.ryodHash ? String(body.ryodHash).slice(0, 24) : '',
+                        trophies: Array.isArray(body.trophies) ? body.trophies.slice(0, 10).map(t => String(t).slice(0, 28)) : [],
+                        ts: new Date().toISOString()
+                    };
+                    list.push(entry);
+                    list.sort((a, b) => (b.score - a.score) || ((b.winner ? 1 : 0) - (a.winner ? 1 : 0)) || (a.turns - b.turns));
+                    const top50 = list.slice(0, 50);
+                    writeJsonFileSafe(targetPath, top50);
+                    sendJson(res, 200, { ok: true, date: postDate, entry, entries: top50 });
+                }).catch((err) => {
+                    sendJson(res, err.status || 400, { error: err.message || 'Invalid leaderboard submission' });
+                });
+                return true;
+            }
+        }
+
+        if (pathname === '/api/ryod/bones') {
+            const rawHash = urlObj.searchParams.get('hash') || '';
+            const safeHash = /^[A-Za-z0-9_-]{4,32}$/.test(rawHash) ? rawHash : '';
+            if (req.method === 'GET' || req.method === 'HEAD') {
+                if (!safeHash) {
+                    sendJson(res, 400, { error: 'Valid hash query param is required' });
+                    return true;
+                }
+                const filePath = path.join(getRyodSubdir('.bones'), `${safeHash}.json`);
+                const ghosts = readJsonFileSafe(filePath, []);
+                sendJson(res, 200, { hash: safeHash, ghosts: Array.isArray(ghosts) ? ghosts.slice(0, 3) : [] });
+                return true;
+            }
+            if (req.method === 'POST') {
+                if (checkRateLimit(req, res)) return true;
+                readJsonBody(req).then((body) => {
+                    const postHash = /^[A-Za-z0-9_-]{4,32}$/.test(String(body.hash || safeHash)) ? String(body.hash || safeHash) : '';
+                    if (!postHash) {
+                        sendJson(res, 400, { error: 'Valid ryodHash is required' });
+                        return;
+                    }
+                    const filePath = path.join(getRyodSubdir('.bones'), `${postHash}.json`);
+                    const existing = readJsonFileSafe(filePath, []);
+                    const list = Array.isArray(existing) ? existing.slice() : [];
+                    const ghost = {
+                        name: String(body.name || 'Fallen Hero').replace(/[^A-Za-z0-9 '\-_]/g, '').slice(0, 28) || 'Fallen Hero',
+                        depth: Math.max(1, Math.min(30, Math.round(Number(body.depth) || 1))),
+                        hp: Math.max(20, Math.min(400, Math.round(Number(body.hp) || 40))),
+                        dmg: Math.max(6, Math.min(60, Math.round(Number(body.dmg) || 12))),
+                        diedFrom: String(body.diedFrom || 'the depths').slice(0, 48),
+                        quote: String(body.quote || 'Beware the dark...').slice(0, 72),
+                        ts: new Date().toISOString()
+                    };
+                    list.unshift(ghost);
+                    const bounded = list.slice(0, 3);
+                    writeJsonFileSafe(filePath, bounded);
+                    sendJson(res, 200, { ok: true, hash: postHash, ghosts: bounded });
+                }).catch((err) => {
+                    sendJson(res, err.status || 400, { error: err.message || 'Invalid bones upload' });
+                });
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    return { handleRyodRoute };
+}
+
+module.exports = { createRyodRoutes, buildProceduralWeave };

@@ -55,10 +55,10 @@ class DeviceProfile {
                     }
                 }
             } catch (_) {}
-            const isIntegrated = /(Intel\(R\)\s*(UHD|HD)\s*Graphics\s*(6[012]\d|5\d\d|4\d\d)|Radeon\(TM\)\s*Vega\s*[368]|Mali-|Adreno|PowerVR|SwiftShader|Basic\s*Render)/i.test(rendererName);
+            const isIntegrated = /(Intel\(R\)\s*(UHD|HD)\s*Graphics|Intel\s*(UHD|HD)\s*Graphics|Radeon\(TM\)\s*Vega|Mali-|Adreno|PowerVR|SwiftShader|Basic\s*Render)/i.test(rendererName);
             this._gpuProfile = isIntegrated
-                ? { gpuTier: 'integrated', rendererName, dprCap: 1.5, antialias: true, farDistance: 120, fogDensity: 0.014, maxPointLights: 1, enableFillLight: false, proceduralTexSize: 512, anisotropy: 8, fullPbrMaps: true, nameplatePoolCap: 64 }
-                : { gpuTier: 'discrete', rendererName, dprCap: 2.0, antialias: true, farDistance: 135, fogDensity: 0.009, maxPointLights: 2, enableFillLight: true, proceduralTexSize: 512, anisotropy: 12, fullPbrMaps: true, nameplatePoolCap: 96 };
+                ? { gpuTier: 'integrated', rendererName, dprCap: 1.0, antialias: false, farDistance: 115, fogDensity: 0.014, maxPointLights: 1, enableFillLight: false, proceduralTexSize: 512, anisotropy: 2, fullPbrMaps: true, nameplatePoolCap: 64, _fromFallback: true }
+                : { gpuTier: 'discrete', rendererName, dprCap: 2.0, antialias: true, farDistance: 135, fogDensity: 0.009, maxPointLights: 2, enableFillLight: true, proceduralTexSize: 512, anisotropy: 12, fullPbrMaps: true, nameplatePoolCap: 96, _fromFallback: true };
         }
         try {
             if (typeof document !== 'undefined' && document.documentElement) {
@@ -71,7 +71,11 @@ class DeviceProfile {
 
     static getRenderBudget(glOrCanvasOrString) {
         const tier = this.getTier();
-        const gpu = (glOrCanvasOrString || !this._gpuProfile)
+        const canUpgradeFallback = Boolean(
+            this._gpuProfile && this._gpuProfile._fromFallback &&
+            typeof window !== 'undefined' && window.Dungeon3DLightmap && window.Dungeon3DLightmap.HardwareGpuProfile
+        );
+        const gpu = (glOrCanvasOrString || !this._gpuProfile || canUpgradeFallback)
             ? this.detectGpuProfile(glOrCanvasOrString)
             : this._gpuProfile;
         if (tier === 'phone') {
@@ -96,14 +100,14 @@ class DeviceProfile {
             tier,
             gpuTier: gpu.gpuTier,
             rendererName: gpu.rendererName,
-            dprCap: tier === 'tablet' ? Math.min(1.5, gpu.dprCap || 1.5) : (gpu.dprCap || 1.75),
-            antialias: gpu.antialias !== false,
+            dprCap: tier === 'tablet' ? Math.min(1.5, gpu.dprCap || 1.5) : (gpu.dprCap || 1.5),
+            antialias: gpu.antialias === true,
             farDistance: Math.max(115, gpu.farDistance || 120),
             fogDensity: tier === 'tablet' ? 0.012 : (gpu.fogDensity || 0.010),
             maxPointLights: gpu.maxPointLights || 2,
             enableFillLight: Boolean(gpu.enableFillLight),
             proceduralTexSize: gpu.proceduralTexSize || 512,
-            anisotropy: gpu.anisotropy || 8,
+            anisotropy: gpu.anisotropy || 2,
             preferLambert: Boolean(gpu.preferLambert),
             fullPbrMaps: gpu.fullPbrMaps !== false,
             nameplatePoolCap: gpu.nameplatePoolCap || 96

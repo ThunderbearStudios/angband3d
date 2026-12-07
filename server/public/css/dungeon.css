@@ -9352,13 +9352,13 @@ body.hud-immersion-cinematic #hud-overlay, body.hud-immersion-cinematic #top-rig
 /* # ROOT-CAUSE: Adapt .splash-logo-main and .splash-card.splash-billboard-mode across all viewports to the 880x516 (16:9.4) widescreen hero graphic on #0b0e13 with CSS mask-image edge fade and matched twin heraldic badges. */
 @media (max-height: 820px) {
     .splash-card.splash-billboard-mode, .main-menu-card, .pause-card { max-height:96dvh; padding:clamp(8px, 1.3dvh, 14px) clamp(14px, 2vw, 24px); gap:clamp(4px, 0.7dvh, 7px); overflow-y:auto; }
-    .splash-logo-wrap.protected-crest .splash-logo-main { width:min(100%, 660px); max-height:50dvh; height:auto; aspect-ratio:880 / 516; }
+    .splash-logo-wrap.protected-crest .splash-logo-main { width:min(100%, 660px); max-height:50dvh; height:auto; aspect-ratio:1024 / 600; }
     .splash-billboard-grid { gap:8px; margin:4px 0 6px; }
     .splash-billboard-pillar { padding:8px 12px; }
 }
 dialog[open], [popover]:popover-open { opacity: 1; transform: scale(1); transition: opacity 0.15s ease, transform 0.15s ease, overlay 0.15s ease allow-discrete, display 0.15s ease allow-discrete; }
 @starting-style { dialog[open], [popover]:popover-open { opacity: 0; transform: scale(0.96); } }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration:0.01ms; animation-iteration-count:1; transition-duration:0.01ms; scroll-behavior:auto; } dialog[open], [popover]:popover-open { transform:none; } }
+html.yasd-reduced-motion *, html.yasd-reduced-motion ::before, html.yasd-reduced-motion ::after { animation-duration:0.01ms; animation-iteration-count:1; transition-duration:0.01ms; scroll-behavior:auto; } html.yasd-reduced-motion dialog[open], html.yasd-reduced-motion [popover]:popover-open { transform:none; }
 
 /* Wave 9: Zero-Button Obsidian & Gold Showcase Billboard Splash & Main Menu Realm Command Deck */
 #app-container:has(#splash-overlay:not(.hidden)) #sound-control-group,
@@ -9370,10 +9370,10 @@ dialog[open], [popover]:popover-open { opacity: 1; transform: scale(1); transiti
     .splash-card.splash-billboard-mode { max-height:calc(100dvh - 68px - var(--safe-top, 0px) - var(--safe-bottom, 0px)); }
     .main-menu-card .menu-dock-btn, .main-menu-card .menu-audio-launch-btn, .main-menu-card .menu-realm-compare-btn, .main-menu-card .permadeath-pill, .main-menu-card .menu-realm-badge-btn, .main-menu-card .realm-pill-btn { min-block-size: 44px; }
 }
-.splash-card.splash-billboard-mode { cursor: pointer; user-select: none; -webkit-user-select: none; width:min(95vw, 776px); max-width:776px; max-height:calc(100dvh - 12px); overflow-y:auto; background:#0b0e13; border:1px solid rgba(212, 175, 55, 0.48); border-radius:12px; box-shadow:inset 0 0 0 1px rgba(212, 175, 55, 0.14), 0 28px 80px rgba(0, 0, 0, 0.96); padding:clamp(10px, 1.5dvh, 16px) clamp(16px, 2.5vw, 28px); gap:clamp(5px, 0.9dvh, 9px); }
+.splash-card.splash-billboard-mode { cursor: pointer; user-select: none; -webkit-user-select: none; width:min(95vw, 776px); max-width:776px; max-height:calc(100dvh - 12px); overflow-y:auto; background:#040507; border:1px solid rgba(212, 175, 55, 0.48); border-radius:12px; box-shadow:inset 0 0 0 1px rgba(212, 175, 55, 0.14), 0 28px 80px rgba(0, 0, 0, 0.96); padding:clamp(10px, 1.5dvh, 16px) clamp(16px, 2.5vw, 28px); gap:clamp(5px, 0.9dvh, 9px); }
 .splash-ornament-corner, .main-menu-ornament-corner { display:none; }
 .splash-logo-wrap.protected-crest { width: 100%; height: auto; background:transparent; border: none; box-shadow: none; padding: 0; margin:0 auto -6px; display:flex; align-items: center; justify-content: center; }
-.splash-logo-wrap.protected-crest .splash-logo-main { width:min(100%, 720px); height:auto; max-width:calc(100vw - 44px); max-height:54dvh; aspect-ratio:880 / 516; object-fit: contain; border-radius:0; border:none; box-shadow:none; filter:none; animation:none; transform:none; -webkit-mask-image: radial-gradient(ellipse 96% 94% at 50% 48%, #000 80%, rgba(0, 0, 0, 0.55) 92%, transparent 100%); mask-image: radial-gradient(ellipse 96% 94% at 50% 48%, #000 80%, rgba(0, 0, 0, 0.55) 92%, transparent 100%); user-select: none; -webkit-user-select: none; -webkit-user-drag: none; pointer-events: none; display: block; }
+.splash-logo-wrap.protected-crest .splash-logo-main { width:min(100%, 720px); height:auto; max-width:calc(100vw - 44px); max-height:54dvh; aspect-ratio:1024 / 600; object-fit: contain; border-radius:0; border:none; box-shadow:none; filter:none; animation:none; transform:none; -webkit-mask-image: radial-gradient(ellipse 96% 94% at 50% 48%, #000 80%, rgba(0, 0, 0, 0.55) 92%, transparent 100%); mask-image: radial-gradient(ellipse 96% 94% at 50% 48%, #000 80%, rgba(0, 0, 0, 0.55) 92%, transparent 100%); user-select: none; -webkit-user-select: none; -webkit-user-drag: none; pointer-events: none; display: block; }
 .splash-domain-crest { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; max-width: 580px; margin: 0 auto 1px; }
 .splash-domain-rule { flex: 1; height: 1px; background: linear-gradient(90deg, transparent 0%, rgba(212, 175, 55, 0.68) 100%); }
 .splash-domain-rule.right { background: linear-gradient(90deg, rgba(212, 175, 55, 0.68) 0%, transparent 100%); }
@@ -9460,7 +9460,7 @@ dialog[open], [popover]:popover-open { opacity: 1; transform: scale(1); transiti
     #command-palette-search, input[type="text"], input[type="search"], select { font-size:16px; }
     .splash-title, .main-menu-title { white-space:normal; line-height:1.18; font-size:clamp(17px, 4.8vw, 24px); letter-spacing:clamp(1px, 0.5vw, 2.5px); }
     .splash-subtitle, .main-menu-subtitle { font-size:clamp(11px, 3vw, 12.5px); line-height:1.35; }
-    .splash-logo-wrap.protected-crest .splash-logo-main { width:min(100%, 460px); height:auto; aspect-ratio:880 / 516; }
+    .splash-logo-wrap.protected-crest .splash-logo-main { width:min(100%, 460px); height:auto; aspect-ratio:1024 / 600; }
     .main-menu-card { width:calc(100dvw - 12px); max-height:none; padding:10px 10px; overflow-x:hidden; }
     .main-menu-crest-bar { flex-wrap: wrap; gap: 8px; width: 100%; min-width: 0; }
     .main-menu-header-tools { width: 100%; justify-content: flex-start; }
@@ -9475,7 +9475,7 @@ dialog[open], [popover]:popover-open { opacity: 1; transform: scale(1); transiti
 @media (max-height: 540px) and (orientation: landscape) {
     .splash-card.splash-billboard-mode, .main-menu-card { max-height:calc(100dvh - 10px); width:min(96vw, 760px); padding:6px 14px; gap:3px; overflow-y:auto; }
     .splash-logo-wrap.protected-crest { display:flex; margin:0 auto; }
-    .splash-logo-wrap.protected-crest .splash-logo-main { width:clamp(200px, 52dvh, 380px); height:auto; aspect-ratio:880 / 516; }
+    .splash-logo-wrap.protected-crest .splash-logo-main { width:clamp(200px, 52dvh, 380px); height:auto; aspect-ratio:1024 / 600; }
     .splash-billboard-threshold { padding:6px 12px; font-size:11px; margin:2px auto; }
     .splash-credits-footer { margin-top:2px; }
     .splash-studio-signature { padding:4px 10px; }

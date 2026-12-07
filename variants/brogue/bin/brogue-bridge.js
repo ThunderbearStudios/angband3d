@@ -322,6 +322,7 @@ class BrogueEngine extends UniversalCartridgeEngine {
                     }
                 }
                 this.updateVisibility();
+                this._pushVfxEvent('beam', 'force', p.x, p.y, p.x + 2, p.y, 0);
                 this.addMessage(carved ? 'Your staff of tunneling blasts a smooth passage through solid rock!' : 'Stone dust sparkles harmlessly along the wall.', 14);
                 this.advanceTurn();
                 return;
@@ -338,6 +339,7 @@ class BrogueEngine extends UniversalCartridgeEngine {
                 if (foes[0]) {
                     foes[0].energy = -250;
                     foes[0].confused = 6;
+                    this._pushVfxEvent('bolt', 'nexus', p.x, p.y, foes[0].x, foes[0].y, 0);
                     this.addMessage(`Arcane tendrils seize the mind of ${foes[0].race}!`, 13);
                 } else {
                     this.addMessage('The air shimmers with entrancing static.', 13);
@@ -363,6 +365,7 @@ class BrogueEngine extends UniversalCartridgeEngine {
     handleMonsterKilled(mon) {
         const p = this.state.player;
         if (mon && (mon.special === 'caustic_bloat' || /bloat/i.test(mon.race || ''))) {
+            this._pushVfxEvent('ball', 'pois', mon.x, mon.y, mon.x, mon.y, 1);
             for (let dy = -1; dy <= 1; dy++) {
                 for (let dx = -1; dx <= 1; dx++) {
                     const cx = mon.x + dx, cy = mon.y + dy;
@@ -486,6 +489,12 @@ class BrogueEngine extends UniversalCartridgeEngine {
             isBoss: Boolean(m.isBoss),
             isNemesis: Boolean(m.isNemesis),
             townRole: m.townRole || null,
+            sleeping: Boolean(m.asleep || (m.energy != null && m.energy < -50)),
+            confused: Boolean(m.confused > 0),
+            fleeing: Boolean(m.fleeing || m.afraid),
+            poisoned: Boolean(m.poisoned > 0),
+            paralyzed: Boolean(m.paralyzed > 0),
+            hasted: Boolean(m.hasted > 0 || (m.speed != null && m.speed > 120)),
             esp: Boolean(espFlag),
             sensed: Boolean(sensedFlag)
         });

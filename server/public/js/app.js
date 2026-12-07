@@ -2591,7 +2591,10 @@ function __initApp() {
         hideModals(mainMenuOverlay);
         const realmToastEl = document.getElementById('realm-toast-banner');
         if (realmToastEl) realmToastEl.classList.remove('show');
-        if (mainMenuOverlay) mainMenuOverlay.classList.remove('hidden');
+        if (mainMenuOverlay) {
+            mainMenuOverlay.classList.remove('hidden');
+            mainMenuOverlay.querySelectorAll('.realm-pill-btn img[loading="lazy"]').forEach((im) => { im.loading = 'eager'; });
+        }
         if (input) input.setTerminalMode(false);
         if (audio) {
             audio.playMenuOpen();
@@ -3653,7 +3656,10 @@ function __initApp() {
         if (!rowObj) return;
         const feat = rowObj.f ? parseInt(rowObj.f.substring(nx * 2, nx * 2 + 2), 16) : 0;
         const glyph = rowObj.g ? rowObj.g.charAt(nx) : ' ';
-        const isWall = (feat >= 15 && feat <= 22) || feat === 30 || feat === 2 || glyph === '#' || glyph === '%' || glyph === '+';
+        const canFlyOpt = Boolean(lastFrame.player.levitating || lastFrame.player.flying);
+        const isWall = (feat >= 15 && feat <= 22) || feat === 30 || feat === 2 || glyph === '#' || glyph === '%' || glyph === '+'
+            || ((feat === 23 || feat === 41) && !canFlyOpt)
+            || (feat === 29 && !canFlyOpt && !lastFrame.player.can_swim && !lastFrame.player.water_walking);
         if (isWall) return;
         const hasMonster = Array.isArray(lastFrame.monsters) && lastFrame.monsters.some(m => m && m.x === nx && m.y === ny && m.ml !== false);
         if (hasMonster) return;
@@ -5609,6 +5615,28 @@ function __initApp() {
         setTxt('menu-active-realm-name', realm.name);
         setTxt('main-menu-realm-tagline', realm.tagline);
         setTxt('menu-active-realm-desc', realm.desc || realm.tagline);
+        const menuSpecsEl = document.getElementById('menu-realm-specs');
+        if (menuSpecsEl) {
+            const REALM_SPECS = {
+                angband: ['Native C 4.2.6', '100 Depths', 'Quiver & Ignored Gear'],
+                silq: ['Native C 1.5.0', '20 Floors • Stealth', 'Woven Songs & Smithing'],
+                frogcomposband: ['Native C 7.1.1', 'Overworld + 18 Dungeons', 'Monster Kin & Wilds'],
+                hengband: ['Native C++ 3.0.1', 'EN / Bilingual / JP', 'Bushido Kata & Ninja'],
+                nethack: ['0ms Cartridge', 'Mines • Sokoban • Astral', 'Beatitude & Wishes'],
+                dcss: ['0ms Cartridge', '27 Species • Runes', 'Altars & Invocations'],
+                brogue: ['0ms Cartridge', '26 Floors • Classless', 'Enchantment & Allies'],
+                rogue: ['0ms Cartridge', '26 Floors • 1980 Classic', 'Food Clock & Amulet'],
+                ryod: ['6-Die Forge 3.0', '10-30 Custom Floors', 'Biomes, Beasts & Twists']
+            };
+            const chips = REALM_SPECS[activeRealm] || REALM_SPECS.angband;
+            menuSpecsEl.textContent = '';
+            for (const label of chips) {
+                const sp = document.createElement('span');
+                sp.className = 'menu-spec-chip';
+                sp.textContent = label;
+                menuSpecsEl.appendChild(sp);
+            }
+        }
         const menuHeroArt = document.getElementById('menu-realm-hero-art');
         if (menuHeroArt) {
             const artPath = `/assets/realms/${encodeURIComponent(activeRealm || 'angband')}.webp`;
@@ -5617,10 +5645,10 @@ function __initApp() {
             }
             const realmArtFocus = {
                 angband: 'center 24%', frogcomposband: 'center 32%', hengband: 'center 28%',
-                silq: 'center 26%', nethack: 'center 30%', dcss: 'center 30%',
+                silq: 'center 26%', nethack: 'center 30%', dcss: 'center 26%',
                 brogue: 'center 35%', rogue: 'center center', ryod: 'center 28%'
             };
-            menuHeroArt.style.objectFit = realm.artFit || (activeRealm === 'rogue' ? 'contain' : 'cover');
+            menuHeroArt.style.objectFit = realm.artFit || 'cover';
             menuHeroArt.style.objectPosition = realm.artPos || realmArtFocus[activeRealm] || 'center 28%';
             menuHeroArt.alt = `${realm.name} Artwork`;
         }
@@ -5894,28 +5922,187 @@ function __initApp() {
         // Native Angband 80x24 terminal zoom & cursor navigation replaced artificial choice chips
     }
 
-    let lastCtxActionsHtml = '';
-    function setCtxActions(html) {
+    const SAFE_SPRITE_BG_IMAGE_RE = /^url\(['"]?(?!\/\/)(?!.*\.\.)\/?[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*['"]?\)$/;
+    const SAFE_SPRITE_DIM_RE = /^\d+(?:\.\d+)?px$/;
+    const SAFE_SPRITE_BG_SIZE_RE = /^(?:\d+(?:\.\d+)?px|auto)(?:\s+(?:\d+(?:\.\d+)?px|auto))?$/;
+    const SAFE_SPRITE_BG_POS_RE = /^-?\d+(?:\.\d+)?px(?:\s+-?\d+(?:\.\d+)?px)?$/;
+    const SAFE_CTX_CLS_RE = /^[a-zA-Z0-9_-]+(?:\s+[a-zA-Z0-9_-]+)*$/;
+
+    function applySafeSpriteCss(el, cssStr) {
+        if (!el || !el.style || typeof cssStr !== 'string' || !cssStr) return false;
+        let applied = false;
+        const decls = cssStr.split(';');
+        for (let i = 0; i < decls.length; i++) {
+            const raw = decls[i].trim();
+            if (!raw) continue;
+            const colonIdx = raw.indexOf(':');
+            if (colonIdx <= 0) continue;
+            const prop = raw.slice(0, colonIdx).trim().toLowerCase();
+            const val = raw.slice(colonIdx + 1).trim();
+            if (!val) continue;
+            if (prop === 'width' && SAFE_SPRITE_DIM_RE.test(val)) {
+                el.style.width = val;
+                applied = true;
+            } else if (prop === 'height' && SAFE_SPRITE_DIM_RE.test(val)) {
+                el.style.height = val;
+                applied = true;
+            } else if (prop === 'background-image' && SAFE_SPRITE_BG_IMAGE_RE.test(val)) {
+                el.style.backgroundImage = val;
+                applied = true;
+            } else if (prop === 'background-size' && SAFE_SPRITE_BG_SIZE_RE.test(val)) {
+                el.style.backgroundSize = val;
+                applied = true;
+            } else if (prop === 'background-position' && SAFE_SPRITE_BG_POS_RE.test(val)) {
+                el.style.backgroundPosition = val;
+                applied = true;
+            }
+        }
+        return applied;
+    }
+
+    function replaceChildrenSafe(container, nodes) {
+        const list = Array.isArray(nodes) ? nodes : (nodes ? [nodes] : []);
+        if (typeof container.replaceChildren === 'function') {
+            if (typeof document.createDocumentFragment === 'function' && list.length > 0) {
+                const frag = document.createDocumentFragment();
+                for (let i = 0; i < list.length; i++) frag.appendChild(list[i]);
+                container.replaceChildren(frag);
+            } else {
+                container.replaceChildren(...list);
+            }
+            return;
+        }
+        container.textContent = '';
+        if (typeof container.appendChild === 'function') {
+            for (let i = 0; i < list.length; i++) container.appendChild(list[i]);
+        }
+    }
+
+    let lastCtxActionsSig = null;
+    function computeCtxActionsSig(spec) {
+        if (!spec) return 'empty';
+        if (Array.isArray(spec)) spec = { kind: 'buttons', buttons: spec };
+        if (typeof spec === 'string') return 'txt:' + spec;
+        if (spec.kind === 'buttons') {
+            const btns = Array.isArray(spec.buttons) ? spec.buttons : [];
+            return 'btn:' + btns.map(b => `${b.key ?? ''}|${b.badge ?? ''}|${b.label ?? ''}|${b.gold ? 1 : 0}|${b.outline ? 1 : 0}|${b.extraCls ?? ''}`).join(';');
+        }
+        if (spec.kind === 'chooser') {
+            const m = spec.model;
+            if (!m || !m.item) return 'chs:empty';
+            return 'chs:' + `${m.realm || ''}|${m.item.key || ''}|${m.item.label || ''}|${m.suggestedVerb || ''}|${spec.iconCss || ''}|${(m.actions || []).map(a => a.verb).join(',')}`;
+        }
+        return 'other:' + String(spec);
+    }
+
+    function setCtxActions(spec) {
         const termCtxActions = document.getElementById('term-contextual-actions');
         if (!termCtxActions) return;
-        if (lastCtxActionsHtml === html && termCtxActions.innerHTML === html) return;
-        lastCtxActionsHtml = html;
-        termCtxActions.innerHTML = html;
+        const normalized = Array.isArray(spec) ? { kind: 'buttons', buttons: spec } : spec;
+        const sig = computeCtxActionsSig(normalized);
+        if (lastCtxActionsSig === sig) return;
+        lastCtxActionsSig = sig;
+
+        if (!normalized) {
+            replaceChildrenSafe(termCtxActions, []);
+            return;
+        }
+        if (typeof normalized === 'string') {
+            replaceChildrenSafe(termCtxActions, []);
+            termCtxActions.textContent = normalized;
+            return;
+        }
+
+        const nodes = [];
+        if (normalized.kind === 'buttons') {
+            const buttons = Array.isArray(normalized.buttons) ? normalized.buttons : [];
+            for (let i = 0; i < buttons.length; i++) {
+                const b = buttons[i];
+                if (!b) continue;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                let cls = 'term-ctx-btn';
+                if (b.gold) cls += ' btn-gold';
+                else if (b.outline) cls += ' btn-gold-outline';
+                if (b.extraCls && SAFE_CTX_CLS_RE.test(String(b.extraCls).trim())) {
+                    cls += ' ' + String(b.extraCls).trim();
+                }
+                btn.className = cls;
+                btn.dataset.key = String(b.key ?? '');
+                const badgeSpan = document.createElement('span');
+                badgeSpan.textContent = b.badge !== undefined ? String(b.badge) : `[${String(b.key ?? '')}]`;
+                btn.appendChild(badgeSpan);
+                btn.appendChild(document.createTextNode(' ' + String(b.label ?? '')));
+                nodes.push(btn);
+            }
+        } else if (normalized.kind === 'chooser' && normalized.model && normalized.model.item) {
+            const m = normalized.model;
+            const header = document.createElement('div');
+            header.className = 'term-chooser-header';
+            header.style.width = '100%';
+            header.style.display = 'flex';
+            header.style.alignItems = 'center';
+            header.style.gap = '6px';
+            header.style.padding = '2px 6px';
+            header.style.fontWeight = 'bold';
+            header.style.color = '#ffd700';
+            header.style.fontSize = '12px';
+
+            if (normalized.iconCss) {
+                const portrait = document.createElement('span');
+                portrait.className = 'sb-sprite-icon term-chooser-portrait';
+                if (applySafeSpriteCss(portrait, normalized.iconCss)) {
+                    header.appendChild(portrait);
+                    header.appendChild(document.createTextNode(' '));
+                }
+            }
+            header.appendChild(document.createTextNode(`🎒 ${m.item.key}) ${m.item.label} — choose action (Enter = suggested, ▲/▼ = change item)`));
+            nodes.push(header);
+
+            const btnRow = document.createElement('div');
+            btnRow.className = 'term-chooser-buttons';
+            btnRow.style.display = 'flex';
+            btnRow.style.flexWrap = 'wrap';
+            btnRow.style.gap = '5px';
+            btnRow.style.padding = '2px 4px';
+            btnRow.style.width = '100%';
+
+            const actions = Array.isArray(m.actions) ? m.actions : [];
+            for (let i = 0; i < actions.length; i++) {
+                const act = actions[i];
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = act.suggested ? 'term-ctx-btn is-suggested btn-gold' : 'term-ctx-btn';
+                btn.dataset.verb = String(act.verb ?? '');
+                btn.title = `${act.label} [${act.verb}]`;
+                btn.textContent = `[${act.verb}] ${act.icon} ${act.label}`;
+                btnRow.appendChild(btn);
+            }
+            const nav = Array.isArray(m.nav) ? m.nav : [];
+            for (let i = 0; i < nav.length; i++) {
+                const n = nav[i];
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'term-ctx-btn';
+                if (n.key !== undefined) btn.dataset.key = String(n.key);
+                if (n.verb !== undefined) btn.dataset.verb = String(n.verb);
+                btn.title = String(n.title || '');
+                btn.textContent = `${n.badge} ${n.label}`;
+                btnRow.appendChild(btn);
+            }
+            nodes.push(btnRow);
+        }
+
+        replaceChildrenSafe(termCtxActions, nodes);
     }
 
     /**
-     * WS5.3 Action-bar deduplication: renders structured contextual action buttons.
+     * WS5.3 Action-bar deduplication: returns structured contextual action descriptor.
      * @param {Array<{key: string, badge?: string, label: string, gold?: boolean, outline?: boolean, extraCls?: string}>} buttons
-     * @returns {string} HTML markup
+     * @returns {{kind: 'buttons', buttons: Array}}
      */
     function renderCtxButtons(buttons) {
-        if (!Array.isArray(buttons)) return '';
-        return buttons.map(b => {
-            const goldCls = b.gold ? ' btn-gold' : (b.outline ? ' btn-gold-outline' : '');
-            const extra = b.extraCls ? ' ' + escapeHtml(b.extraCls) : '';
-            const badge = b.badge !== undefined ? escapeHtml(b.badge) : `[${escapeHtml(b.key)}]`;
-            return `<button type="button" class="term-ctx-btn${goldCls}${extra}" data-key="${escapeHtml(b.key)}"><span>${badge}</span> ${escapeHtml(b.label)}</button>`;
-        }).join('\n');
+        return { kind: 'buttons', buttons: Array.isArray(buttons) ? buttons : [] };
     }
 
     let lastPopulatedLetters = '';
@@ -6118,13 +6305,14 @@ function __initApp() {
             terminalTitle.textContent = isHeng ? hengTitle(`🎒 ${pending.item.key}) ${pending.item.label}`, `🎒 ${pending.item.key}) ${pending.item.label}`, `🎒 ${pending.item.key}) ${pending.item.label}`) : `🎒 ${pending.item.key}) ${pending.item.label}`;
             setTermDpadVisible(false);
             const chooserRealm = (typeof getActiveRealm === 'function' ? getActiveRealm() : activeRealm) || (effFrame && effFrame.realm) || 'angband';
-            if (window.MenuRouter && typeof window.MenuRouter.renderChooserHtml === 'function') {
-                let chooserHtml = window.MenuRouter.renderChooserHtml(pending, chooserRealm);
-                if (typeof window.getShockboltSpriteCss === 'function') {
-                    const iconStyle = window.getShockboltSpriteCss('item', pending.item.label, pending.item.glyph, 32);
-                    if (iconStyle) chooserHtml = chooserHtml.replace(/(<div class="term-chooser-header"[^>]*>)/, `$1<span class="sb-sprite-icon term-chooser-portrait" style="${iconStyle}"></span> `);
-                }
-                setCtxActions(chooserHtml);
+            if (window.MenuRouter && typeof window.MenuRouter.buildChooserModel === 'function') {
+                const chooserModel = window.MenuRouter.buildChooserModel(pending, chooserRealm);
+                const iconCss = (typeof window.getShockboltSpriteCss === 'function')
+                    ? window.getShockboltSpriteCss('item', pending.item.label, pending.item.glyph, 32)
+                    : '';
+                setCtxActions({ kind: 'chooser', model: chooserModel, iconCss });
+            } else {
+                setCtxActions('');
             }
             populateLetterRibbon(effFrame.term ? effFrame.term.rows : []);
             if (terminal && typeof terminal.setSelectedKey === 'function') terminal.setSelectedKey(pending.item.key);
@@ -6908,19 +7096,21 @@ function __initApp() {
                         }
                         if (act.type === 'bind-quick-slot') {
                             let boundToast = false;
+                            let boundRes = null;
                             if (input && input.quickActions && typeof input.quickActions.bindFromGrimoire === 'function') {
-                                input.quickActions.bindFromGrimoire(act, effFrame, curRealm, typeof showRealmToast === 'function' ? showRealmToast : null);
+                                boundRes = input.quickActions.bindFromGrimoire(act, effFrame, curRealm, typeof showRealmToast === 'function' ? showRealmToast : null);
                                 boundToast = true;
                             }
                             if (window.ScreenModalCoordinator) {
-                                const bound = window.ScreenModalCoordinator.bindQuickSlot(curRealm, act.slot || 1, {
+                                const targetSlot = (boundRes && typeof boundRes.slotIdx === 'number') ? (boundRes.slotIdx + 1) : (act.slot || 1);
+                                const bound = window.ScreenModalCoordinator.bindQuickSlot(curRealm, targetSlot, {
                                     key: act.key, verb: act.verb, name: act.name, category: act.category, icon: act.icon
                                 });
                                 if (input && input.quickActions && !boundToast) {
                                     window.ScreenModalCoordinator.syncWithQuickActions(curRealm, input.quickActions);
                                 }
                                 if (bound && !boundToast && typeof showRealmToast === 'function') {
-                                    showRealmToast(`⚡ Bound ${bound.name} (${bound.key}) to Quick Slot 1 (${bound.inscriptionTag})`);
+                                    showRealmToast(`⚡ Bound ${bound.name} (${bound.key}) to Quick Slot ${targetSlot} (${bound.inscriptionTag})`);
                                 }
                             }
                             return;
@@ -7568,6 +7758,16 @@ function __initApp() {
                     lastClientSnapshotMs = Date.now();
                     snapshotClientSaveToIndexedDB(slot, activeRealm, { force: true });
                 }, 4000);
+            }
+        };
+        network.onCommands = (msg) => {
+            if (typeof ActionCatalog !== 'undefined' && typeof ActionCatalog.ingestBridgeCommands === 'function') {
+                ActionCatalog.ingestBridgeCommands(msg);
+            }
+        };
+        network.onSpells = (msg) => {
+            if (msg && Array.isArray(msg.spells)) {
+                lastSpells = msg.spells;
             }
         };
         network.onFrame = (frame) => {

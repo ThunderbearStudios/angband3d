@@ -3230,7 +3230,110 @@ async function runTest() {
     }
     console.log(`  ✓ Dialogue brevity (<= 20 words) and 100% non-repetition across 8 consecutive turns verified.`);
 
-    console.log('\n[Chronicle Test] ✅ ALL 37 VERIFICATION PHASES PASSED WITH ZERO ERRORS!\n');
+    // 38. DOM-XSS & Safe-DOM Hardening Verification (Sub-Wave 2B)
+    console.log('[Chronicle Test] Phase 38: Verifying showHudToast XSS, tactical minimal VM mock, and app.js iconStyle allowlist...');
+    // 38a. showHudToast sets textContent verbatim without &amp; double-escaping and leaves innerHTML untouched
+    const mockToastEl = {
+        textContent: '',
+        innerHTML: '',
+        style: {},
+        classList: makeMockClassList(false)
+    };
+    testP36Mgr.hudToastEl = mockToastEl;
+    const xssPayload = '<img src=x onerror=alert(1)> & Friends';
+    testP36Mgr.showHudToast(xssPayload, 100);
+    if (mockToastEl.textContent !== xssPayload) {
+        throw new Error(`Expected hudToastEl.textContent verbatim "${xssPayload}", got "${mockToastEl.textContent}"`);
+    }
+    if (mockToastEl.innerHTML !== '') {
+        throw new Error(`Expected hudToastEl.innerHTML to remain empty, got "${mockToastEl.innerHTML}"`);
+    }
+    if (testP36Mgr._toastTimeout) { clearTimeout(testP36Mgr._toastTimeout); testP36Mgr._toastTimeout = null; }
+    console.log('  ✓ showHudToast sets textContent verbatim without &amp; or innerHTML.');
+
+    // 38b. dungeon3d-tactical.js works under minimal VM DOM mock (without createDocumentFragment or replaceChildren)
+    const makeMinEl = (tag) => ({
+        tagName: tag,
+        style: {},
+        children: [],
+        textContent: '',
+        appendChild(ch) {
+            if (ch && ch._isFragment && Array.isArray(ch.children)) {
+                this.children.push(...ch.children);
+            } else {
+                this.children.push(ch);
+            }
+            return ch;
+        }
+    });
+    const minOverlay = makeMinEl('div');
+    const minTacDoc = {
+        body: makeMinEl('body'),
+        getElementById: (id) => (id === 'flank-arcs-overlay' ? minOverlay : null),
+        createElement: (tag) => makeMinEl(tag)
+        // Intentionally omit createDocumentFragment & replaceChildren to verify minimal VM DOM mock fallback
+    };
+    const minTacSandbox = {
+        window: {},
+        document: minTacDoc,
+        Math, Float32Array, Uint8Array, Int32Array, Map, Set,
+        THREE: { Vector3: class { constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;} } }
+    };
+    minTacSandbox.window = minTacSandbox;
+    minTacSandbox.globalThis = minTacSandbox;
+    vm.createContext(minTacSandbox);
+    vm.runInContext(fs.readFileSync(path.resolve(__dirname, '..', 'server/public/js/dungeon3d-tactical.js'), 'utf8'), minTacSandbox);
+    const minD3d = {
+        _flankArcsOverlay: minOverlay,
+        _lastFlankSig: '',
+        playerGridX: 5,
+        playerGridY: 5
+    };
+    const minCam = { getWorldDirection(v) { v.x = 0; v.y = 0; v.z = -1; return v; } };
+    minTacSandbox.Dungeon3DTactical.updateFlankThreatArcs(minD3d, {
+        phase: 'play',
+        player: { x: 5, y: 5 },
+        monsters: [{ x: 5, y: 7, name: 'Cave orc' }]
+    }, minCam);
+    if (minOverlay.children.length !== 1 || minOverlay.children[0].style.position !== 'absolute') {
+        throw new Error('Expected dungeon3d-tactical.js to append 1 styled flank arc div under minimal VM DOM mock');
+    }
+    if ('innerHTML' in minOverlay) {
+        throw new Error('Expected dungeon3d-tactical.js never to assign overlay.innerHTML');
+    }
+    minTacSandbox.Dungeon3DTactical.updateFlankThreatArcs(minD3d, { phase: 'play', player: { x: 5, y: 5 }, monsters: [] }, minCam);
+    if (minOverlay.textContent !== '') {
+        throw new Error('Expected dungeon3d-tactical.js to clear overlay via textContent when threats empty');
+    }
+    console.log('  ✓ dungeon3d-tactical.js verified under minimal VM DOM mock without createDocumentFragment/replaceChildren.');
+
+    // 38c. app.js iconStyle allowlist validator rejects protocol-relative, traversal, and CSS injection
+    const appSrc = fs.readFileSync(path.resolve(__dirname, '..', 'server/public/js/app.js'), 'utf8');
+    const safeCssMatch = appSrc.match(/(const SAFE_SPRITE_BG_IMAGE_RE[\s\S]*?function applySafeSpriteCss\([\s\S]*?\n    \})/);
+    if (!safeCssMatch) throw new Error('Could not locate applySafeSpriteCss in app.js');
+    const cssFn = vm.runInNewContext(`(function() { ${safeCssMatch[1]}; return applySafeSpriteCss; })()`, {});
+    const validEl = { style: {} };
+    const okValid = cssFn(validEl, "width: 32px; height: 32px; background-image: url('/assets/sprites/items/item_atlas.webp'); background-size: 1024px auto; background-position: -64px -96px;");
+    if (!okValid || validEl.style.backgroundImage !== "url('/assets/sprites/items/item_atlas.webp')" || validEl.style.width !== '32px') {
+        throw new Error('Expected applySafeSpriteCss to accept canonical sprite CSS');
+    }
+    const evilInputs = [
+        "background-image: url('//evil.com/x.png')",
+        "background-image: url('../x.png')",
+        "background-image: url('/assets/../secret.png')",
+        "background-image: url('https://evil.com/x.png')",
+        "width: expression(alert(1)); height: var(--evil); background-position: url(javascript:alert(1)); background-size: calc(10px)"
+    ];
+    for (const bad of evilInputs) {
+        const el = { style: {} };
+        const res = cssFn(el, bad);
+        if (res || Object.keys(el.style).length > 0) {
+            throw new Error(`Expected applySafeSpriteCss to reject unsafe CSS "${bad}", got style=${JSON.stringify(el.style)}`);
+        }
+    }
+    console.log('  ✓ app.js applySafeSpriteCss rejects //evil.com, ../ traversal, and CSS injection.');
+
+    console.log('\n[Chronicle Test] ✅ ALL 38 VERIFICATION PHASES PASSED WITH ZERO ERRORS!\n');
     }
 }
 

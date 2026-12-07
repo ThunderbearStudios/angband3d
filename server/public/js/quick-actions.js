@@ -23,13 +23,13 @@
         const rk = (typeof RealmKeys !== 'undefined' && RealmKeys) || (typeof window !== 'undefined' && window.RealmKeys) || null;
         if (rk && typeof rk.realmKey === 'function') { const k = rk.realmKey(verb, r); if (k !== null && k !== undefined) return k; }
         const fb = {
-            quaff: { angband: 'q', silq: 'u', frogcomposband: 'q', hengband: 'q', nethack: 'q', dcss: 'q', brogue: 'q', rogue: 'q' }, read: { angband: 'r', silq: 'u', frogcomposband: 'r', hengband: 'r', nethack: 'r', dcss: 'r', brogue: 'r', rogue: 'r' },
-            eat: { angband: 'E', silq: 'u', frogcomposband: 'E', hengband: 'E', nethack: 'e', dcss: 'e', brogue: 'e', rogue: 'e' }, wield: { angband: 'w', silq: 'w', frogcomposband: 'w', hengband: 'w', nethack: 'w', dcss: 'w', brogue: 'w', rogue: 'w' },
-            takeoff: { angband: 't', silq: 'r', frogcomposband: 't', hengband: 't', nethack: 'T', dcss: 'T', brogue: 'T', rogue: 'T' }, drop: { angband: 'd', silq: 'd', frogcomposband: 'd', hengband: 'd', nethack: 'd', dcss: 'd', brogue: 'd', rogue: 'd' },
-            fire: { angband: 'f', silq: 'f', frogcomposband: 'f', hengband: 'f', nethack: 'f', dcss: 'f', brogue: 't', rogue: 't' }, cast: { angband: 'm', silq: 's', frogcomposband: 'm', hengband: 'm', nethack: 'Z', dcss: 'z', brogue: null, rogue: null },
-            power: { angband: 'U', silq: 'U', frogcomposband: 'U', hengband: 'U', nethack: '#', dcss: 'a', brogue: null, rogue: null }, rest: { angband: 'R', silq: '%', frogcomposband: 'R', hengband: 'R', nethack: '.', dcss: '5', brogue: 'z', rogue: '.' },
-            open: { angband: 'o', silq: 'o', frogcomposband: 'o', hengband: 'o', nethack: 'o', dcss: 'O', brogue: 'o', rogue: 'o' }, study: { angband: 'G', silq: null, frogcomposband: 'G', hengband: 'G', nethack: 'r', dcss: 'M', brogue: null, rogue: null },
-            search: { angband: null, silq: null, frogcomposband: 'S', hengband: 'S', nethack: 's', dcss: 's', brogue: 's', rogue: 's' }
+            quaff: { angband: 'q', silq: 'q', frogcomposband: 'q', hengband: 'q', nethack: 'q', dcss: 'q', brogue: 'q', rogue: 'q', ryod: 'q' }, read: { angband: 'r', silq: null, frogcomposband: 'r', hengband: 'r', nethack: 'r', dcss: 'r', brogue: 'r', rogue: 'r', ryod: 'r' },
+            eat: { angband: 'E', silq: 'E', frogcomposband: 'E', hengband: 'E', nethack: 'e', dcss: 'e', brogue: 'E', rogue: 'e', ryod: 'E' }, wield: { angband: 'w', silq: 'w', frogcomposband: 'w', hengband: 'w', nethack: 'w', dcss: 'w', brogue: 'w', rogue: 'w', ryod: 'w' },
+            takeoff: { angband: 't', silq: 'r', frogcomposband: 't', hengband: 't', nethack: 'T', dcss: 'T', brogue: 'T', rogue: 'T', ryod: 'T' }, drop: { angband: 'd', silq: 'd', frogcomposband: 'd', hengband: 'd', nethack: 'd', dcss: 'd', brogue: 'd', rogue: 'd', ryod: 'd' },
+            fire: { angband: 'f', silq: 'f', frogcomposband: 'f', hengband: 'f', nethack: 'f', dcss: 'f', brogue: 't', rogue: 't', ryod: 'f' }, cast: { angband: 'm', silq: 's', frogcomposband: 'm', hengband: 'm', nethack: 'Z', dcss: 'z', brogue: null, rogue: null, ryod: 'm' },
+            power: { angband: 'U', silq: 'U', frogcomposband: 'U', hengband: 'U', nethack: '#', dcss: 'a', brogue: null, rogue: null, ryod: 'm' }, rest: { angband: 'R', silq: '%', frogcomposband: 'R', hengband: 'R', nethack: '.', dcss: '5', brogue: 'z', rogue: '.', ryod: '.' },
+            open: { angband: 'o', silq: 'o', frogcomposband: 'o', hengband: 'o', nethack: 'o', dcss: 'O', brogue: 'o', rogue: 'o', ryod: 'o' }, study: { angband: 'G', silq: null, frogcomposband: 'G', hengband: 'G', nethack: 'r', dcss: 'M', brogue: null, rogue: null, ryod: 'M' },
+            search: { angband: null, silq: null, frogcomposband: 'S', hengband: 'S', nethack: 's', dcss: 's', brogue: 's', rogue: 's', ryod: 's' }
         };
         return fb[verb] ? (fb[verb][r] || null) : null;
     }
@@ -86,7 +86,7 @@
     const getDefaultSlots = realm => [
         { slotIndex: 0, type: 'fire_nearest', icon: '🏹', labelEn: 'Shoot', labelJp: '射撃', targetNearest: true },
         { slotIndex: 1, type: 'auto_category', category: 'potion', preferSub: 'heal', icon: '🧪', labelEn: 'Heal', labelJp: '回復薬', targetNearest: false },
-        { slotIndex: 2, type: 'smart_magic', icon: String(realm || '').toLowerCase() === 'silq' ? '🎵' : '✨', labelEn: String(realm || '').toLowerCase() === 'silq' ? 'Song' : 'Spell/Pwr', labelJp: '呪文/能力', targetNearest: true },
+        { slotIndex: 2, type: 'smart_magic', allowPowerFallback: true, icon: String(realm || '').toLowerCase() === 'silq' ? '🎵' : '✨', labelEn: String(realm || '').toLowerCase() === 'silq' ? 'Song' : 'Spell/Pwr', labelJp: '呪文/能力', targetNearest: true },
         { slotIndex: 3, type: 'auto_category', category: 'scroll', preferSub: 'escape', icon: '📜', labelEn: 'Escape', labelJp: '脱出巻', targetNearest: false }
     ];
 
@@ -193,7 +193,7 @@
                 const isPriest = /priest|paladin|monk|僧侶|パラディン/.test(pClass), isMage = /mage|wizard|sorcer|rogue|ranger|necromancer|魔道士|メイジ|レンジャー|盗賊/.test(pClass);
                 const books = inv.filter((it) => {
                     if (classifyInventoryEntry(it, r).category !== 'tome') return false;
-                    if (r === 'angband') {
+                    if (r === 'angband' || r === 'frogcomposband' || r === 'hengband' || r === 'ryod') {
                         const tv = Number(it && it.tval) || 0, nm = String((it && it.name) || '').toLowerCase();
                         if ((isPriest && (tv === 30 || /magic|arcane|sorcery/.test(nm))) || (isMage && (tv === 31 || /prayer|holy|piety/.test(nm)))) return false;
                     }
@@ -203,16 +203,16 @@
                 const zeroSpells = Boolean(this._zeroSpellsFlag || (inp && inp._zeroSpellsFlag)), castSuccess = Boolean(this._hasCastSuccess || (inp && inp._hasCastSuccess)) || (curSp < spMax && spMax > 0);
                 const isUnstudiedL1 = (Number(player.level || 1) === 1) && studyCount > 0 && !castSuccess;
 
-                if (books.length > 0 && spMax > 0 && !isNonCaster) {
+                if ((books.length > 0 || r === 'nethack' || r === 'dcss' || r === 'ryod') && spMax > 0 && !isNonCaster) {
                     if (isUnstudiedL1 || zeroSpells) return { available: false, icon: '✨', label: isUnstudiedL1 ? (isJp ? '未学習' : 'Study 1st') : (isJp ? '呪文なし' : 'No Spell'), qtyText: '', sequence: [], tooltip: isUnstudiedL1 ? 'Study a spell first [G] before casting' : 'No spells learned yet — press [G] to Study' };
                     if (curSp <= 0 || isDisabling) return { available: false, icon: slotDef.icon || '✨', label: curSp <= 0 ? (isJp ? 'MP不足' : 'Low MP') : (isJp ? '詠唱不可' : 'Disabled'), qtyText: `${curSp}sp`, sequence: [], tooltip: curSp <= 0 ? 'Not enough mana to cast' : 'Cannot cast while blind/confused/stunned' };
-                    const fb = books[0], fbIdx = (fb.slot !== undefined && fb.slot !== null) ? Number(fb.slot) : inv.indexOf(fb);
-                    const bookLetter = fb.letter || fb.label || (r === 'angband' ? vanillaLetter(fbIdx >= 0 ? fbIdx : 0) : String.fromCharCode(97 + (fbIdx >= 0 ? fbIdx : 0)));
+                    const fb = books[0], fbIdx = fb ? ((fb.slot !== undefined && fb.slot !== null) ? Number(fb.slot) : inv.indexOf(fb)) : -1;
+                    const bookLetter = fb ? (fb.letter || fb.label || (r === 'angband' ? vanillaLetter(fbIdx >= 0 ? fbIdx : 0) : String.fromCharCode(97 + (fbIdx >= 0 ? fbIdx : 0)))) : null;
                     const bookKey = slotDef.book || bookLetter, castKey = resolveVerbKey('cast', r) || 'm', hasExp = Boolean(slotDef.spellKey);
                     const isOff = slotDef.isOffensiveSpell !== undefined ? slotDef.isOffensiveSpell : slotDef.targetNearest;
-                    const seq = hasExp ? (isOff ? [castKey, bookKey, slotDef.spellKey, 't'] : [castKey, bookKey, slotDef.spellKey]) : [castKey, bookKey];
+                    const seq = (r === 'nethack' || r === 'dcss' || !bookKey) ? (hasExp ? (isOff ? [castKey, slotDef.spellKey, 't'] : [castKey, slotDef.spellKey]) : [castKey]) : (hasExp ? (isOff ? [castKey, bookKey, slotDef.spellKey, 't'] : [castKey, bookKey, slotDef.spellKey]) : [castKey, bookKey]);
                     const label = slotDef.spellName ? shortItemLabel(slotDef.spellName, 10) : (hasExp ? `Spell [${slotDef.spellKey}]` : (isJp ? '呪文詠唱' : 'Cast'));
-                    return { available: true, icon: slotDef.icon || '✨', label, qtyText: `${curSp}sp`, sequence: seq, tooltip: `Cast from ${fb.name || 'Book'} [${seq.join(' → ')}]` };
+                    return { available: true, icon: slotDef.icon || '✨', label, qtyText: `${curSp}sp`, sequence: seq, tooltip: `Cast from ${(fb && fb.name) || 'Spells'} [${seq.join(' → ')}]` };
                 }
                 if (slotDef.allowPowerFallback && (r === 'frogcomposband' || r === 'hengband')) return { available: true, icon: '🔮', label: isJp ? '特殊能力' : 'Power', qtyText: '', sequence: [resolveVerbKey('power', r) || 'U'], tooltip: `Use Power [${resolveVerbKey('power', r) || 'U'}]` };
                 return { available: false, icon: '✨', label: isJp ? '呪文なし' : 'No Spell', qtyText: '', sequence: [], tooltip: 'No usable spellbooks or learned spells available' };
@@ -267,7 +267,7 @@
             // 5. Command
             let seq = slotDef.sequence ? slotDef.sequence.slice() : null;
             if (!seq) {
-                if (slotDef.key === 'R' || slotDef.label === 'Rest') seq = (r === 'silq') ? ['%'] : ['R', 'enter'];
+                if (slotDef.key === 'R' || slotDef.label === 'Rest') seq = (r === 'silq') ? ['%'] : ((r === 'nethack' || r === 'rogue' || r === 'ryod') ? ['.'] : (r === 'dcss' ? ['5'] : (r === 'brogue' ? ['z'] : ['R', 'enter'])));
                 else if (slotDef.key === 'z' && slotDef.label === 'Rest' && r === 'silq') seq = ['%'];
                 else if (slotDef.key === 's' && slotDef.label === 'Search') seq = (r === 'frogcomposband' || r === 'hengband') ? ['S'] : [];
                 else seq = slotDef.targetNearest ? [(slotDef.key || (r === 'silq' ? '%' : 'R')), 't'] : [slotDef.key || (r === 'silq' ? '%' : 'R')];
@@ -426,7 +426,7 @@
         }
         setSlotsFromCoordinator(slotsObj, realm, charName) {
             if (!slotsObj || typeof slotsObj !== 'object') return this.getSlots(realm, charName);
-            const r = realm || window.__realm || 'angband', slots = this.getSlots(r, charName).slice(), defs = getDefaultSlots(r);
+            const r = realm || (typeof window !== 'undefined' && (window.__realm || window.__activeRealm)) || 'angband', slots = this.getSlots(r, charName).slice(), defs = getDefaultSlots(r);
             for (let i = 0; i < 4; i++) {
                 const raw = slotsObj[String(i + 1)] !== undefined ? slotsObj[String(i + 1)] : (Array.isArray(slotsObj) ? slotsObj[i] : undefined);
                 if (raw && (raw.name || raw.verb || raw.command)) slots[i] = { slotIndex: i, type: raw.type || 'item', name: raw.name || raw.label || '', normalizedName: raw.normalizedName || normalizeItemName(raw.name || ''), category: raw.category || 'item', verb: raw.verb || raw.command || 'u', fallbackKey: raw.key || raw.fallbackKey || '', icon: raw.icon || '⚡', _fromCoordinator: true };

@@ -40,6 +40,8 @@ const FEAT = Object.freeze({
     PERM_WALL: 22,
     LAVA: 23,
     WATER: 28,
+    DEEP_WATER: 29,
+    SWAMP: 31,
     CHASM: 41,
     GRASS: 26,
     ALTAR: 43,
@@ -132,14 +134,18 @@ function computeVerbMask(item) {
     return vm;
 }
 
-function formatItemDesc(it) {
+function formatItemDesc(it, state = null) {
     if (!it) return 'nothing';
+    const baseName = (state && state.appearanceMap && RyodSystems && typeof RyodSystems.getDisplayItemName === 'function')
+        ? RyodSystems.getDisplayItemName(it, state)
+        : it.name;
+    const isId = Boolean(!state || !state.appearanceMap || it.identified || (state.identifiedTypes && state.identifiedTypes[it.name]));
     const cnt = it.count && it.count > 1 ? `${it.count} ` : '';
-    const bns = typeof it.bonus === 'number' ? (it.bonus >= 0 ? `+${it.bonus} ` : `${it.bonus} `) : '';
-    const chg = typeof it.charges === 'number' ? ` (${it.charges} charges)` : '';
+    const bns = (isId && typeof it.bonus === 'number') ? (it.bonus >= 0 ? `+${it.bonus} ` : `${it.bonus} `) : '';
+    const chg = (isId && typeof it.charges === 'number') ? ` (${it.charges} charges)` : '';
     const eq = it.equipped ? ` (worn: ${it.equipped})` : '';
     const ins = it.inscription ? ` {${it.inscription}}` : '';
-    return `${cnt}${bns}${it.name}${chg}${eq}${ins}`.trim();
+    return `${cnt}${bns}${baseName}${chg}${eq}${ins}`.trim();
 }
 
 class UniversalCartridgeEngine {
@@ -342,6 +348,8 @@ class UniversalCartridgeEngine {
 
         const startStr = r.str || (this.realm === 'brogue' ? 12 : 16);
         const startDeity = r.deity !== undefined ? r.deity : (this.realm === 'dcss' ? (this.spec.defaultDeity || null) : (this.spec.defaultDeity || 'Fate'));
+        const specPacts = Array.isArray(this.spec.pacts) ? this.spec.pacts.slice() : ((this.spec.ryodBlueprint && Array.isArray(this.spec.ryodBlueprint.pacts)) ? this.spec.ryodBlueprint.pacts.slice() : []);
+        const wantsAppMap = Boolean(this.realm === 'ryod' && RyodSystems && (this.spec.unidentifiedAppearances || specPacts.includes('volatile_alchemy')));
 
         this.state = {
             realm: this.realm,
@@ -350,6 +358,12 @@ class UniversalCartridgeEngine {
             scoreMultiplier: (this.realm === 'ryod' && bpFate === 1) ? 2.0 : 1.0,
             huntedByShade: (this.realm === 'ryod' && bpFate === 1),
             d20Fate: bpFate,
+            pacts: specPacts,
+            pactHeat: (RyodSystems && typeof RyodSystems.getPactHeat === 'function') ? RyodSystems.getPactHeat(specPacts) : 0,
+            appearanceMap: wantsAppMap ? RyodSystems.buildAppearanceMap(this.baseSeed) : null,
+            identifiedTypes: {},
+            runStats: { vaultsCleared: 0, flawlessBosses: 0, chemistryKills: 0, chemistryReactions: 0, xomPranks: 0, bossHitsTaken: 0 },
+            phylactery: null,
             slainActBosses: {},
             visitedActs: {},
             vaultLocks: {},
@@ -383,6 +397,17 @@ class UniversalCartridgeEngine {
                 piety: r.piety != null ? r.piety : (this.realm === 'dcss' ? 0 : 2),
                 blessed: (this.realm === 'ryod' && bpFate === 20),
                 shrineBlessing: (this.realm === 'ryod' && bpFate === 20),
+                boons: [],
+                synergies: [],
+                bloodlust: avatarId === 'vampire' ? 50 : 0,
+                batForm: false,
+                gazeMode: 'disintegration',
+                momentum: 0,
+                lastMoveDir: null,
+                songResonance: 0,
+                stanceFlow: null,
+                golemAcBonus: 0,
+                undyingPulseUsed: false,
                 runes: 0,
                 lumenstones: 0,
                 enchantments: 0,
@@ -435,8 +460,23 @@ class UniversalCartridgeEngine {
             kitBoon: 'signature',
             _optimizedApplied: false
         };
+        this._vfxEvents = [];
         this.reindexInventory();
         this.generateLevel(startDepth);
+    }
+
+    _pushVfxEvent(kind, elem, ox, oy, x, y, r = 0) {
+        if (!Array.isArray(this._vfxEvents)) this._vfxEvents = [];
+        if (this._vfxEvents.length >= 32) return;
+        this._vfxEvents.push({
+            kind: String(kind || 'bolt'),
+            elem: String(elem || 'mana').toLowerCase(),
+            ox: ox | 0,
+            oy: oy | 0,
+            x: x | 0,
+            y: y | 0,
+            r: r | 0
+        });
     }
 
     // # ROOT-CAUSE: Cartridge birth setup and Quick Start needed post-randomization stat focus & starting kit boon optimization
@@ -595,7 +635,14 @@ class UniversalCartridgeEngine {
             p.sh = shieldSh;
         } else {
             const bodyAc = body ? (Number(body.ac != null ? body.ac : 4) + Number(body.bonus || 0)) : 2;
-            p.ac = Math.max(0, bodyAc + shieldSh + auxAc + ringProtBonus + amuletAc + Number(p.bonusAc || 0) + Math.floor(((p.dex || 12) - 10) / 3));
+            const ryodExtraAc = (this.realm === 'ryod' && RyodSystems)
+                ? (RyodSystems.getAvatarHoardAcBonus(p)
+                    + (RyodSystems.hasBoon(p, 'juggernaut_plate') ? 5 : 0)
+                    + (RyodSystems.hasBoon(p, 'hoarfrost_aegis') ? 4 : 0)
+                    + (p.golemAcBonus || 0)
+                    + (p.activeStance && RyodSystems.STANCES[p.activeStance] ? (RyodSystems.STANCES[p.activeStance].acBonus || 0) : 0))
+                : 0;
+            p.ac = Math.max(0, bodyAc + shieldSh + auxAc + ringProtBonus + amuletAc + Number(p.bonusAc || 0) + ryodExtraAc + Math.floor(((p.dex || 12) - 10) / 3));
             p.ev = Math.max(4, 10 + Math.floor(((p.dex || 12) - 10) / 2) - (body && (body.weight || 0) >= 250 ? 2 : 0) + ringEvBonus);
             p.sh = shieldSh;
         }
@@ -960,8 +1007,9 @@ class UniversalCartridgeEngine {
 
         // Realm-specific & RYOD Synergy procedural features in randomized non-endpoint rooms
         const wantsAltars = this.realm === 'dcss' || (this.realm === 'ryod' && (this.spec.powerDiscipline === 'piety' || this.spec.beatitude || depth % 3 === 0));
-        const wantsEnvHazards = this.realm === 'brogue' || (this.realm === 'ryod' && (this.spec.hazardDensity === 'abundant' || isOrganicCavern));
+        const wantsEnvHazards = this.realm === 'brogue' || this.realm === 'dcss' || (this.realm === 'ryod' && (this.spec.hazardDensity === 'abundant' || isOrganicCavern || depth >= 2));
 
+        let hazardRoomIdx = 1;
         if (wantsAltars && shuffledRooms.length > 2) {
             const altarRoom = shuffledRooms[1];
             const gods = (this.spec.gods && this.spec.gods.length > 0) ? this.spec.gods : [this.spec.defaultDeity || 'Okawaru', 'Trog', 'Vehumet'];
@@ -970,6 +1018,7 @@ class UniversalCartridgeEngine {
             map[altarRoom.cy][altarRoom.cx].feat = FEAT.ALTAR;
             map[altarRoom.cy][altarRoom.cx].attr = 14;
             map[altarRoom.cy][altarRoom.cx].deity = god;
+            hazardRoomIdx = 2;
             if (this.realm === 'dcss' && depth === 4 && shuffledRooms.length > 4) {
                 for (let gIdx = 2; gIdx <= 3; gIdx++) {
                     const extraRoom = shuffledRooms[gIdx];
@@ -979,19 +1028,43 @@ class UniversalCartridgeEngine {
                     map[extraRoom.cy][extraRoom.cx].attr = 14;
                     map[extraRoom.cy][extraRoom.cx].deity = extraGod;
                 }
+                hazardRoomIdx = Math.min(4, shuffledRooms.length - 2);
             }
-        } else if (wantsEnvHazards && shuffledRooms.length > 3) {
-            const envRoom = shuffledRooms[1];
-            const isLava = depth >= 4;
-            for (let x = envRoom.x0 + 1; x < envRoom.x1; x++) {
-                const ry = envRoom.y0 + 1;
-                if (ry < envRoom.y1 && !(x === envRoom.cx && ry === envRoom.cy)) {
-                    map[ry][x].glyph = '~';
-                    map[ry][x].feat = isLava ? FEAT.LAVA : FEAT.WATER;
-                    map[ry][x].attr = isLava ? 4 : 11;
+        }
+        if (wantsEnvHazards && shuffledRooms.length > 2) {
+            const envRoom = shuffledRooms[Math.min(hazardRoomIdx, shuffledRooms.length - 2)];
+            const canLava = (this.realm === 'dcss' ? depth >= 6 : depth >= 4);
+            const canSwamp = depth >= 3;
+            const canDeep = (this.realm === 'dcss' ? depth >= 3 : depth >= 2);
+            const roll = this.rand(100);
+            let poolFeat = FEAT.WATER;
+            let poolAttr = 11;
+            if (canLava && roll < 28) { poolFeat = FEAT.LAVA; poolAttr = 4; }
+            else if (canSwamp && roll < 52) { poolFeat = FEAT.SWAMP; poolAttr = 10; }
+            else if (canDeep && roll < 76) { poolFeat = FEAT.DEEP_WATER; poolAttr = 3; }
+            const ySpan = Math.min(envRoom.y1 - 1, envRoom.y0 + 2);
+            for (let ry = envRoom.y0 + 1; ry <= ySpan; ry++) {
+                for (let x = envRoom.x0 + 1; x < envRoom.x1; x++) {
+                    const cell = map[ry] && map[ry][x];
+                    if (!cell || cell.feat !== FEAT.FLOOR) continue;
+                    if (x === envRoom.cx && ry === envRoom.cy) continue;
+                    if (ry === envRoom.y0 + 2 && (x === envRoom.x0 + 1 || x === envRoom.x1 - 1)) continue;
+                    const innerDeep = (poolFeat === FEAT.DEEP_WATER && (x === envRoom.x0 + 1 || x === envRoom.x1 - 1));
+                    cell.glyph = '~';
+                    cell.feat = innerDeep ? FEAT.WATER : poolFeat;
+                    cell.attr = innerDeep ? 11 : poolAttr;
                 }
             }
-        } else if (shuffledRooms.length > 2) {
+            if ((this.realm === 'brogue' || this.realm === 'ryod') && depth >= 5 && envRoom.x1 - envRoom.x0 >= 6) {
+                const cxC = envRoom.x1 - 1;
+                const cyC = Math.min(envRoom.y1 - 1, envRoom.cy + 1);
+                if (map[cyC] && map[cyC][cxC] && map[cyC][cxC].feat === FEAT.FLOOR && !(cxC === envRoom.cx && cyC === envRoom.cy)) {
+                    map[cyC][cxC].glyph = ':';
+                    map[cyC][cxC].feat = FEAT.CHASM;
+                    map[cyC][cxC].attr = 8;
+                }
+            }
+        } else if (!wantsAltars && shuffledRooms.length > 2) {
             const featRoom = shuffledRooms[1];
             map[featRoom.cy][featRoom.cx].glyph = '{';
             map[featRoom.cy][featRoom.cx].feat = FEAT.FOUNTAIN;
@@ -999,6 +1072,9 @@ class UniversalCartridgeEngine {
         }
 
         this.state.map = map;
+        if (this.realm === 'ryod' && RyodSystems && typeof RyodSystems.generateRyodTopology === 'function') {
+            RyodSystems.generateRyodTopology(this, map, rooms, depth, bpLayout);
+        }
         if (RyodSystems && (this.realm === 'ryod' || (this.spec && this.spec.stampedVaults))) {
             RyodSystems.stampMicroVault(this, rooms, depth);
         }
@@ -1354,6 +1430,13 @@ class UniversalCartridgeEngine {
 
         // Carry over surviving pets & liberated allies adjacent to the player!
         this.placeSurvivingPets(survivingPets, monId + 100);
+        if (RyodSystems && typeof RyodSystems.flushPendingVaultEntities === 'function') {
+            RyodSystems.flushPendingVaultEntities(this);
+        }
+        if (this.realm === 'ryod' && RyodSystems) {
+            if (typeof RyodSystems.spawnRivalAdventurer === 'function') RyodSystems.spawnRivalAdventurer(this, rooms, depth);
+            if (typeof RyodSystems.spawnBonesGhosts === 'function') RyodSystems.spawnBonesGhosts(this, rooms, depth);
+        }
         if (RyodSystems && (this.realm === 'ryod' || (this.spec && this.spec.wantedBounties))) {
             RyodSystems.assignFloorBounty(this);
         }
@@ -1363,6 +1446,8 @@ class UniversalCartridgeEngine {
                 RyodSystems.onAscentFloorEnter(this);
             }
         }
+        this.state.floorInitialHostiles = this.state.monsters.filter(m => !m.isPet && !m.peaceful && !m.captive).length;
+        this.state._tookBossDmgThisFloor = false;
         this.updateVisibility();
     }
 
@@ -1700,6 +1785,19 @@ class UniversalCartridgeEngine {
         };
 
         if (this.state.menuMode !== 'none') {
+            if (this.state.menuMode === 'confirm' && this.state.pendingConfirm) {
+                const cfg = this.state.pendingConfirm;
+                this.state.menuMode = 'none';
+                this.state.pendingVerb = null;
+                this.state.pendingPrompt = '';
+                this.state.pendingConfirm = null;
+                if (lower === 'y') {
+                    this._executeConfirmedHazardStep(cfg.tx, cfg.ty, cfg.hazardKind);
+                } else {
+                    this.addMessage('You step back safely from the edge.', 11);
+                }
+                return;
+            }
             if (lower === 'escape' || lower === 'esc' || lower === ' ' || lower === 'space') {
                 this.state.menuMode = 'none';
                 this.state.pendingVerb = null;
@@ -1849,6 +1947,11 @@ class UniversalCartridgeEngine {
             }
             if (this.state.menuMode === 'direction') {
                 const verb = this.state.pendingVerb || 'fire';
+                if (verb === 'beholder_gaze' && (lower === 'c' || lower === 'tab') && RyodSystems && typeof RyodSystems.cycleBeholderGaze === 'function') {
+                    const nextGaze = RyodSystems.cycleBeholderGaze(this);
+                    this.state.pendingPrompt = `Direct Beholder Gaze (${String(nextGaze).toUpperCase()}): [Dir / Enter / c:Cycle]`;
+                    return;
+                }
                 this.state.menuMode = 'none';
                 this.state.pendingVerb = null;
                 this.state.pendingPrompt = '';
@@ -1860,6 +1963,60 @@ class UniversalCartridgeEngine {
                 } else {
                     this.addMessage('Cancelled.');
                 }
+                return;
+            }
+            if (this.state.menuMode === 'boon_draft') {
+                const bIdx = { '1': 0, a: 0, '2': 1, b: 1, '3': 2, c: 2 }[lower];
+                if (bIdx !== undefined && RyodSystems && typeof RyodSystems.selectBoon === 'function') {
+                    RyodSystems.selectBoon(this, bIdx);
+                } else {
+                    this.state.pendingBoons = null;
+                    this.state.menuMode = 'none';
+                    this.state.pendingPrompt = '';
+                    this.addMessage('You step back from the Chimera Shrine.');
+                }
+                return;
+            }
+            if (this.state.menuMode === 'anvil_forge') {
+                const aIdx = { '1': 0, a: 0, '2': 1, b: 1, '3': 2, c: 2, '4': 3, d: 3 }[lower];
+                this.state.menuMode = 'none';
+                this.state.pendingPrompt = '';
+                if (aIdx !== undefined && RyodSystems && typeof RyodSystems.smithAtAnvil === 'function') {
+                    const ok = RyodSystems.smithAtAnvil(this, aIdx);
+                    if (ok) this.advanceTurn();
+                } else {
+                    this.addMessage('You step away from the Mithril Anvil.');
+                }
+                return;
+            }
+            if (this.state.menuMode === 'pact_shrine') {
+                const pIdx = { '1': 0, a: 0, '2': 1, b: 1 }[lower];
+                if (pIdx !== undefined && RyodSystems && typeof RyodSystems.acceptDevilPact === 'function') {
+                    RyodSystems.acceptDevilPact(this, pIdx);
+                } else {
+                    this.state.pendingPacts = null;
+                    this.state.menuMode = 'none';
+                    this.state.pendingPrompt = '';
+                    this.addMessage('You refuse the infernal bargain.');
+                }
+                return;
+            }
+            if (this.state.menuMode === 'rival_parley') {
+                const rIdx = { '1': 0, a: 0, '2': 1, b: 1, '3': 2, c: 2 }[lower];
+                if (rIdx !== undefined && RyodSystems && typeof RyodSystems.resolveRivalParley === 'function') {
+                    RyodSystems.resolveRivalParley(this, rIdx);
+                    this.advanceTurn();
+                } else {
+                    this.state.pendingRival = null;
+                    this.state.menuMode = 'none';
+                    this.state.pendingPrompt = '';
+                    this.addMessage('You nod cautiously and step back.');
+                }
+                return;
+            }
+            if (this.state.menuMode === 'boons_view') {
+                this.state.menuMode = 'none';
+                this.state.pendingPrompt = '';
                 return;
             }
             if (this.state.menuMode === 'power_select' || this.state.menuMode === 'spells' || this.state.menuMode === 'skills') {
@@ -1915,47 +2072,17 @@ class UniversalCartridgeEngine {
                         return;
                     }
                     if (k === '5') {
-                        if (p.avatarId === 'dragon') {
-                            const hostiles = this.state.monsters.filter(m => !m.isPet && !m.peaceful && !m.captive && this.state.map[m.y] && this.state.map[m.y][m.x] && this.state.map[m.y][m.x].inView);
-                            const dmg = 18 + this.rand(8);
-                            for (const h of hostiles) {
-                                h.hp -= dmg;
-                                if (h.hp <= 0) this.handleMonsterKilled(h);
-                            }
-                            this.addMessage(`You unleash a torrent of ancient dragon breath, searing ${hostiles.length} foes for ${dmg} damage!`, 14);
-                            this.advanceTurn();
-                            return;
-                        }
                         if (p.avatarId === 'beholder') {
                             this.state.menuMode = 'direction';
                             this.state.pendingVerb = 'beholder_gaze';
-                            this.state.pendingPrompt = 'Direct Beholder Gaze Ray: [Direction, or Enter for nearest foe]';
+                            this.state.pendingPrompt = `Direct Beholder Gaze (${String(p.gazeMode || 'disintegration').toUpperCase()}): [Dir / Enter / c:Cycle]`;
                             return;
                         }
-                        if (p.avatarId === 'lich') {
-                            const target = this.state.monsters.find(m => !m.isPet && !m.peaceful && !m.captive && this.state.map[m.y] && this.state.map[m.y][m.x] && this.state.map[m.y][m.x].inView);
-                            if (target) {
-                                const d = 14 + this.rand(6);
-                                target.hp -= d;
-                                p.hp = Math.min(p.hpMax, p.hp + Math.floor(d / 2));
-                                p.pw = Math.min(p.pwMax, (p.pw || 0) + 3);
-                                this.addMessage(`You channel Necrotic Drain on ${target.race} for ${d} dmg (+${Math.floor(d / 2)} HP, +3 MP)!`, 14);
-                                if (target.hp <= 0) this.handleMonsterKilled(target);
+                        if (RyodSystems && typeof RyodSystems.activateAvatarPower === 'function') {
+                            if (RyodSystems.activateAvatarPower(this)) {
                                 this.advanceTurn();
-                            } else {
-                                this.addMessage('No hostiles in sight to drain.');
+                                return;
                             }
-                            return;
-                        }
-                        if (p.avatarId === 'vampire') {
-                            if (RyodSystems && RyodSystems.AVATARS && RyodSystems.AVATARS.vampire && RyodSystems.AVATARS.vampire.innatePower) {
-                                this.castActivePower(RyodSystems.AVATARS.vampire.innatePower);
-                            } else {
-                                p.hp = Math.min(p.hpMax, p.hp + 12);
-                                this.addMessage('You meld with the shadows and regenerate your lifeblood.', 11);
-                                this.advanceTurn();
-                            }
-                            return;
                         }
                         if (p.innatePower) {
                             this.castActivePower(p.innatePower);
@@ -1998,6 +2125,17 @@ class UniversalCartridgeEngine {
             return;
         }
 
+        if (this.realm === 'ryod' && k === 'B') {
+            this.state.menuMode = 'boons_view';
+            this.state.pendingPrompt = 'Chimera Aspect Boons, Synergies & Devil Pacts ([ESC] Close)';
+            return;
+        }
+        if (this.realm === 'ryod' && k === 'U' && RyodSystems && typeof RyodSystems.activateAvatarPower === 'function') {
+            if (RyodSystems.activateAvatarPower(this)) {
+                this.advanceTurn();
+                return;
+            }
+        }
         if (dirMap[lower] || dirMap[k]) {
             const [dx, dy] = dirMap[lower] || dirMap[k];
             this.moveOrAttack(dx, dy);
@@ -2054,7 +2192,20 @@ class UniversalCartridgeEngine {
             return;
         }
         if (k === '0' && this.realm === 'ryod') {
-            if (RyodSystems && typeof RyodSystems.smithAtAnvil === 'function') {
+            let adjAnvil = false;
+            const used = this.state.usedAnvils || {};
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    const nx = p.x + dx, ny = p.y + dy;
+                    if (nx >= 0 && ny >= 0 && nx < MAP_W && ny < MAP_H && this.state.map[ny][nx].feat === FEAT.ANVIL) {
+                        if (!used[`${this.state.depth || 1}:${nx},${ny}`]) adjAnvil = true;
+                    }
+                }
+            }
+            if (adjAnvil) {
+                this.state.menuMode = 'anvil_forge';
+                this.state.pendingPrompt = 'Mithril Anvil Forge — Choose Brand: [1] Flame [2] Frost [3] Lightning [4] Vorpal [ESC]';
+            } else if (RyodSystems && typeof RyodSystems.smithAtAnvil === 'function') {
                 const ok = RyodSystems.smithAtAnvil(this, 0);
                 if (ok) this.advanceTurn();
             } else {
@@ -2158,6 +2309,12 @@ class UniversalCartridgeEngine {
                 this.openVerbPrompt('dcss_ability', `[1/Enter] Invoke ${p.deity} Divine Power, or [a-z] Activate Item [ESC]`);
                 return;
             }
+            if (this.realm === 'ryod' && k === 'U' && RyodSystems && typeof RyodSystems.activateAvatarPower === 'function') {
+                if (RyodSystems.activateAvatarPower(this)) {
+                    this.advanceTurn();
+                    return;
+                }
+            }
             if ((k === 'U' || k === 'Z') && p.innatePower) {
                 this.castActivePower(p.innatePower);
                 return;
@@ -2245,6 +2402,16 @@ class UniversalCartridgeEngine {
         if (k === '>') {
             const cell = this.state.map[p.y][p.x];
             if (cell.feat === FEAT.DOWN_STAIR) {
+                if (this.realm === 'ryod' && RyodSystems && typeof RyodSystems.hasPact === 'function' && RyodSystems.hasPact(this, 'iron_stairs') && !p.godMode && !(this.spec && this.spec.godMode) && this.state.depth > 0) {
+                    const remHostiles = this.state.monsters.filter(m => !m.isPet && !m.peaceful && !m.captive && m.hp > 0);
+                    const initCount = Math.max(1, this.state.floorInitialHostiles || 1);
+                    const slainPct = (initCount - remHostiles.length) / initCount;
+                    const bossAlive = remHostiles.some(m => m.isBoss);
+                    if (bossAlive || slainPct < 0.60) {
+                        this.addMessage(`🔥 [IRON STAIRS PACT] Stairs remain sealed! Slay the floor boss and 60%+ foes (${Math.round(slainPct * 100)}%).`, 12);
+                        return;
+                    }
+                }
                 const maxD = this.spec.goalDepth || 30;
                 const nextD = Math.min(maxD, this.state.depth + 1);
                 this.generateLevel(nextD);
@@ -2325,8 +2492,12 @@ class UniversalCartridgeEngine {
     }
 
     fireOrThrowItem(item) {
+        const p = this.state.player;
         const target = this.state.monsters.find(m => !m.isPet && !m.peaceful && !m.captive && this.state.map[m.y] && this.state.map[m.y][m.x] && this.state.map[m.y][m.x].inView);
         const dmg = 5 + this.rand(7) + (item.bonus || 0);
+        const throwName = String((item && item.name) || '').toLowerCase();
+        const throwElem = /caustic|acid/i.test(throwName) ? 'acid' : (/fire|incinerat|flame/i.test(throwName) ? 'fire' : 'missile');
+        this._pushVfxEvent(throwElem === 'missile' ? 'missile' : 'bolt', throwElem, p.x, p.y, target ? target.x : p.x, target ? target.y : p.y, 0);
         if (target) {
             target.hp -= dmg;
             this.addMessage(`You hurl ${item.name} at the ${target.race} for ${dmg} damage!`, 14);
@@ -2352,6 +2523,11 @@ class UniversalCartridgeEngine {
             return;
         }
         if (verb === 'beholder_gaze') {
+            if (RyodSystems && typeof RyodSystems.fireBeholderGaze === 'function') {
+                RyodSystems.fireBeholderGaze(this, dx, dy);
+                this.advanceTurn();
+                return;
+            }
             let target = null;
             if (dx !== 0 || dy !== 0) {
                 for (let step = 1; step <= 8; step++) {
@@ -2367,9 +2543,11 @@ class UniversalCartridgeEngine {
             if (target) {
                 const dmg = 18 + this.rand(6);
                 target.hp -= dmg;
+                this._pushVfxEvent('beam', 'disen', p.x, p.y, target.x, target.y, 0);
                 this.addMessage(`Your central eye projects a ray of disintegration at ${target.race} for ${dmg} damage!`, 14);
                 if (target.hp <= 0) this.handleMonsterKilled(target);
             } else {
+                this._pushVfxEvent('beam', 'disen', p.x, p.y, p.x + dx * 4, p.y + dy * 4, 0);
                 this.addMessage('Your gaze pierces the shadows but strikes nothing.');
             }
             this.advanceTurn();
@@ -2389,6 +2567,7 @@ class UniversalCartridgeEngine {
         }
         const ranged = p.inventory.find(it => it.kind === 'ranged' || it.kind === 'ammo') || p.inventory.find(it => it.equipped === 'weapon');
         const dmg = 5 + this.rand(7) + (ranged && ranged.bonus ? ranged.bonus : 1);
+        this._pushVfxEvent('missile', 'arrow', p.x, p.y, target ? target.x : (p.x + dx * 4), target ? target.y : (p.y + dy * 4), 0);
         if (target) {
             target.hp -= dmg;
             this.addMessage(`Your ranged attack strikes the ${target.race} for ${dmg} damage!`, 14);
@@ -2677,7 +2856,9 @@ class UniversalCartridgeEngine {
                 this.state.identifiedTypes = this.state.identifiedTypes || {};
                 this.state.identifiedTypes[item.name] = true;
                 item.identified = true;
+                if (RyodSystems && typeof RyodSystems.identifyItemType === 'function') RyodSystems.identifyItemType(this.state, item.name);
             }
+            const alchemyMult = (this.realm === 'ryod' && RyodSystems && RyodSystems.hasPact(this, 'volatile_alchemy')) ? 1.3 : 1.0;
             const pLower = String(item.name || '').toLowerCase();
             if (isItemCursed(item) || item.damage || item.poisonTurns || item.confusionTurns || item.drainExp || item.weakness) {
                 p.poisoned = Math.max(p.poisoned || 0, item.poisonTurns || 8);
@@ -2775,10 +2956,10 @@ class UniversalCartridgeEngine {
                 p.telepathyTurns = 40;
                 this.addMessage(`You drink the ${item.name}. Your third eye opens, revealing all minds in the deep!`, 14);
             } else {
-                const heal = item.heal || 18;
+                const heal = Math.round((item.heal || 18) * alchemyMult);
                 p.hp = Math.min(p.hpMax, p.hp + heal);
                 p.poisoned = 0;
-                this.addMessage(`You drink the ${item.name} and recover vitality! (${p.hp}/${p.hpMax} HP)`, 10);
+                this.addMessage(`You drink the ${item.name} and recover ${heal} vitality! (${p.hp}/${p.hpMax} HP)`, 10);
             }
             item.count = (item.count || 1) - 1;
             this.reindexInventory();
@@ -2790,6 +2971,7 @@ class UniversalCartridgeEngine {
                 this.state.identifiedTypes = this.state.identifiedTypes || {};
                 this.state.identifiedTypes[item.name] = true;
                 item.identified = true;
+                if (RyodSystems && typeof RyodSystems.identifyItemType === 'function') RyodSystems.identifyItemType(this.state, item.name);
             }
             const sLower = String(item.name || '').toLowerCase();
             if (item.effect === 'scare_monster' || /scare\s*monster/i.test(sLower)) {
@@ -2899,17 +3081,7 @@ class UniversalCartridgeEngine {
                 this.recalcPlayerDefenses();
                 this.addMessage(`Runes of enchantment infuse your ${eq.name} (+${eq.bonus})!`, 14);
             } else if (/teleport/i.test(sLower)) {
-                for (let attempt = 0; attempt < 40; attempt++) {
-                    const tx = 2 + this.rand(MAP_W - 4);
-                    const ty = 2 + this.rand(MAP_H - 4);
-                    const cell = this.state.map[ty] && this.state.map[ty][tx];
-                    if (cell && isWalkableFeat(cell.feat) && !this.state.monsters.some(m => m.x === tx && m.y === ty)) {
-                        p.x = tx;
-                        p.y = ty;
-                        break;
-                    }
-                }
-                this.updateVisibility();
+                this.teleportPlayerRandomly();
                 this.addMessage(`You read the ${item.name}. Reality folds around you in a spatial jump!`, 11);
             } else if (/genocide/i.test(sLower)) {
                 const nearestHostile = this.state.monsters.find(m => !m.isPet && !m.peaceful);
@@ -3055,7 +3227,9 @@ class UniversalCartridgeEngine {
                 this.state.identifiedTypes = this.state.identifiedTypes || {};
                 this.state.identifiedTypes[item.name] = true;
                 item.identified = true;
+                if (RyodSystems && typeof RyodSystems.identifyItemType === 'function') RyodSystems.identifyItemType(this.state, item.name);
             }
+            const wandMult = (this.realm === 'ryod' && RyodSystems && RyodSystems.hasPact(this, 'volatile_alchemy')) ? 1.3 : 1.0;
             if (typeof item.charges === 'number') {
                 if (item.charges <= 0) {
                     this.addMessage(`The ${item.name} clicks hollowly; it has no charges left.`, 12);
@@ -3066,38 +3240,50 @@ class UniversalCartridgeEngine {
             const target = this.state.monsters.find(m => !m.isPet && !m.peaceful && this.state.map[m.y] && this.state.map[m.y][m.x] && this.state.map[m.y][m.x].inView);
             const wLower = String(item.name || '').toLowerCase();
             if (/disintegration/i.test(wLower)) {
+                this._pushVfxEvent('beam', 'disen', p.x, p.y, target ? target.x : p.x, target ? target.y : p.y, 0);
                 if (target) {
-                    target.hp -= 35;
-                    this.addMessage(`A ray of pure disintegration annihilates the ${target.race} for 35 damage!`, 14);
+                    const wDmg = Math.round(35 * wandMult);
+                    target.hp -= wDmg;
+                    this.addMessage(`A ray of pure disintegration annihilates the ${target.race} for ${wDmg} damage!`, 14);
                     if (target.hp <= 0) this.handleMonsterKilled(target);
                 } else {
                     this.addMessage(`A crackling disintegration ray punches through the dungeon darkness!`, 14);
                 }
             } else if (/fire/i.test(wLower)) {
+                this._pushVfxEvent('bolt', 'fire', p.x, p.y, target ? target.x : p.x, target ? target.y : p.y, 0);
                 if (target) {
-                    target.hp -= 20;
-                    this.addMessage(`A roaring bolt of fire strikes the ${target.race} for 20 damage!`, 14);
+                    const wDmg = Math.round(20 * wandMult);
+                    target.hp -= wDmg;
+                    if (this.realm === 'ryod' && RyodSystems) RyodSystems.triggerElementalReaction(this, 'fire', target.x, target.y);
+                    this.addMessage(`A roaring bolt of fire strikes the ${target.race} for ${wDmg} damage!`, 14);
                     if (target.hp <= 0) this.handleMonsterKilled(target);
                 } else {
                     this.addMessage(`A jet of fire shoots into the corridor!`, 14);
                 }
             } else if (/frost|cold/i.test(wLower)) {
+                this._pushVfxEvent('bolt', 'cold', p.x, p.y, target ? target.x : p.x, target ? target.y : p.y, 0);
                 if (target) {
-                    target.hp -= 20;
-                    this.addMessage(`A chilling lance of frost strikes the ${target.race} for 20 damage!`, 14);
+                    const wDmg = Math.round(20 * wandMult);
+                    target.hp -= wDmg;
+                    if (this.realm === 'ryod' && RyodSystems) RyodSystems.triggerElementalReaction(this, 'cold', target.x, target.y);
+                    this.addMessage(`A chilling lance of frost strikes the ${target.race} for ${wDmg} damage!`, 14);
                     if (target.hp <= 0) this.handleMonsterKilled(target);
                 } else {
                     this.addMessage(`Freezing frost crystallizes in the air!`, 14);
                 }
             } else if (/lightning/i.test(wLower)) {
+                this._pushVfxEvent('beam', 'elec', p.x, p.y, target ? target.x : p.x, target ? target.y : p.y, 0);
                 if (target) {
-                    target.hp -= 24;
-                    this.addMessage(`A blinding bolt of lightning arcs through the ${target.race} for 24 damage!`, 14);
+                    const wDmg = Math.round(24 * wandMult);
+                    target.hp -= wDmg;
+                    if (this.realm === 'ryod' && RyodSystems) RyodSystems.triggerElementalReaction(this, 'elec', target.x, target.y);
+                    this.addMessage(`A blinding bolt of lightning arcs through the ${target.race} for ${wDmg} damage!`, 14);
                     if (target.hp <= 0) this.handleMonsterKilled(target);
                 } else {
                     this.addMessage(`A brilliant fork of lightning illuminates the chamber!`, 14);
                 }
             } else if (/teleport/i.test(wLower)) {
+                this._pushVfxEvent('ball', 'nexus', p.x, p.y, target ? target.x : p.x, target ? target.y : p.y, 1);
                 if (target) {
                     for (let attempt = 0; attempt < 40; attempt++) {
                         const tx = 2 + this.rand(MAP_W - 4);
@@ -3114,6 +3300,7 @@ class UniversalCartridgeEngine {
                     this.addMessage(`Space wavers around the wand tip.`, 11);
                 }
             } else if (/sleep/i.test(wLower)) {
+                this._pushVfxEvent('ball', 'dark', p.x, p.y, target ? target.x : p.x, target ? target.y : p.y, 1);
                 if (target) {
                     target.energy = -200;
                     this.addMessage(`The ${target.race} slumps into a deep magical slumber!`, 11);
@@ -3121,6 +3308,7 @@ class UniversalCartridgeEngine {
                     this.addMessage(`Drowsy blue mist wafts into the darkness.`, 11);
                 }
             } else if (/polymorph/i.test(wLower)) {
+                this._pushVfxEvent('beam', 'chaos', p.x, p.y, target ? target.x : p.x, target ? target.y : p.y, 0);
                 if (target) {
                     const randMon = this.spec.monsters[this.rand(this.spec.monsters.length)];
                     target.race = randMon.name; target.hp = randMon.hp; target.hp_max = randMon.hp; target.glyph = randMon.glyph;
@@ -3129,6 +3317,7 @@ class UniversalCartridgeEngine {
                     this.addMessage(`Sparks of chaotic flux fizzle against the stone.`, 11);
                 }
             } else {
+                this._pushVfxEvent('bolt', 'mana', p.x, p.y, target ? target.x : p.x, target ? target.y : p.y, 0);
                 if (target) {
                     const dmg = 8 + this.rand(8);
                     target.hp -= dmg;
@@ -3167,13 +3356,23 @@ class UniversalCartridgeEngine {
             return;
         }
         p.pw = Math.max(0, (p.pw || 0) - cost);
+        const pName = String(power.name || '').toLowerCase();
+        const powerElem = power.elem || (/fire|flame|dragon|pyre|burn/i.test(pName) ? 'fire'
+            : (/frost|cold|ice|chill|freeze/i.test(pName) ? 'cold'
+            : (/lightn|shock|thunder|storm|volt/i.test(pName) ? 'elec'
+            : (/pois|acid|venom|blight|plague/i.test(pName) ? 'pois'
+            : (/shadow|void|dark|nether|death|necrom/i.test(pName) ? 'dark'
+            : (/holy|smite|radiant|light|sun|heal|bless/i.test(pName) ? 'light'
+            : (/chaos|disin|shatter/i.test(pName) ? 'chaos' : 'mana')))))));
         if (power.heal) {
             p.hp = Math.min(p.hpMax, p.hp + power.heal);
+            this._pushVfxEvent('impact', 'light', p.x, p.y, p.x, p.y, 0);
         }
         if (power.curePoison) {
             p.poisoned = 0;
         }
         if (power.blink) {
+            this._pushVfxEvent('impact', 'nexus', p.x, p.y, p.x, p.y, 1);
             for (let attempt = 0; attempt < 25; attempt++) {
                 const rx = 2 + this.rand(MAP_W - 4);
                 const ry = 2 + this.rand(MAP_H - 4);
@@ -3185,6 +3384,15 @@ class UniversalCartridgeEngine {
                     break;
                 }
             }
+            if (this.realm === 'ryod' && RyodSystems && typeof RyodSystems.hasSynergy === 'function' && RyodSystems.hasSynergy(this, 'blink_thunder')) {
+                const adjBlink = this.state.monsters.filter(m => !m.isPet && !m.peaceful && m.hp > 0 && Math.hypot(m.x - p.x, m.y - p.y) <= 2.2);
+                for (const bf of adjBlink.slice()) {
+                    bf.hp -= 14;
+                    if (bf.hp <= 0) this.handleMonsterKilled(bf);
+                }
+                RyodSystems.triggerElementalReaction(this, 'elec', p.x, p.y);
+                this.addMessage(`⚡ [BLINK THUNDER] Lightning detonates around your arrival, blasting ${adjBlink.length} foe(s)!`, 14);
+            }
             this.addMessage(`You invoke ${power.name} and phase across the chamber!`, 11);
             this.advanceTurn();
             return;
@@ -3195,6 +3403,25 @@ class UniversalCartridgeEngine {
         if (chaosBonus > 0) {
             p.speedBoost = Math.max(p.speedBoost || 0, 8);
         }
+        const applyPowerTags = (foe, dmgDealt) => {
+            if (!foe || this.realm !== 'ryod' || !RyodSystems) return;
+            if (power.oilCoat) RyodSystems.spawnHazard(this, foe.x, foe.y, 'oil', 8);
+            if (power.chill || (RyodSystems.hasBoon(this, 'absolute_zero') && powerElem === 'cold')) {
+                if (powerElem === 'cold' && RyodSystems.hasBoon(this, 'absolute_zero') && foe.chilled > 0) foe.paralyzed = 2;
+                foe.chilled = Math.max(foe.chilled || 0, 3);
+            }
+            if (power.silence) foe.silenced = Math.max(foe.silenced || 0, 3);
+            if (power.siphon && dmgDealt > 0) p.hp = Math.min(p.hpMax, p.hp + Math.max(1, Math.round(dmgDealt * 0.35)));
+            if (powerElem === 'fire' && RyodSystems.hasBoon(this, 'napalm_breath')) {
+                RyodSystems.spawnHazard(this, foe.x, foe.y, 'oil', 5);
+            }
+            if (power.knockback || (powerElem === 'elec' && RyodSystems.hasBoon(this, 'tempest_gale'))) {
+                RyodSystems.shoveEntity(this, foe, foe.x - p.x, foe.y - p.y, 1);
+            }
+            if (powerElem === 'fire' || powerElem === 'cold' || powerElem === 'elec') {
+                RyodSystems.triggerElementalReaction(this, powerElem, foe.x, foe.y);
+            }
+        };
 
         // Directional / Cursor Targeting for powers
         const aim = (targetX != null && targetY != null)
@@ -3207,7 +3434,9 @@ class UniversalCartridgeEngine {
             if (targeted && Math.hypot(targeted.x - p.x, targeted.y - p.y) <= (power.range || 8)) {
                 const dmg = (power.dmg || 15) + this.rand(6) + chaosBonus;
                 targeted.hp -= dmg;
+                this._pushVfxEvent(power.aoe ? 'ball' : 'bolt', powerElem, p.x, p.y, targeted.x, targeted.y, power.aoe ? 2 : 0);
                 this.addMessage(`You direct ${power.name}${chaosBonus ? ' [CHAOS SURGE]' : ''} at ${targeted.race} for ${dmg} damage!`, 14);
+                applyPowerTags(targeted, dmg);
                 if (targeted.hp <= 0) this.handleMonsterKilled(targeted);
                 this.advanceTurn();
                 return;
@@ -3216,8 +3445,10 @@ class UniversalCartridgeEngine {
 
         if (power.aoe && hostiles.length > 0) {
             const dmg = (power.dmg || 16) + this.rand(6) + chaosBonus;
+            this._pushVfxEvent('ball', powerElem, p.x, p.y, hostiles[0].x, hostiles[0].y, 4);
             for (const foe of hostiles.slice()) {
                 foe.hp -= dmg;
+                applyPowerTags(foe, dmg);
                 if (foe.hp <= 0) this.handleMonsterKilled(foe);
             }
             this.addMessage(`You unleash ${power.name}${chaosBonus ? ' [CHAOS SURGE]' : ''}, blasting ${hostiles.length} foe(s) for ${dmg} damage!`, 14);
@@ -3225,8 +3456,10 @@ class UniversalCartridgeEngine {
             hostiles.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
             const target = hostiles[0];
             const dmg = (power.dmg || 15) + this.rand(6) + chaosBonus;
+            this._pushVfxEvent('bolt', powerElem, p.x, p.y, target.x, target.y, 0);
             target.hp -= dmg;
             this.addMessage(`You invoke ${power.name}${chaosBonus ? ' [CHAOS SURGE]' : ''} on ${target.race} for ${dmg} damage!`, 14);
+            applyPowerTags(target, dmg);
             if (target.hp <= 0) this.handleMonsterKilled(target);
         } else {
             p.speedBoost = Math.max(p.speedBoost || 0, 12);
@@ -3372,26 +3605,47 @@ class UniversalCartridgeEngine {
         } else {
             if (obj.isGoalArtifact) {
                 p.hasAmulet = true;
-                if (RyodSystems && typeof RyodSystems.checkRelicClaim === 'function') {
-                    RyodSystems.checkRelicClaim(this, obj);
-                } else if (this.spec.victoryMode === 'three_runes' && (p.runes || 0) < 3) {
-                    this.addMessage(`You seize the ${obj.name}, but you still need ${3 - (p.runes || 0)} more Abyssal Rune(s) before it awakens!`, 14);
-                } else if (this.spec.victoryMode === 'boss_kill' || (this.spec.victoryMode === 'three_runes' && (p.runes || 0) >= 3)) {
-                    p.winner = true;
-                    this.addMessage(`Glorious Victory! You claim the ${obj.name} and triumph over ${this.state.branchName}!`, 14);
-                } else {
-                    const dest = this.spec.hasTown ? 'Sanctuary Town (Level 0)' : 'Level 1';
-                    this.addMessage(`You seize the ${obj.name}! Now ascend to ${dest} to claim immortal victory!`, 14);
+                const handledRelic = (RyodSystems && typeof RyodSystems.checkRelicClaim === 'function') ? RyodSystems.checkRelicClaim(this, obj) : false;
+                if (!handledRelic) {
+                    if (this.spec.victoryMode === 'three_runes' && (p.runes || 0) < 3) {
+                        this.addMessage(`You seize the ${obj.name}, but you still need ${3 - (p.runes || 0)} more Abyssal Rune(s) before it awakens!`, 14);
+                    } else if (this.spec.victoryMode === 'boss_kill' || (this.spec.victoryMode === 'three_runes' && (p.runes || 0) >= 3)) {
+                        p.winner = true;
+                        this.addMessage(`Glorious Victory! You claim the ${obj.name} and triumph over ${this.state.branchName}!`, 14);
+                    } else {
+                        const dest = this.spec.hasTown ? 'Sanctuary Town (Level 0)' : 'Level 1';
+                        this.addMessage(`You seize the ${obj.name}! Now ascend to ${dest} to claim immortal victory!`, 14);
+                    }
                 }
+            } else if (obj.isChoicePedestal) {
+                if (this.state.runStats) this.state.runStats.vaultsCleared = (this.state.runStats.vaultsCleared || 0) + 1;
+                if (obj.vaultId) {
+                    this.state.objects = this.state.objects.filter(sib => !(sib.isChoicePedestal && sib.vaultId === obj.vaultId));
+                }
+                this.addMessage(`You claim ${formatItemDesc(obj, this.state)} from the Vault Choice Pedestal — sibling pedestals seal!`, 14);
+                p.inventory.push(obj);
+                this.reindexInventory();
+                if (this.realm === 'ryod' && RyodSystems && typeof RyodSystems.offerBoonDraft === 'function') {
+                    RyodSystems.offerBoonDraft(this, 'Vault Pedestal');
+                }
+                this.advanceTurn();
+                return;
             } else if (obj.vaultId) {
                 this.state.vaultLocks = this.state.vaultLocks || {};
                 this.state.vaultLocks[obj.vaultId] = true;
                 for (const sib of this.state.objects) {
                     if (sib.vaultId === obj.vaultId) sib.vaultLocked = true;
                 }
-                this.addMessage(`You claim ${formatItemDesc(obj)} from the Key Vault—the sibling cage seals! (Drop to swap.)`, 14);
+                this.addMessage(`You claim ${formatItemDesc(obj, this.state)} from the Key Vault—the sibling cage seals! (Drop to swap.)`, 14);
             } else {
-                this.addMessage(`You pick up ${formatItemDesc(obj)}.`, 11);
+                this.addMessage(`You pick up ${formatItemDesc(obj, this.state)}.`, 11);
+            }
+            if (obj.wyrmHoard) {
+                let wokeWyrms = 0;
+                for (const m of (this.state.monsters || [])) {
+                    if (m.asleep && !m.isPet) { m.asleep = false; wokeWyrms++; }
+                }
+                if (wokeWyrms > 0) this.addMessage(`🐉 WYRM HOARD ALARM! ${wokeWyrms} slumbering guardian(s) snap awake!`, 12);
             }
             p.inventory.push(obj);
             this.reindexInventory();
@@ -3440,6 +3694,12 @@ class UniversalCartridgeEngine {
                 mon.race = mon.allyBaseName || mon.race.replace(/^chained\s+/i, '');
                 this.addMessage(`You shatter the chains! The ${mon.race} pledges loyalty and fights at your side!`, 10);
                 this.advanceTurn();
+                return;
+            }
+            if (mon.isRival && mon.peaceful) {
+                this.state.pendingRival = mon;
+                this.state.menuMode = 'rival_parley';
+                this.state.pendingPrompt = `Rival ${mon.race}: [1] Trade 40g for Enchant Scroll  [2] Recruit Ally  [3] Duel for Relic  [ESC]`;
                 return;
             }
             if (mon.isPet || mon.peaceful) {
@@ -3546,6 +3806,23 @@ class UniversalCartridgeEngine {
             else if (isVenomWep) dmg += 2;
             else if (isLightningWep) dmg += 3;
             if (p.activeStance === 'seiryu') dmg += 3;
+            if (this.realm === 'ryod' && RyodSystems) {
+                if (p.avatarId === 'vampire' && (p.bloodlust || 0) >= 50) dmg = Math.round(dmg * 1.3);
+                if (p.avatarId === 'minotaur' && (p.momentum || 0) > 0) dmg += p.momentum * 4;
+                if (p.stanceFlow && p.stanceFlow.type === 'strike') dmg = Math.round(dmg * 1.35);
+                if (RyodSystems.hasPact(this, 'blood_tithe')) {
+                    dmg = Math.round(dmg * 1.25);
+                    if (!p.godMode && !(this.spec && this.spec.godMode)) p.hp = Math.max(1, p.hp - 2);
+                }
+                if (RyodSystems.hasBoon(this, 'glacial_shatter') && (mon.chilled > 0 || mon.paralyzed > 0)) dmg += 12;
+                if (RyodSystems.hasBoon(this, 'blood_frenzy') && p.hp < p.hpMax * 0.5) dmg = Math.round(dmg * 1.4);
+                if (RyodSystems.hasBoon(this, 'ambush_fang') && (mon.asleep || (mon.energy != null && mon.energy < -50))) dmg = Math.round(dmg * 1.6);
+                if (RyodSystems.hasBoon(this, 'executioner_edge') && mon.hp < (mon.hp_max || 20) * 0.3) dmg = Math.round(dmg * 1.5);
+                if (RyodSystems.hasBoon(this, 'sanguine_edge')) p.hp = Math.min(p.hpMax, p.hp + 3);
+                if (RyodSystems.hasBoon(this, 'oil_blades')) RyodSystems.spawnHazard(this, mon.x, mon.y, 'oil', 5);
+                if (RyodSystems.hasBoon(this, 'rimed_edge')) mon.chilled = Math.max(mon.chilled || 0, 3);
+                if (RyodSystems.hasBoon(this, 'hemorrhage')) mon.bleeding = Math.max(mon.bleeding || 0, 3);
+            }
 
             mon.hp -= dmg;
             if (hitQuality === 'crit') {
@@ -3554,6 +3831,30 @@ class UniversalCartridgeEngine {
                 this.addMessage(`Glancing blow! You graze the ${mon.race} for ${dmg} damage.`, 8);
             } else {
                 this.addMessage(`You strike the ${mon.race} with your ${p.weaponName}! (${dmg} dmg)`, 11);
+            }
+            if (this.realm === 'ryod' && RyodSystems) {
+                if (isFlameWep) RyodSystems.triggerElementalReaction(this, 'fire', mon.x, mon.y);
+                else if (isFrostWep) RyodSystems.triggerElementalReaction(this, 'cold', mon.x, mon.y);
+                else if (isLightningWep) RyodSystems.triggerElementalReaction(this, 'elec', mon.x, mon.y);
+                if (RyodSystems.hasBoon(this, 'arc_conductor')) {
+                    const arcFoe = this.state.monsters.find(m => m !== mon && !m.isPet && !m.peaceful && m.hp > 0 && Math.hypot(m.x - mon.x, m.y - mon.y) <= 2.2);
+                    if (arcFoe) {
+                        arcFoe.hp -= 6;
+                        this._pushVfxEvent('bolt', 'elec', mon.x, mon.y, arcFoe.x, arcFoe.y, 0);
+                        if (arcFoe.hp <= 0) this.handleMonsterKilled(arcFoe);
+                    }
+                }
+                if ((RyodSystems.hasBoon(this, 'whirlwind_cleave') || (p.stanceFlow && p.stanceFlow.type === 'cleave')) && this.state.monsters) {
+                    const clFoe = this.state.monsters.find(m => m !== mon && !m.isPet && !m.peaceful && m.hp > 0 && Math.hypot(m.x - p.x, m.y - p.y) <= 1.6);
+                    if (clFoe) {
+                        const clDmg = Math.max(2, Math.round(dmg * 0.6));
+                        clFoe.hp -= clDmg;
+                        if (clFoe.hp <= 0) this.handleMonsterKilled(clFoe);
+                    }
+                }
+                if (mon.hp > 0 && RyodSystems.hasBoon(this, 'titan_shove')) {
+                    RyodSystems.shoveEntity(this, mon, dx, dy, 1);
+                }
             }
             if ((mon.special === 'corrode' || /acid mound/i.test(mon.race || '')) && wep && !wep.protected && !wep.acidProof && !(wep.flags && wep.flags.acidProof) && (wep.bonus || 0) > -4) {
                 wep.bonus = (wep.bonus || 0) - 1;
@@ -3629,8 +3930,50 @@ class UniversalCartridgeEngine {
             this.advanceTurn();
             return;
         }
-        const canFlyOverChasm = cell.feat === FEAT.CHASM && (p.levitating || p.avatarId === 'beholder' || p.avatarId === 'dragon' || p.activeStance === 'suzaku');
+        const canFly = this._isLevitatingOrFlying(p);
+        const canSwim = this._canSwim(p);
+        const hasWaterWalk = this._hasWaterWalking(p);
+        const canFlyOverChasm = cell.feat === FEAT.CHASM && canFly;
+        if (cell.feat === FEAT.DEEP_WATER && !canFly && !canSwim && !hasWaterWalk) {
+            if (this.realm === 'dcss') {
+                this.addMessage('Deep water blocks your path without levitation, flight, or amphibious swimming!', 11);
+                return;
+            }
+        }
+        if (cell.feat === FEAT.LAVA && !canFly) {
+            if (this.realm === 'dcss') {
+                this.addMessage('Molten lava blocks your path! Only flight or levitation can cross safely.', 12);
+                return;
+            }
+            this.state.menuMode = 'confirm';
+            this.state.pendingConfirm = { tx, ty, hazardKind: 'lava' };
+            this.state.pendingPrompt = 'Step into searing molten lava? [y/n]';
+            return;
+        }
+        if (cell.feat === FEAT.CHASM && !canFly && (this.realm === 'brogue' || this.realm === 'ryod')) {
+            this.state.menuMode = 'confirm';
+            this.state.pendingConfirm = { tx, ty, hazardKind: 'chasm' };
+            this.state.pendingPrompt = 'Leap into the bottomless chasm to fall to the next depth? [y/n]';
+            return;
+        }
         if (!isWalkableFeat(cell.feat) && !canFlyOverChasm) {
+            if (this.realm === 'ryod' && p.avatarId === 'minotaur' && cell.feat === FEAT.WALL && (p.momentum || 0) >= 3 && tx > 0 && ty > 0 && tx < MAP_W - 1 && ty < MAP_H - 1) {
+                cell.feat = FEAT.FLOOR;
+                cell.glyph = '.';
+                p.momentum = 0;
+                p.x = tx;
+                p.y = ty;
+                for (const m of this.state.monsters.slice()) {
+                    if (!m.isPet && !m.peaceful && Math.hypot(m.x - p.x, m.y - p.y) <= 1.6) {
+                        m.hp -= 10;
+                        if (m.hp <= 0) this.handleMonsterKilled(m);
+                    }
+                }
+                this.addMessage('🐂 MOMENTUM WALL-SMASH! You shatter solid stone into rubble!', 14);
+                this.updateVisibility();
+                this.advanceTurn();
+                return;
+            }
             if (cell.feat === FEAT.CHASM) {
                 this.addMessage('A bottomless chasm yawns before you! (You need levitation or wings to cross).');
             } else {
@@ -3639,17 +3982,21 @@ class UniversalCartridgeEngine {
             return;
         }
 
+        const prevX = p.x, prevY = p.y;
         p.x = tx;
         p.y = ty;
-        if (cell.feat === FEAT.CHASM && canFlyOverChasm) {
-            this.addMessage('You glide gracefully above the bottomless chasm.', 11);
+        if (this.realm === 'ryod' && RyodSystems) {
+            RyodSystems.updateMinotaurMomentum(this, dx, dy);
+            if (cell.feat === FEAT.GAS_VENT) RyodSystems.spawnHazard(this, tx, ty, 'caustic_gas', 5);
+            if (RyodSystems.hasBoon(this, 'cinder_wake')) RyodSystems.spawnHazard(this, prevX, prevY, 'fire', 3);
         }
+        this._applyTerrainStepEffect(cell, canFly, canSwim, hasWaterWalk);
         const floorObj = this.state.objects.find(o => o.x === tx && o.y === ty);
         if (floorObj) {
             if (floorObj.vaultLocked) {
-                this.addMessage(`You see here ${formatItemDesc(floorObj)} inside a sealed Key Vault cage (drop your chosen vault prize to swap).`, 12);
+                this.addMessage(`You see here ${formatItemDesc(floorObj, this.state)} inside a sealed Key Vault cage (drop your chosen vault prize to swap).`, 12);
             } else {
-                this.addMessage(`You see here ${formatItemDesc(floorObj)}. (Press [g] or [,] to pick up)`, 14);
+                this.addMessage(`You see here ${formatItemDesc(floorObj, this.state)}. (Press [g] or [,] to pick up)`, 14);
             }
         }
         if (cell.feat === FEAT.ALTAR && cell.deity) {
@@ -3664,6 +4011,23 @@ class UniversalCartridgeEngine {
         this.state.monsters = this.state.monsters.filter(m => m.id !== mon.id);
         this.state.killLedger = this.state.killLedger || {};
         this.state.killLedger[mon.race] = (this.state.killLedger[mon.race] || 0) + 1;
+        if (this.realm === 'ryod' && RyodSystems) {
+            if (typeof RyodSystems.recordKillPiety === 'function') RyodSystems.recordKillPiety(this, mon);
+            if (p.avatarId === 'vampire') p.bloodlust = Math.min(100, (p.bloodlust || 0) + 15);
+            if (RyodSystems.hasBoon(this, 'crimson_tithe')) p.hp = Math.min(p.hpMax, p.hp + 6);
+            if (RyodSystems.hasBoon(this, 'corpse_mist') && mon.x != null) {
+                RyodSystems.spawnHazard(this, mon.x, mon.y, 'caustic_gas', 4);
+            }
+            if (RyodSystems.hasBoon(this, 'pyre_detonation') && mon.burning > 0 && mon.x != null) {
+                for (const other of this.state.monsters.slice()) {
+                    if (!other.isPet && !other.peaceful && Math.hypot(other.x - mon.x, other.y - mon.y) <= 2) {
+                        other.hp -= 12;
+                        if (other.hp <= 0) this.handleMonsterKilled(other);
+                    }
+                }
+                RyodSystems.triggerElementalReaction(this, 'fire', mon.x, mon.y);
+            }
+        }
         if ((mon.special === 'caustic_bloat' || /bloated/i.test(mon.race || '')) && !mon._bloatExploded) {
             mon._bloatExploded = true;
             const mx = mon.x != null ? mon.x : p.x;
@@ -3716,6 +4080,9 @@ class UniversalCartridgeEngine {
         if (mon.isBoss) {
             this.state.slainActBosses = this.state.slainActBosses || {};
             this.state.slainActBosses[this.state.depth] = true;
+            if (!this.state._tookBossDmgThisFloor && this.state.runStats) {
+                this.state.runStats.flawlessBosses = (this.state.runStats.flawlessBosses || 0) + 1;
+            }
             this.state.objects.push({
                 kind: 'scroll',
                 name: 'scroll of enchanting',
@@ -3751,6 +4118,9 @@ class UniversalCartridgeEngine {
                 }
             } else {
                 this.addMessage(`[ACT MILESTONE] ${mon.race} has fallen! A Scroll of Enchanting glimmers on the stones.`, 14);
+                if (this.realm === 'ryod' && !p.winner && RyodSystems && typeof RyodSystems.offerBoonDraft === 'function' && this.state.menuMode === 'none') {
+                    RyodSystems.offerBoonDraft(this, `${mon.race} Defeated`);
+                }
             }
         }
     }
@@ -3771,6 +4141,17 @@ class UniversalCartridgeEngine {
             this.addMessage(`✨ Your ${lifesave.name} shatters in a blinding flash, snatching your soul back from death!`, 14);
             return false;
         }
+        if (this.realm === 'ryod' && RyodSystems) {
+            if (typeof RyodSystems.tryPhylacteryRevive === 'function' && RyodSystems.tryPhylacteryRevive(this)) {
+                return false;
+            }
+            if (RyodSystems.hasBoon(this, 'undying_pulse') && !p.undyingPulseUsed) {
+                p.undyingPulseUsed = true;
+                p.hp = Math.max(1, Math.floor(p.hpMax * 0.4));
+                this.addMessage(`⚡ Undying Pulse defies death! (+${p.hp} HP)`, 14);
+                return false;
+            }
+        }
         p.hp = 0;
         p.dead = true;
         p.diedFrom = killerArticle || 'mortal wounds';
@@ -3782,10 +4163,140 @@ class UniversalCartridgeEngine {
         return true;
     }
 
+    _isLevitatingOrFlying(p) {
+        if (!p) return false;
+        return Boolean(
+            p.levitating > 0 || p.flying || p.batForm ||
+            (RyodSystems && typeof RyodSystems.isInnateFlyer === 'function' && RyodSystems.isInnateFlyer(p)) ||
+            (Array.isArray(p.inventory) && p.inventory.some(it => it.equipped && /levitat|flight|winged/i.test(it.name || '')))
+        );
+    }
+
+    _canSwim(p) {
+        if (!p) return false;
+        return Boolean(p.canSwim || /merfolk|octopode|lizard|amphib|aquatic|draconian|behemoth|frog/i.test(p.race || ''));
+    }
+
+    _hasWaterWalking(p) {
+        if (!p) return false;
+        return Boolean(p.waterWalking || (Array.isArray(p.inventory) && p.inventory.some(it => it.equipped && /water walk/i.test(it.name || ''))));
+    }
+
+    teleportPlayerRandomly() {
+        const p = this.state && this.state.player;
+        if (!p || !Array.isArray(this.state.map)) return false;
+        const ox = p.x, oy = p.y;
+        for (let attempt = 0; attempt < 40; attempt++) {
+            const tx = 2 + this.rand(MAP_W - 4);
+            const ty = 2 + this.rand(MAP_H - 4);
+            const cell = this.state.map[ty] && this.state.map[ty][tx];
+            if (cell && isWalkableFeat(cell.feat) && !this.state.monsters.some(m => m.x === tx && m.y === ty)) {
+                p.x = tx;
+                p.y = ty;
+                this.updateVisibility();
+                this._pushVfxEvent('teleport', 'nexus', ox, oy, tx, ty, 0);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    _executeConfirmedHazardStep(tx, ty, hazardKind) {
+        const p = this.state.player;
+        const cell = this.state.map && this.state.map[ty] && this.state.map[ty][tx];
+        if (!cell) return;
+        if (hazardKind === 'chasm') {
+            const fallDmg = (p.godMode || (this.spec && this.spec.godMode)) ? 0 : Math.max(5, Math.floor((p.hpMax || 20) * 0.25));
+            p.hp -= fallDmg;
+            this._pushVfxEvent('impact', 'gravity', p.x, p.y, tx, ty, 1);
+            this.addMessage(`You plummet down the chasm into the depths below! (-${fallDmg} HP)`, 12);
+            if (this._checkLethalOrLifesave('a fatal chasm plummet')) return;
+            const nextDepth = (this.state.depth || 1) + 1;
+            this.state.depth = nextDepth;
+            this.state.maxDepth = Math.max(this.state.maxDepth || nextDepth, nextDepth);
+            this.state.branchName = this.getBranchName(nextDepth);
+            this.generateLevel(nextDepth);
+            this.updateVisibility();
+            this.saveGame();
+            return;
+        }
+        if (hazardKind === 'lava') {
+            p.x = tx;
+            p.y = ty;
+            this._applyTerrainStepEffect(cell, false, this._canSwim(p), this._hasWaterWalking(p));
+            this.updateVisibility();
+            this.advanceTurn();
+        }
+    }
+
+    _applyTerrainStepEffect(cell, canFly, canSwim, hasWaterWalk) {
+        const p = this.state.player;
+        if (!cell || !p) return;
+        const f = cell.feat;
+        if (f === FEAT.CHASM && canFly) {
+            this.addMessage('You glide gracefully above the bottomless chasm.', 11);
+            p.breathLeft = 3;
+            return;
+        }
+        if (f === FEAT.WATER || f === FEAT.SWAMP || f === FEAT.DEEP_WATER) {
+            if (canFly || hasWaterWalk) {
+                if (f === FEAT.DEEP_WATER || f === FEAT.WATER) this.addMessage('You skim effortlessly above the water surface.', 11);
+                p.breathLeft = 3;
+                return;
+            }
+            if (p.burning > 0) {
+                p.burning = 0;
+                this._pushVfxEvent('impact', 'water', p.x, p.y, p.x, p.y, 1);
+                this.addMessage('The cool water hisses into billowing steam and extinguishes your flames!', 11);
+            }
+            if (f === FEAT.DEEP_WATER) {
+                if (!canSwim) {
+                    p.breathLeft = Math.max(0, (p.breathLeft != null ? p.breathLeft : 3) - 1);
+                    if (p.breathLeft > 0) {
+                        this.addMessage(`You tread deep water! (${p.breathLeft} turns of breath left)`, 11);
+                    } else {
+                        const drown = (p.godMode || (this.spec && this.spec.godMode)) ? 0 : Math.max(4, Math.floor((p.hpMax || 20) * 0.18));
+                        p.hp -= drown;
+                        this.addMessage(`You gasp and swallow water, drowning! (-${drown} HP)`, 12);
+                        this._checkLethalOrLifesave('drowning in deep water');
+                    }
+                }
+            } else {
+                p.breathLeft = 3;
+                if (f === FEAT.SWAMP) {
+                    p.nutrition = Math.max(0, (p.nutrition != null ? p.nutrition : 1000) - 2);
+                    this.addMessage('Muck squelches loudly around your boots in the bog.', 10);
+                }
+            }
+            return;
+        }
+        p.breathLeft = 3;
+        if (f === FEAT.LAVA) {
+            if (canFly) {
+                this.addMessage('You hover above the blistering crust of magma.', 12);
+                return;
+            }
+            const hasFireRes = Boolean((p.resists && p.resists.fire > 0) || (Array.isArray(p.inventory) && p.inventory.some(it => it.equipped && ((it.resists && it.resists.fire > 0) || /fire/i.test(it.name || '')))));
+            const dmg = (p.godMode || (this.spec && this.spec.godMode)) ? 0 : (hasFireRes ? 4 : Math.max(8, Math.floor((p.hpMax || 24) * 0.22)));
+            p.hp -= dmg;
+            if (!hasFireRes) p.burning = Math.max(p.burning || 0, 3);
+            this._pushVfxEvent('impact', 'fire', p.x, p.y, p.x, p.y, 1);
+            this.addMessage(`Molten lava sears you for ${dmg} fire damage!${hasFireRes ? '' : ' You catch fire!'}`, 12);
+            this._checkLethalOrLifesave('molten lava');
+        }
+    }
+
     advanceTurn() {
         const p = this.state.player;
         if (!p || p.dead) return;
         this.state.turn++;
+        if (this.realm === 'ryod') {
+            if (p.avatarId === 'vampire' && p.bloodlust > 0) p.bloodlust = Math.max(0, p.bloodlust - 1);
+            if (p.stanceFlow && p.stanceFlow.turns > 0) {
+                p.stanceFlow.turns--;
+                if (p.stanceFlow.turns <= 0) p.stanceFlow = null;
+            }
+        }
         if (p.speedBoost > 0) p.speedBoost--;
         if (p.weakened > 0) {
             p.weakened--;
@@ -3804,7 +4315,32 @@ class UniversalCartridgeEngine {
         }
         if (p.levitating > 0) {
             p.levitating--;
-            if (p.levitating === 0) this.addMessage('You float gently back down to the dungeon floor.', 11);
+            if (p.levitating === 0) {
+                this.addMessage('You float gently back down to the dungeon floor.', 11);
+                const landCell = this.state.map && this.state.map[p.y] && this.state.map[p.y][p.x];
+                if (landCell && !this._isLevitatingOrFlying(p)) {
+                    if (landCell.feat === FEAT.CHASM) {
+                        this._executeConfirmedHazardStep(p.x, p.y, 'chasm');
+                        return;
+                    }
+                    this._applyTerrainStepEffect(landCell, false, this._canSwim(p), this._hasWaterWalking(p));
+                    if (p.dead) return;
+                }
+            }
+        }
+        if (p.burning > 0) {
+            p.burning--;
+            const curCellB = this.state.map && this.state.map[p.y] && this.state.map[p.y][p.x];
+            if (curCellB && (curCellB.feat === FEAT.WATER || curCellB.feat === FEAT.DEEP_WATER || curCellB.feat === FEAT.SWAMP) && !this._isLevitatingOrFlying(p)) {
+                p.burning = 0;
+                this.addMessage('The water douses the flames on your cloak!', 11);
+            } else if (!p.godMode && !(this.spec && this.spec.godMode)) {
+                const fireResB = Boolean(p.resists && p.resists.fire > 0);
+                const burnDmg = fireResB ? 1 : 3;
+                p.hp -= burnDmg;
+                this.addMessage(`Flames singe you for ${burnDmg} damage!`, 12);
+                if (this._checkLethalOrLifesave('burning flames')) return;
+            }
         }
         if (p.heroism > 0) {
             p.heroism--;
@@ -3927,6 +4463,9 @@ class UniversalCartridgeEngine {
                     adjFoe.hp -= d;
                     if (adjFoe.hp <= 0) {
                         this.handleMonsterKilled(adjFoe);
+                        if (this.realm === 'ryod' && RyodSystems && typeof RyodSystems.evolveAllyOnBattle === 'function') {
+                            RyodSystems.evolveAllyOnBattle(mon, this);
+                        }
                     } else {
                         this.addMessage(`Your loyal ${mon.race} strikes the ${adjFoe.race}! (${d} dmg)`, 10);
                     }
@@ -3994,6 +4533,9 @@ class UniversalCartridgeEngine {
                 /charger|knight|centaur|bull|minotaur|paladin/i.test(mLower) ? 'shield_charger' :
                 'melee'
             );
+            if (this.realm === 'ryod' && RyodSystems && typeof RyodSystems.processMonsterTraitsAndBossPhases === 'function') {
+                if (RyodSystems.processMonsterTraitsAndBossPhases(this, mon, dist, inView)) continue;
+            }
 
             // AI 1: Telegraphed Cone Breath
             if (aiBehavior === 'telegraphed_cone_breath') {
@@ -4003,6 +4545,7 @@ class UniversalCartridgeEngine {
                         const bDmg = Math.max(3, Math.round((mon.dmg || 10) * 1.5));
                         p.hp -= bDmg;
                         if (p.godMode || this.spec.godMode) p.hp = Math.max(1, p.hp);
+                        this._pushVfxEvent('ball', String(mon.breathElement || 'fire').toLowerCase(), mon.x, mon.y, p.x, p.y, 2);
                         this.addMessage(`🔥 ${subjName} breathes a searing cone of fire directly at you! (-${bDmg} HP)`, 4);
                         if (this._checkLethalOrLifesave(killerArticle)) return;
                         continue;
@@ -4081,6 +4624,7 @@ class UniversalCartridgeEngine {
                     const arrowDmg = Math.max(1, (mon.dmg || 4) - 1);
                     p.hp -= arrowDmg;
                     if (p.godMode || this.spec.godMode) p.hp = Math.max(1, p.hp);
+                    this._pushVfxEvent('missile', 'arrow', mon.x, mon.y, p.x, p.y, 0);
                     this.addMessage(`${subjName} looses an arrow at you! (-${arrowDmg} HP)`, 11);
                     if (this._checkLethalOrLifesave(killerArticle)) return;
                     continue;
@@ -4092,6 +4636,7 @@ class UniversalCartridgeEngine {
                 const boltDmg = Math.max(2, (mon.dmg || 6) + 1);
                 p.hp -= boltDmg;
                 if (p.godMode || this.spec.godMode) p.hp = Math.max(1, p.hp);
+                this._pushVfxEvent('bolt', String(mon.rangedElement || 'mana').toLowerCase(), mon.x, mon.y, p.x, p.y, 0);
                 this.addMessage(`${subjName} hurls a shimmering magical bolt at you! (-${boltDmg} HP)`, 13);
                 if (this._checkLethalOrLifesave(killerArticle)) return;
                 continue;
@@ -4191,6 +4736,18 @@ class UniversalCartridgeEngine {
                     this.addMessage(`${subjName}'s caustic acid corrodes your ${wornBody.name}! (-1)`, 12);
                 }
 
+                if (dmg > 0 && this.realm === 'ryod' && RyodSystems) {
+                    if (p.batForm) dmg = Math.round(dmg * 1.75);
+                    if (typeof RyodSystems.applyPhylacteryShield === 'function') {
+                        dmg = RyodSystems.applyPhylacteryShield(this, dmg);
+                    }
+                    if (dmg > 0 && mon && mon.isBoss) this.state._tookBossDmgThisFloor = true;
+                    if (RyodSystems.hasBoon(this, 'parry_master') || RyodSystems.hasBoon(this, 'obsidian_bulwark')) {
+                        mon.hp -= 6;
+                        this.addMessage(`🛡️ Counter-strike deflects back onto ${subjName} for 6 dmg!`, 11);
+                        if (mon.hp <= 0) { this.handleMonsterKilled(mon); continue; }
+                    }
+                }
                 p.hp -= dmg;
                 if (p.godMode || this.spec.godMode) {
                     p.hp = Math.max(1, p.hp);
@@ -4229,10 +4786,14 @@ class UniversalCartridgeEngine {
         }
 
         if (p.activeSong && p.pw > 0) {
+            if (this.realm === 'ryod' && RyodSystems && typeof RyodSystems.tickSongResonance === 'function') {
+                RyodSystems.tickSongResonance(this);
+            }
             p.pw--;
             if (p.pw <= 0) {
                 this.addMessage(`Your concentration breaks as your mana drains empty. The Song of ${p.activeSong} ends.`, 12);
                 p.activeSong = null;
+                p.songResonance = 0;
             }
         }
         if (RyodSystems && typeof RyodSystems.tickActiveHazards === 'function') {
@@ -4273,6 +4834,11 @@ class UniversalCartridgeEngine {
             rows.push({ g: pad80('                  ' + l), a: '01'.repeat(TERM_W) });
         }
         rows.push({ g: pad80(''), a: '01'.repeat(TERM_W) });
+        if (this.realm === 'ryod' && RyodSystems && typeof RyodSystems.computeRunSummary === 'function') {
+            const sum = RyodSystems.computeRunSummary(this);
+            const tStr = sum.trophies.length ? sum.trophies.join(', ') : 'None';
+            rows.push({ g: pad80(`  RYOD Score: ${sum.score} (${sum.heatMultiplier}x Heat ${sum.pactHeat}) • Boons: ${sum.boons.length} • Trophies: ${tStr}`), a: '0e'.repeat(TERM_W) });
+        }
         rows.push({ g: pad80(`  Final Score & Ledger: Gold ${p.gold} • Turns ${this.state.turn} • Deepest Level ${this.state.maxDepth}`), a: '0b'.repeat(TERM_W) });
         rows.push({ g: pad80(`  Press [R] to Restore Last Living Checkpoint Save, or [N] to Roll a New Hero.`), a: '0e'.repeat(TERM_W) });
         while (rows.length < TERM_H) rows.push({ g: pad80(''), a: '01'.repeat(TERM_W) });
@@ -4354,11 +4920,47 @@ class UniversalCartridgeEngine {
             return rows;
         }
 
-        if (this.state.menuMode === 'char' || this.state.menuMode === 'help' || this.state.menuMode === 'knowledge' || this.state.menuMode === 'skills' || this.state.menuMode === 'spells' || this.state.menuMode === 'power_select' || this.state.menuMode === 'religion' || this.state.menuMode === 'mutations') {
+        if (this.state.menuMode === 'char' || this.state.menuMode === 'help' || this.state.menuMode === 'knowledge' || this.state.menuMode === 'skills' || this.state.menuMode === 'spells' || this.state.menuMode === 'power_select' || this.state.menuMode === 'religion' || this.state.menuMode === 'mutations' || this.state.menuMode === 'boon_draft' || this.state.menuMode === 'anvil_forge' || this.state.menuMode === 'pact_shrine' || this.state.menuMode === 'rival_parley' || this.state.menuMode === 'boons_view') {
             const rows = [];
             rows.push({ g: pad80(this.state.pendingPrompt || 'Character Overview (Press ESC or Space to return)'), a: attr80('0e') });
             rows.push({ g: pad80('=============================================================================='), a: attr80('02') });
-            if (this.state.menuMode === 'char') {
+            if (this.state.menuMode === 'boon_draft') {
+                const picks = this.state.pendingBoons || [];
+                picks.forEach((b, idx) => {
+                    rows.push({ g: pad80(`  ${idx + 1}/${String.fromCharCode(97 + idx)}) [${b.tag.toUpperCase()}] ${b.name}`), a: attr80('0e') });
+                    rows.push({ g: pad80(`       ${b.desc}`), a: attr80('0b') });
+                });
+                rows.push({ g: pad80(''), a: attr80('01') });
+                rows.push({ g: pad80('  Press [1-3] or [a-c] to claim a Chimera Aspect Boon, or [ESC] to pass.'), a: attr80('0a') });
+            } else if (this.state.menuMode === 'anvil_forge') {
+                const brands = (RyodSystems && RyodSystems.Content && RyodSystems.Content.ANVIL_BRANDS) || [];
+                brands.forEach((br, idx) => {
+                    rows.push({ g: pad80(`  ${idx + 1}/${String.fromCharCode(97 + idx)}) Temper +2 & Brand [${br.brand.toUpperCase()}] — ${br.desc}`), a: attr80('0e') });
+                });
+                rows.push({ g: pad80(''), a: attr80('01') });
+                rows.push({ g: pad80('  Press [1-4] or [a-d] to forge your equipped gear, or [ESC] to cancel.'), a: attr80('0a') });
+            } else if (this.state.menuMode === 'pact_shrine') {
+                const pacts = this.state.pendingPacts || [];
+                pacts.forEach((pt, idx) => {
+                    rows.push({ g: pad80(`  ${idx + 1}/${String.fromCharCode(97 + idx)}) ${pt.name} (+${pt.heat} Heat)`), a: attr80('0c') });
+                    rows.push({ g: pad80(`       Bane: ${pt.curseDesc || pt.baneDesc || ''}  |  Boon: ${pt.rewardDesc || ''}`), a: attr80('0e') });
+                });
+                rows.push({ g: pad80(''), a: attr80('01') });
+                rows.push({ g: pad80('  Press [1-2] or [a-b] to seal a Devil Pact (+Boon Draft!), or [ESC] to refuse.'), a: attr80('0b') });
+            } else if (this.state.menuMode === 'rival_parley') {
+                const rv = this.state.pendingRival;
+                rows.push({ g: pad80(`  ${rv ? rv.race : 'Rival Adventurer'} blocks your path with a gleaming pack.`), a: attr80('0b') });
+                rows.push({ g: pad80('  1/a) Trade 40 Gold for a Scroll of Universal Enchantment'), a: attr80('0e') });
+                rows.push({ g: pad80('  2/b) Clasp Gauntlets — Recruit Rival as a Faithful Ally'), a: attr80('0a') });
+                rows.push({ g: pad80('  3/c) Draw Steel — Duel to the Death for Relic & XP'), a: attr80('0c') });
+            } else if (this.state.menuMode === 'boons_view') {
+                const boons = p.boons || [];
+                const syns = p.synergies || [];
+                const pacts = this.state.pacts || [];
+                rows.push({ g: pad80(`  Chimera Boons (${boons.length}): ${boons.length ? boons.join(', ') : 'None yet'}`), a: attr80('0e') });
+                rows.push({ g: pad80(`  Duo Synergies (${syns.length}): ${syns.length ? syns.join(', ') : 'Collect 2 matching tags to unlock'}`), a: attr80('0a') });
+                rows.push({ g: pad80(`  Devil Pacts (Heat ${this.state.pactHeat || 0}): ${pacts.length ? pacts.join(', ') : 'None active'}`), a: attr80('0c') });
+            } else if (this.state.menuMode === 'char') {
                 const wornRingCount = p.inventory.filter(it => isRingSlot(it.equipped)).length;
                 rows.push({ g: pad80(`  Name:  ${p.name.padEnd(22, ' ')} Race:  ${p.race} (Rings ${wornRingCount}/${this.getRingCapacity()})`), a: attr80('01') });
                 if (this.usesExpLevels()) {
@@ -4427,7 +5029,7 @@ class UniversalCartridgeEngine {
                     rows.push({ g: pad80(`    [ID ${idx + 1}] ${nm}`), a: attr80('0e') });
                 });
                 p.inventory.slice(0, 12).forEach((it) => {
-                    rows.push({ g: pad80(`    ${it.letter}) ${formatItemDesc(it)}`), a: attr80('01') });
+                    rows.push({ g: pad80(`    ${it.letter}) ${formatItemDesc(it, this.state)}`), a: attr80('01') });
                 });
             } else {
                 rows.push({ g: pad80(`  === ${(this.spec.title || this.realm).toUpperCase()} — IN-GAME COMMAND & SURVIVAL HELP ===`), a: attr80('0b') });
@@ -4543,6 +5145,7 @@ class UniversalCartridgeEngine {
         }
         const mapRows = [];
         const doorStates = [];
+        const discoveredTraps = [];
         for (let y = 0; y < MAP_H; y++) {
             let g = '', t = '', a = '', f = '', l = '';
             const rowBase = y * MAP_W;
@@ -4562,6 +5165,13 @@ class UniversalCartridgeEngine {
                 const featCode = cell.known ? cell.feat : FEAT.NONE;
                 if (cell.known && featCode === FEAT.CLOSED_DOOR) {
                     doorStates.push({ x, y, s: cell.locked ? 'locked' : (cell.jammed ? 'jammed' : 'closed') });
+                }
+                if (cell.known && !cell.hiddenTrap && (featCode === FEAT.TRAP || cell.glyph === '^')) {
+                    discoveredTraps.push({
+                        x, y,
+                        kind: cell.trapType || 'trap',
+                        name: cell.trapType || 'dungeon trap'
+                    });
                 }
                 const lighting = cell.roomLit ? 2 : (cell.inView ? 1 : 3);
                 const flag = (cell.known ? 1 : 0) | (cell.inView ? 2 : 0) | ((lighting & 3) << 2);
@@ -4586,6 +5196,8 @@ class UniversalCartridgeEngine {
         const isOverlay = this.state.phase === 'setup' || this.state.menuMode !== 'none';
         const statuses = [];
         if (p.poisoned > 0) statuses.push({ name: 'Poisoned', attr: 4, val: p.poisoned });
+        if (this._isLevitatingOrFlying(p)) statuses.push({ name: 'Levitate', attr: 11, val: p.levitating || 1 });
+        if (p.burning > 0) statuses.push({ name: 'Burning', attr: 4, val: p.burning });
         if (p.speedBoost > 0) statuses.push({ name: 'Fast', attr: 10, val: p.speedBoost });
         if (p.heroism > 0) statuses.push({ name: 'Heroism', attr: 14, val: p.heroism });
         if (p.weakened > 0) statuses.push({ name: 'Weakened', attr: 12, val: p.weakened });
@@ -4601,6 +5213,16 @@ class UniversalCartridgeEngine {
         }
         if (p.godMode || this.spec.godMode) {
             statuses.push({ name: 'GOD MODE', attr: 14, val: 1 });
+        }
+        if (this.realm === 'ryod') {
+            if (Array.isArray(p.boons) && p.boons.length > 0) statuses.push({ name: `Boons:${p.boons.length}`, attr: 14, val: p.boons.length });
+            if (this.state.pactHeat > 0) statuses.push({ name: `Heat:${this.state.pactHeat}`, attr: 12, val: this.state.pactHeat });
+            if (p.avatarId === 'dragon' && p.dragonStage) statuses.push({ name: p.dragonStage, attr: 14, val: 1 });
+            if (p.avatarId === 'beholder') statuses.push({ name: `Gaze:${p.gazeMode || 'disintegration'}`, attr: 13, val: 1 });
+            if (p.avatarId === 'vampire') statuses.push({ name: p.batForm ? 'Bat-Form' : `Blood:${p.bloodlust || 0}%`, attr: p.batForm ? 13 : 4, val: p.bloodlust || 1 });
+            if (p.avatarId === 'minotaur' && p.momentum > 0) statuses.push({ name: `Momentum:${p.momentum}`, attr: 14, val: p.momentum });
+            if (p.activeSong) statuses.push({ name: `Song:${p.activeSong}(${p.songResonance || 1})`, attr: 11, val: p.songResonance || 1 });
+            if (p.stanceFlow) statuses.push({ name: `Flow:${p.stanceFlow.type}`, attr: 10, val: p.stanceFlow.turns || 1 });
         }
 
         let ryodMeta = null;
@@ -4636,7 +5258,16 @@ class UniversalCartridgeEngine {
                 actRoman: act.act,
                 actTitle: act.title,
                 actLens: act.lens,
-                actBanner: act.banner
+                actBanner: act.banner,
+                activeBoons: Array.isArray(p.boons) ? p.boons : [],
+                synergies: Array.isArray(p.synergies) ? p.synergies : [],
+                pacts: Array.isArray(this.state.pacts) ? this.state.pacts : [],
+                pactHeat: this.state.pactHeat || 0,
+                heatMultiplier: Number((1 + (this.state.pactHeat || 0) * 0.15).toFixed(2)),
+                avatarState: { avatarId: p.avatarId || null, gazeMode: p.gazeMode || null, batForm: Boolean(p.batForm), bloodlust: p.bloodlust || 0, momentum: p.momentum || 0, dragonStage: p.dragonStage || null },
+                wovenTaunt: (bp.wovenStory && bp.wovenStory.nemesisTaunt) || null,
+                rivalActive: Boolean(this.state.monsters.some(m => m.isRival && m.hp > 0)),
+                scoreSummary: (p.dead || p.winner) && RyodSystems ? RyodSystems.computeRunSummary(this) : null
             };
         }
 
@@ -4645,7 +5276,7 @@ class UniversalCartridgeEngine {
             letter: it.letter,
             slot_name: it.equipped,
             mention: it.equipped === 'weapon' ? 'Wielding' : 'Wearing',
-            name: formatItemDesc(it),
+            name: formatItemDesc(it, this.state),
             category: it.kind || 'misc',
             tval: it.tval || 23,
             sval: it.sval || 1,
@@ -4659,7 +5290,7 @@ class UniversalCartridgeEngine {
             slot: it.packIdx != null ? it.packIdx : idx,
             label: it.letter,
             letter: it.letter,
-            name: formatItemDesc(it),
+            name: formatItemDesc(it, this.state),
             category: it.kind || 'misc',
             tval: it.tval || 70,
             sval: it.sval || 1,
@@ -4667,12 +5298,13 @@ class UniversalCartridgeEngine {
             weight: it.weight || 10,
             inscription: it.inscription || '',
             vm: computeVerbMask(it),
-            attr: 1
+            attr: 1,
+            ...(it.isGoalArtifact || /amulet of yendor|orb of zot|silmaril/i.test(it.name || '') ? { artifact: true } : {})
         }));
         const quiverList = p.inventory.filter(it => it.kind === 'ranged' || it.kind === 'ammo').map((it, idx) => ({
             slot: idx,
             letter: it.letter,
-            name: formatItemDesc(it),
+            name: formatItemDesc(it, this.state),
             category: it.kind || 'ranged',
             tval: it.tval || 16,
             number: it.count || 1,
@@ -4683,12 +5315,13 @@ class UniversalCartridgeEngine {
         const floorList = this.state.objects.filter(o => o.x === p.x && o.y === p.y).map((o, idx) => ({
             slot: idx,
             letter: String.fromCharCode(97 + (idx % 26)),
-            name: formatItemDesc(o),
+            name: formatItemDesc(o, this.state),
             category: o.kind || 'misc',
             tval: o.tval || 70,
             sval: o.sval || 1,
             number: o.count || 1,
-            vm: computeVerbMask(o)
+            vm: computeVerbMask(o),
+            ...(o.isGoalArtifact || /amulet of yendor|orb of zot|silmaril/i.test(o.name || '') ? { artifact: true } : {})
         }));
         const isItemMenu = this.state.menuMode === 'inven' || this.state.menuMode === 'equip' || this.state.menuMode === 'verb' || this.state.menuMode === 'item_action';
         const isSpellMenu = this.state.menuMode === 'spells' || this.state.menuMode === 'power_select';
@@ -4816,8 +5449,9 @@ class UniversalCartridgeEngine {
                 branch: this.state.branchName,
                 branch_name: this.state.branchName,
                 place_label: this.state.depth === 0 ? `${this.state.branchName || 'Sanctuary'}:Town` : `${this.state.branchName === 'D' ? 'Dungeon' : (this.state.branchName || 'Dungeon')}:${this.state.depth || 1}`,
-                god: this.realm === 'dcss' ? (p.god || null) : (p.god || p.deity || 'No God'),
+                god: this.realm === 'dcss' ? (p.god || p.deity || null) : (p.god || p.deity || 'No God'),
                 piety: p.piety || 0,
+                piety_stars: Math.max(0, Math.min(6, p.piety || 0)),
                 runes: Array.isArray(p.runes) ? p.runes.length : (p.runes || 0),
                 rune_list: Array.isArray(p.runes) ? p.runes : [],
                 lumenstones: p.lumenstones || 0,
@@ -4858,6 +5492,18 @@ class UniversalCartridgeEngine {
                 shield_item: p.shieldName || '',
                 bow_item: p.bowName || '',
                 speed: p.speedBoost > 0 ? 120 : 110,
+                confused: Boolean(p.confused > 0),
+                levitating: this._isLevitatingOrFlying(p),
+                flying: Boolean(this._isLevitatingOrFlying(p) && !p.levitating),
+                can_swim: this._canSwim(p),
+                water_walking: this._hasWaterWalking(p),
+                burning: Boolean(p.burning > 0),
+                paralyzed: Boolean(p.paralyzed > 0),
+                blind: Boolean(p.blind > 0),
+                hallucinating: Boolean(p.hallucinating > 0),
+                poisoned: Boolean(p.poisoned > 0),
+                hasted: Boolean(p.speedBoost > 0),
+                slowed: Boolean(p.slowed > 0),
                 dead: p.dead,
                 winner: p.winner,
                 died_from: p.diedFrom || p.killed_by || 'mortal wounds',
@@ -4914,9 +5560,16 @@ class UniversalCartridgeEngine {
                         captive: Boolean(m.captive),
                         isBoss: Boolean(m.isBoss),
                         isNemesis: Boolean(m.isNemesis),
-                        townRole: m.townRole || null
+                        townRole: m.townRole || null,
+                        sleeping: Boolean(m.asleep || (m.energy != null && m.energy < -50)),
+                        confused: Boolean(m.confused > 0),
+                        fleeing: Boolean(m.fleeing || m.afraid),
+                        poisoned: Boolean(m.poisoned > 0),
+                        paralyzed: Boolean(m.paralyzed > 0),
+                        hasted: Boolean(m.hasted > 0 || (m.speed != null && m.speed > 120))
                     };
                 }),
+            traps: discoveredTraps,
             objects: this.state.objects
                 .filter(o => this.state.map[o.y] && this.state.map[o.y][o.x] && this.state.map[o.y][o.x].known)
                 .map(o => ({
@@ -4924,10 +5577,11 @@ class UniversalCartridgeEngine {
                     x: o.x,
                     attr: o.attr || 11,
                     glyph: o.glyph || '?',
-                    name: formatItemDesc(o),
+                    name: formatItemDesc(o, this.state),
                     tval: o.tval || 70,
                     sval: o.sval || 1,
-                    number: o.count || 1
+                    number: o.count || 1,
+                    ...(o.isGoalArtifact || /amulet of yendor|orb of zot|silmaril/i.test(o.name || '') ? { artifact: true } : {})
                 })),
             messages: this.state.messages.slice(-8),
             term: {
@@ -4940,6 +5594,9 @@ class UniversalCartridgeEngine {
             }
         };
         if (hasNewLore) outFrame.lore = frameLore;
+        if (Array.isArray(this._vfxEvents) && this._vfxEvents.length > 0) {
+            outFrame.events = this._vfxEvents.splice(0);
+        }
         return outFrame;
     }
 }

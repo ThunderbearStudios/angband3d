@@ -168,7 +168,7 @@
         if (!container) return;
         const r = String(realm || 'angband').toLowerCase();
         const res = (player && player.resists && typeof player.resists === 'object') ? player.resists : null;
-        if (r === 'rogue' || r === 'brogue' || r === 'nethack' || !player || !res || Object.keys(res).length === 0) {
+        if (r === 'rogue' || r === 'brogue' || !player || !res || Object.keys(res).length === 0) {
             container.style.display = 'none';
             _lastResistSig = `hidden:${r}`;
             return;

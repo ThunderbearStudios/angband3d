@@ -428,6 +428,59 @@
         return null;
     }
 
+    function buildChooserModel(pendingState, realm) {
+        if (!pendingState || pendingState.step !== 'chooser' || !pendingState.item) return null;
+
+        const verbsForRealm = VERBS[realm] || VERBS.silq;
+        const suggestedVerb = determineSuggestedVerb(pendingState.item, pendingState.listKind, realm);
+        const actions = [];
+
+        if (suggestedVerb && verbsForRealm[suggestedVerb]) {
+            const data = verbsForRealm[suggestedVerb];
+            if (!data.listOnly || data.listOnly === pendingState.listKind) {
+                actions.push({
+                    verb: suggestedVerb,
+                    label: data.label,
+                    icon: data.icon,
+                    suggested: true
+                });
+            }
+        }
+
+        const isBook = suggestedVerb === 'b';
+        const alwaysAllow = new Set(['w', 't', 'T', 'R', 'A', 'I', 'x', ':', 'f', 'd', 'v', 'k']);
+        if (isBook) { alwaysAllow.add('b'); alwaysAllow.add('m'); alwaysAllow.add('G'); alwaysAllow.add('r'); }
+
+        for (const [v, data] of Object.entries(verbsForRealm)) {
+            if (v === suggestedVerb) continue;
+            if (data.listOnly && data.listOnly !== pendingState.listKind) continue;
+            if (suggestedVerb && !alwaysAllow.has(v)) continue;
+            actions.push({
+                verb: v,
+                label: data.label,
+                icon: data.icon,
+                suggested: false
+            });
+        }
+
+        return {
+            item: {
+                key: pendingState.item.key,
+                label: pendingState.item.label,
+                glyph: pendingState.item.glyph
+            },
+            listKind: pendingState.listKind,
+            realm: realm,
+            suggestedVerb: suggestedVerb,
+            actions: actions,
+            nav: [
+                { key: 'up', label: 'Prev', badge: '[▲]', title: 'Previous Item [↑]' },
+                { key: 'down', label: 'Next', badge: '[▼]', title: 'Next Item [↓]' },
+                { verb: 'Escape', label: 'Back', badge: '[Esc]', title: 'Back [Esc]' }
+            ]
+        };
+    }
+
     function renderChooserHtml(pendingState, realm) {
         if (!pendingState || pendingState.step !== 'chooser' || !pendingState.item) return '';
 
@@ -776,7 +829,8 @@
             )
         );
         if (v.startsWith('#')) {
-            return isPassive ? ['escape', v, k] : [v, k];
+            const cleanCmd = v.trim();
+            return isPassive ? ['escape', cleanCmd] : [cleanCmd];
         }
         if (isPassive) {
             return ['escape', v, k];
@@ -792,6 +846,7 @@
     exports.chooseVerb = chooseVerb;
     exports.getPending = getPending;
     exports.clearPending = clearPending;
+    exports.buildChooserModel = buildChooserModel;
     exports.renderChooserHtml = renderChooserHtml;
     exports.normalizeLabel = normalizeLabel;
     exports.determineSuggestedVerb = determineSuggestedVerb;

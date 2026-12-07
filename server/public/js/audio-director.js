@@ -206,7 +206,21 @@
     resolveFeelingTrack(frame, depthCategory = 'dungeon_low') {
       if (!frame || !frame.player) return null;
       const p = frame.player;
-      let feelingText = String(p.feeling || p.levelFeeling || '');
+      let feelingText = '';
+      if (p.feeling && typeof p.feeling === 'object') {
+        if (typeof p.feeling.text === 'string') {
+          feelingText = p.feeling.text;
+        } else {
+          const monTier = Number(p.feeling.mon || 0);
+          const objTier = Number(p.feeling.obj || 0);
+          if (monTier >= 9) feelingText = 'terribly dangerous omen';
+          else if (monTier >= 7 || objTier >= 8) feelingText = 'very dangerous special';
+          else if (monTier >= 5 || objTier >= 6) feelingText = 'dangerous';
+          else if (monTier <= 1 && objTier <= 1) feelingText = 'safe boring';
+        }
+      } else {
+        feelingText = String(p.feeling || p.levelFeeling || '');
+      }
       if (!feelingText && Array.isArray(frame.messages)) {
         for (let i = frame.messages.length - 1; i >= Math.max(0, frame.messages.length - 6); i--) {
           const m = frame.messages[i];

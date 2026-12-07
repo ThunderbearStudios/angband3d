@@ -62,7 +62,8 @@
         const isStore = Boolean(
             frame && frame.phase === 'play' && (
                 frame.store || frame.inStore ||
-                (sc && typeof sc.isStore === 'function' && frame.term && Array.isArray(frame.term.rows) && sc.isStore(frame.term.rows.map(r => r.g || '').join('\n')))
+                (frame.ui && frame.ui.prompt && frame.ui.prompt.kind === 'store') ||
+                (sc && typeof sc.classify === 'function' && sc.classify(frame) && sc.classify(frame).kind === 'store')
             )
         );
         if (!isStore) {
@@ -101,8 +102,9 @@
         crtBtn.addEventListener('click', () => {
             _dismissedSig = sig;
             el.style.display = 'none';
-            const app = root && root.app;
-            if (app && typeof app.setTerminalVisible === 'function') app.setTerminalVisible(true);
+            const app = root && (root.__app || root.app);
+            if (app && typeof app.setForceTerminal === 'function') app.setForceTerminal(true);
+            else if (app && typeof app.setTerminalVisible === 'function') app.setTerminalVisible(true);
         });
         head.appendChild(h3);
         head.appendChild(crtBtn);
@@ -117,8 +119,9 @@
             btn.className = 'w6-merchant-item';
             btn.textContent = `${item.key}) ${item.label}`;
             btn.addEventListener('click', () => {
-                const app = root && root.app;
-                if (app && app.net && typeof app.net.sendKey === 'function') app.net.sendKey(item.key);
+                const app = root && (root.__app || root.app);
+                const net = app && (app.network || app.net);
+                if (net && typeof net.sendKey === 'function') net.sendKey(item.key);
             });
             grid.appendChild(btn);
         }

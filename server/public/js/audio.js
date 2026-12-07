@@ -957,7 +957,9 @@ class SoundEngine {
         if (dir) dir.applyContextualHints(this, threat, frame);
         if (typeof AudioAcoustics !== 'undefined' && typeof AudioAcoustics.syncFromFrame === 'function') AudioAcoustics.syncFromFrame(this, frame);
 
-        const inStore = Boolean(frame.store || frame.inStore || (typeof window !== 'undefined' && window.ScreenContext && typeof window.ScreenContext.isStore === 'function' && frame.screenText && window.ScreenContext.isStore(frame.screenText)));
+        const scCls = (typeof window !== 'undefined' && window.ScreenContext && typeof window.ScreenContext.classify === 'function')
+            ? window.ScreenContext.classify(frame) : null;
+        const inStore = Boolean(frame.store || frame.inStore || (scCls && scCls.kind === 'store'));
         const inArena = Boolean(p.arena || /arena/i.test(p.location || ''));
         const depth = Number((frame.map && typeof frame.map.depth === 'number') ? frame.map.depth : (p.depth || 0));
         const r = String(activeRealm || frame.realm || 'angband').toLowerCase();
@@ -1282,7 +1284,6 @@ class SoundEngine {
             step_stone: ['step_stone_1.ogg', 'step_stone_2.ogg', 'step_stone_3.ogg', 'step_stone_4.ogg'],
             step_grass: ['step_grass_1.ogg', 'step_grass_2.ogg', 'step_grass_3.ogg', 'step_grass_4.ogg'],
             step_wood: ['step_wood_1.ogg', 'step_wood_2.ogg'],
-            step_water: ['water_blast.ogg'],
             whoosh: ['miss_1.ogg', 'miss_2.ogg', 'miss_3.ogg', 'blade_slice_1.ogg', 'blade_slice_2.ogg'],
             slash: ['sword_1.ogg', 'axe_hit.ogg', 'blade_slice_1.ogg', 'blade_slice_2.ogg', 'chop.ogg'],
             bludgeon: ['mace_hit.ogg', 'flail_hit.ogg', 'impact_metal_heavy_1.ogg', 'impact_wood_heavy_1.ogg'],
@@ -1449,8 +1450,6 @@ class SoundEngine {
                         this.stoneFootsteps = valid;
                     } else if (poolKey === 'step_grass') {
                         this.outdoorFootsteps = valid;
-                    } else if (poolKey === 'step_water') {
-                        this.waterFootsteps = valid;
                     }
                     const rawKeys = POOL_TO_RAW_BUFFER_KEYS[poolKey];
                     if (rawKeys) {
@@ -2733,13 +2732,17 @@ class SoundEngine {
         if (!this.enabled) return;
         this.unlock();
         if (!this.ctx) return;
+        const surfSet = surface === 'water' || surface === 'deep_water' || surface === 'swamp' || surface === 'lava' || surface === 'lava_hover' || surface === 'rubble' || surface === 'web' || surface === 'levitate';
+        if (surfSet && typeof AudioAcoustics !== 'undefined' && typeof AudioAcoustics.playSurfaceFootstep === 'function') {
+            if (AudioAcoustics.playSurfaceFootstep(this, surface, heightRatio)) return;
+        }
         let list;
         if (surface === 'water' || surface === 'deep_water' || surface === 'swamp') {
             list = this.waterFootsteps = this.waterFootsteps || [];
             if (list.length === 0) {
                 for (let i = 0; i < 4; i++) list.push(this.synthWaterFootstep(i));
             }
-        } else if (outdoors) {
+        } else if (outdoors || surface === 'dirt' || surface === 'grass' || surface === 'stealth') {
             list = this.outdoorFootsteps = this.outdoorFootsteps || [];
             if (list.length === 0) {
                 for (let i = 0; i < 4; i++) list.push(this.synthFootstep(false, i));
@@ -2757,11 +2760,15 @@ class SoundEngine {
             if (!this.waterStepIdx) this.waterStepIdx = 0;
             idx = this.waterStepIdx++ % list.length;
         } else {
-            idx = outdoors ? (this.outdoorStepIdx++ % list.length) : (this.stoneStepIdx++ % list.length);
+            idx = (outdoors || surface === 'dirt' || surface === 'grass' || surface === 'stealth')
+                ? (this.outdoorStepIdx++ % list.length)
+                : (this.stoneStepIdx++ % list.length);
         }
         const buffer = list[idx];
-        const pitchScale = Math.max(0.85, Math.min(1.20, 1.0 / Math.pow(heightRatio || 1.0, 0.35)));
-        const vol = (surface === 'water' || surface === 'deep_water') ? 0.38 : (surface === 'swamp' ? 0.34 : 0.30);
+        const surfPitch = surface === 'grass' ? 1.08 : (surface === 'dirt' ? 0.92 : (surface === 'stealth' ? 0.86 : 1.0));
+        const pitchScale = surfPitch * Math.max(0.85, Math.min(1.20, 1.0 / Math.pow(heightRatio || 1.0, 0.35)));
+        const vol = (surface === 'water' || surface === 'deep_water') ? 0.38
+            : (surface === 'swamp' ? 0.34 : (surface === 'stealth' ? 0.14 : (surface === 'grass' ? 0.22 : 0.30)));
         this.playBuffer(buffer, pitchScale, vol);
     }
 
@@ -3097,9 +3104,10 @@ class SoundEngine {
             this.playFireballDetonation(false, pan);
             return;
         }
-        const poolKey = 'spell_' + element;
+        const elKey = (element === 'dark' || element === 'nether' || element === 'shadow') ? 'dark' : element;
+        const poolKey = 'spell_' + elKey;
         if (this.playPoolSample(poolKey, 1.0, 0.95, pan, 0.28)) return;
-        const key = `spell_${element}`;
+        const key = `spell_${elKey}`;
         const buffer = this.buffers[key] || this.buffers['spell_magic'];
         this.playBuffer(buffer, 1.0, 0.95, pan);
     }
@@ -3137,6 +3145,9 @@ class SoundEngine {
         if (soundName === 'lightningCrack') return this.playLightningCrack(...args);
         if (soundName === 'fireball' || soundName === 'fireballDetonation') return this.playFireballDetonation(...args);
         if (soundName === 'runicAura') return this.playRunicAura(...args);
+        if (soundName === 'trap_gas' || soundName === 'trapTrigger') return this.playTrapTrigger();
+        if (soundName === 'piety_boon') return this.playRunicAura('holy', typeof args[0] === 'number' ? args[0] : 0);
+        if (soundName === 'staff_zap') return this.playSpell('magic', typeof args[0] === 'number' ? args[0] : 0);
         if (this.buffers && this.buffers[soundName]) {
             this.unlock();
             const pan = typeof args[0] === 'number' ? args[0] : 0.0;
@@ -3826,7 +3837,7 @@ class SoundEngine {
         let poolKey = 'scroll';
         if (k.includes('potion') || k.includes('quaff')) {
             poolKey = 'quaff';
-        } else if (k.includes('pray') || k.includes('holy') || k.includes('heal') || k.includes('celestial')) {
+        } else if (k.includes('pray') || k.includes('holy') || k.includes('heal') || k.includes('celestial') || k.includes('song') || k.includes('sing') || k.includes('harp') || k.includes('bless') || k.includes('invoke') || k.includes('boon')) {
             poolKey = 'prayer';
         } else if (k.includes('staff') || k.includes('wand') || k.includes('rod')) {
             poolKey = 'staff';

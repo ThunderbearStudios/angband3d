@@ -154,6 +154,67 @@
         const actionBar = document.getElementById('action-bar');
         if (!actionBar) return;
         pop.textContent = '';
+
+        const app = (typeof window !== 'undefined' && window.__app) ? window.__app : null;
+        const frame = (app && app.lastFrame) || null;
+        const realm = String((app && typeof app.getActiveRealm === 'function' ? app.getActiveRealm() : '') || (typeof window !== 'undefined' && window.activeRealm) || 'angband').toLowerCase();
+        const rub = (typeof window !== 'undefined' && window.RealmUniqueBar) ? window.RealmUniqueBar : null;
+        const spec = (rub && typeof rub.buildSpec === 'function') ? rub.buildSpec(frame, realm) : null;
+        const realmChipKeys = new Set();
+        const closePop = () => {
+            if (typeof pop.hidePopover === 'function') { try { pop.hidePopover(); } catch (_) {} }
+            else pop.classList.remove('is-open', ':popover-open');
+        };
+
+        if (spec && Array.isArray(spec.chips) && spec.chips.length > 0) {
+            const sec = document.createElement('div');
+            sec.className = 'action-more-realm-section';
+            const head = document.createElement('div');
+            head.className = 'action-more-realm-head';
+            const badge = document.createElement('span');
+            badge.className = 'action-more-realm-badge';
+            badge.textContent = spec.badge || realm;
+            badge.title = spec.title || '';
+            const tag = document.createElement('span');
+            tag.className = 'action-more-realm-tag';
+            tag.textContent = 'Realm Unique';
+            head.appendChild(badge);
+            head.appendChild(tag);
+            sec.appendChild(head);
+
+            const rGrid = document.createElement('div');
+            rGrid.className = 'action-more-grid action-more-realm-grid';
+            for (let i = 0; i < spec.chips.length; i++) {
+                const chip = spec.chips[i];
+                if (chip.key) realmChipKeys.add(`${chip.id}:${String(chip.key).toLowerCase()}`);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'action-more-item is-realm-exclusive' + (chip.active ? ' active' : '');
+                btn.dataset.cmdId = chip.id;
+                btn.dataset.key = chip.key;
+                btn.title = chip.hint || `${chip.label} [${chip.key}]`;
+                const txt = document.createElement('span');
+                txt.textContent = chip.label;
+                const kbd = document.createElement('kbd');
+                kbd.textContent = chip.key === 'tab' ? 'Tab' : chip.key;
+                btn.appendChild(txt);
+                btn.appendChild(kbd);
+                btn.addEventListener('click', (ev) => {
+                    ev.preventDefault();
+                    closePop();
+                    if (rub && typeof rub.dispatchChip === 'function') rub.dispatchChip(chip);
+                });
+                rGrid.appendChild(btn);
+            }
+            sec.appendChild(rGrid);
+            pop.appendChild(sec);
+
+            const div = document.createElement('div');
+            div.className = 'action-more-divider';
+            div.textContent = 'Standard Actions';
+            pop.appendChild(div);
+        }
+
         const grid = document.createElement('div');
         grid.className = 'action-more-grid';
         const btns = Array.from(actionBar.querySelectorAll('.action-btn'));
@@ -165,13 +226,16 @@
             const cs = typeof getComputedStyle === 'function' ? getComputedStyle(btn) : null;
             if (cs && cs.display !== 'none') continue;
             if (btn.style.display === 'none' && btn.hasAttribute('data-hotbar-primary')) continue;
+            const shortId = btn.id.replace(/^btn-/, '');
+            const kbd = btn.querySelector('kbd');
+            const kTxt = kbd ? kbd.textContent.trim().toLowerCase() : '';
+            if (kTxt && realmChipKeys.has(`${shortId}:${kTxt}`)) continue;
             const clone = document.createElement('button');
             clone.type = 'button';
             clone.className = 'action-more-item';
             clone.setAttribute('data-proxy-for', btn.id);
             clone.title = btn.title || '';
             const lbl = btn.querySelector('.act-label, #hero-action-text');
-            const kbd = btn.querySelector('kbd');
             const text = (lbl ? lbl.textContent : btn.textContent || '').replace(/\s+/g, ' ').trim();
             const txtSpan = document.createElement('span');
             txtSpan.textContent = text;
@@ -183,9 +247,7 @@
             }
             clone.addEventListener('click', (ev) => {
                 ev.preventDefault();
-                if (typeof pop.hidePopover === 'function') {
-                    try { pop.hidePopover(); } catch (_) {}
-                } else pop.classList.remove('is-open', ':popover-open');
+                closePop();
                 btn.click();
             });
             grid.appendChild(clone);
@@ -196,9 +258,7 @@
         paletteBtn.setAttribute('data-open-cmd-modal', '1');
         paletteBtn.innerHTML = '<span>All Commands</span><kbd>Ctrl+K</kbd>';
         paletteBtn.addEventListener('click', () => {
-            if (typeof pop.hidePopover === 'function') {
-                try { pop.hidePopover(); } catch (_) {}
-            } else pop.classList.remove('is-open', ':popover-open');
+            closePop();
             window.CommandPalette?.show?.(window.__app?.getAppState?.() || 'game');
         });
         grid.appendChild(paletteBtn);

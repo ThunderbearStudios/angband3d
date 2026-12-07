@@ -203,7 +203,7 @@
             this.modalCoveringViewport = next;
         }
 
-        shouldRenderFrame(nowMs = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
+        shouldRenderFrame(nowMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()), overrideIdleMs = null) {
             const now = Number(nowMs);
             const isActive = now <= this.activeUntilMs;
 
@@ -216,8 +216,12 @@
                 return true;
             }
 
+            const rawOv = overrideIdleMs !== null && overrideIdleMs !== undefined ? overrideIdleMs : this.liquidIdleMs;
+            const effIdle = (Number.isFinite(rawOv) && rawOv > 0)
+                ? Math.min(this.idleIntervalMs, rawOv)
+                : this.idleIntervalMs;
             const baselineMs = Math.max(this.lastRenderMs, this.activeUntilMs);
-            if ((now - baselineMs) >= this.idleIntervalMs) {
+            if ((now - baselineMs) >= effIdle) {
                 this.lastRenderMs = now;
                 return true;
             }

@@ -420,7 +420,8 @@ async function runTests() {
     assert(vowBeat.prose.includes('Beren'), 'resolveVowConsequenceBeat must weave hero name into vow prose');
 
     // WS29 & WS30: 3D Perf, Procedural Foley & Server Async I/O
-    assert(dungeon3dJs.includes('_tmpLightningVec'), 'dungeon3d.js must reuse _tmpLightningVec in lightning loop');
+    const d3dVfxJs = fs.readFileSync(path.join(__dirname, '../public/js/dungeon3d-vfx.js'), 'utf8');
+    assert(dungeon3dJs.includes('_tmpLightningVec') || d3dVfxJs.includes('_tmpLightningVec'), 'dungeon3d/vfx must reuse _tmpLightningVec in lightning loop');
     const d3dTacticalJs = fs.readFileSync(path.join(__dirname, '../public/js/dungeon3d-tactical.js'), 'utf8');
     assert(dungeon3dJs.includes('_emissiveMaterials') || d3dTacticalJs.includes('_emissiveMaterials'), 'dungeon3d/tactical must cache _emissiveMaterials on hit flash');
     assert(audioJs.includes('playParchmentTurn(') && audioJs.includes('playAnvilStrike(') && audioJs.includes('playKotoPluck('), 'audio.js must provide realm foley cues');

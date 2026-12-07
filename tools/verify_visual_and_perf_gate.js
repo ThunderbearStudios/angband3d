@@ -75,12 +75,18 @@ async function openCdpBrowser(width, height) {
         `--user-data-dir=${chromeProfile}`
     ], { stdio: 'ignore' });
 
-    await sleep(1400);
-    const tabRes = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: 'PUT' });
-    if (!tabRes.ok) {
-        chrome.kill();
-        fs.rmSync(chromeProfile, { recursive: true, force: true });
-        throw new Error('Failed to open CDP target');
+    let tabRes = null;
+    for (let attempt = 0; attempt < 20; attempt++) {
+        await sleep(300);
+        try {
+            const r = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: 'PUT' });
+            if (r.ok) { tabRes = r; break; }
+        } catch (_) {}
+    }
+    if (!tabRes) {
+        try { chrome.kill(); } catch (_) {}
+        try { fs.rmSync(chromeProfile, { recursive: true, force: true }); } catch (_) {}
+        throw new Error(`Failed to open CDP target on port ${cdpPort}`);
     }
     const target = await tabRes.json();
     const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -242,7 +248,7 @@ async function main() {
                     const u = reqMap.get(m.params.requestId) || '';
                     const bytes = m.params.encodedDataLength || 0;
                     if (!u.includes('/assets/audio/sfx/') && /\.(?:mp3|ogg)(?:\?|$)/i.test(u)) musicBytes += bytes;
-                    else if (/\/assets\/models\/.*\.glb(?:\?|$)/i.test(u)) monsterGlbBytes += bytes;
+                    else if (/\/assets\/models\//i.test(u)) monsterGlbBytes += bytes;
                     else coreTransferBytes += bytes;
                 }
                 else if (m.method === 'Runtime.exceptionThrown') jsErrors.push(m.params?.exceptionDetails?.exception?.description || m.params?.exceptionDetails?.text || 'exception');
@@ -279,7 +285,7 @@ async function main() {
             assert(inPlay, 'Failed to enter active 3D play within 30s');
             for (let t = 0; t < 40; t++) {
                 await sleep(250);
-                const settled = await playCdp.evaluate(`Boolean(!window.gameSceneAssetsLoading && window.__app?.dungeon?._townArchGroup)`);
+                const settled = await playCdp.evaluate(`Boolean(!window.gameSceneAssetsLoading && window.__app?.dungeon?._townArchGroup && (!window.__app?.dungeon?._monster3DLoading || window.__app.dungeon._monster3DLoading.size === 0))`);
                 if (settled) break;
             }
             await sleep(500);
@@ -748,7 +754,7 @@ async function main() {
                 const depthEl = document.getElementById('val-depth')?.getBoundingClientRect();
                 const mmClose = document.getElementById('btn-minimap-close')?.getBoundingClientRect();
                 return {
-                    ...checkOverlaps(['top-right-bar', 'char-panel', 'minimap-container', 'hud-center-column', 'message-feed-window', 'chronicle-window']),
+                    ...checkOverlaps(['top-right-bar', 'char-panel', 'minimap-container', 'hud-center-column', 'message-feed-window', 'chronicle-window', 'yasd-compass-tape']),
                     menuBarH: menuBar ? Math.round(menuBar.height) : 0,
                     deckH: deck ? Math.round(deck.height) : 0,
                     depthClearOfClose: Boolean(depthEl && mmClose && depthEl.right <= mmClose.left + 1)
@@ -768,7 +774,7 @@ async function main() {
             await playCdp.evaluate(`(() => { window.__app?.hud?.applyHudScale?.(1.15); window.__syncMsgDockBottom?.(); window.__clampFloatingWindows?.(); })()`);
             await sleep(400);
             const scaled1280 = await playCdp.evaluate(`(() => {
-                const ids = ['top-right-bar', 'char-panel', 'minimap-container', 'hud-center-column', 'message-feed-window', 'chronicle-window'];
+                const ids = ['top-right-bar', 'char-panel', 'minimap-container', 'hud-center-column', 'message-feed-window', 'chronicle-window', 'yasd-compass-tape'];
                 const rects = {};
                 for (const id of ids) {
                     const el = document.getElementById(id);

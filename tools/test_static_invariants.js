@@ -60,6 +60,7 @@ const JS_FILES = [
     'server/public/js/terminal.js',
     'server/public/js/hud.js',
     'server/public/js/hud-layout.js',
+    'server/public/js/monster-atlas-resolver.js',
     'server/public/js/dungeon3d.js',
     'server/public/js/dungeon3d-tactical.js',
     'server/public/js/dungeon3d-town.js',

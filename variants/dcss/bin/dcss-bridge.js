@@ -607,6 +607,7 @@ class DCSSEngine extends UniversalCartridgeEngine {
             }
             const hostiles = (this.state.monsters || []).filter(m => m.hp > 0 && !m.isPet && !m.peaceful && this.state.map[m.y] && this.state.map[m.y][m.x] && this.state.map[m.y][m.x].inView);
             if (kit.aoe && hostiles.length > 0) {
+                this._pushVfxEvent('ball', 'holy_orb', p.x, p.y, hostiles[0].x, hostiles[0].y, 2);
                 for (const foe of hostiles.slice()) {
                     foe.hp -= kit.dmg;
                     if (foe.hp <= 0) this.handleMonsterKilled(foe);
@@ -614,10 +615,12 @@ class DCSSEngine extends UniversalCartridgeEngine {
                 this.addMessage(`${kit.title}: ${kit.powerName} blasts ${hostiles.length} visible foe(s) for ${kit.dmg} damage!`, 14);
             } else if (kit.dmg && hostiles.length > 0) {
                 hostiles.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+                this._pushVfxEvent('bolt', 'holy_orb', p.x, p.y, hostiles[0].x, hostiles[0].y, 0);
                 hostiles[0].hp -= kit.dmg;
                 this.addMessage(`${kit.title}: ${kit.powerName} strikes ${hostiles[0].race} for ${kit.dmg} damage!`, 14);
                 if (hostiles[0].hp <= 0) this.handleMonsterKilled(hostiles[0]);
             } else {
+                this._pushVfxEvent('invocation', 'holy_orb', p.x, p.y, p.x, p.y, 0);
                 this.addMessage(`${kit.title} empowers you with ${kit.powerName}!`, 14);
             }
             this.advanceTurn();
@@ -723,6 +726,12 @@ class DCSSEngine extends UniversalCartridgeEngine {
             isBoss: Boolean(m.isBoss),
             isNemesis: Boolean(m.isNemesis),
             townRole: m.townRole || null,
+            sleeping: Boolean(m.asleep || (m.energy != null && m.energy < -50)),
+            confused: Boolean(m.confused > 0),
+            fleeing: Boolean(m.fleeing || m.afraid),
+            poisoned: Boolean(m.poisoned > 0),
+            paralyzed: Boolean(m.paralyzed > 0),
+            hasted: Boolean(m.hasted > 0 || (m.speed != null && m.speed > 120)),
             esp: Boolean(espFlag),
             sensed: Boolean(sensedFlag)
         });

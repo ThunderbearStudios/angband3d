@@ -1,8 +1,8 @@
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const ffmpeg = 'C:\\msys64\\mingw64\\bin\\ffprobe.exe';
+const ffprobe = 'C:\\msys64\\mingw64\\bin\\ffprobe.exe';
 const audioDir = path.resolve('server/public/assets/audio/demo');
 
 const clips = [
@@ -28,8 +28,13 @@ const clips = [
 
 console.log('=== Verifying Exact Clip Durations ===');
 for (const c of clips) {
-    const file = path.join(audioDir, c.id + '.wav');
-    const out = execSync(`"${ffmpeg}" -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${file}"`).toString().trim();
+    const file = path.resolve(audioDir, c.id + '.wav');
+    const out = execFileSync(ffprobe, [
+        '-v', 'error',
+        '-show_entries', 'format=duration',
+        '-of', 'default=noprint_wrappers=1:nokey=1',
+        file
+    ], { shell: false }).toString().trim();
     c.duration = parseFloat(out);
     console.log(`${c.id}: ${c.duration.toFixed(2)}s`);
 }

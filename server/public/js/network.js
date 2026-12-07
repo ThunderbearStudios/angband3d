@@ -77,6 +77,8 @@ class GameNetwork {
         this.onPing = null;
         this.onStatus = null;
         this.onQueue = null;
+        this.onCommands = null;
+        this.onSpells = null;
         this.onOfflineCommand = null;
         this.isInQueue = false;
         this.manualDisconnect = true;
@@ -440,6 +442,13 @@ class GameNetwork {
                         }
                     }
                     if (this.onFrame) this.onFrame(msg);
+                } else if (msg.t === 'commands') {
+                    if (typeof window !== 'undefined' && window.ActionCatalog && typeof window.ActionCatalog.ingestBridgeCommands === 'function') {
+                        window.ActionCatalog.ingestBridgeCommands(msg);
+                    }
+                    if (this.onCommands) this.onCommands(msg);
+                } else if (msg.t === 'spells') {
+                    if (this.onSpells) this.onSpells(msg);
                 } else if ((msg.t === 'ok' && msg.detail === 'saved') || msg.t === 'saved') {
                     if (this._pendingSaveResolve) {
                         this._pendingSaveResolve();

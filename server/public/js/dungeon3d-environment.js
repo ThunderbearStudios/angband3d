@@ -96,20 +96,26 @@ function _createSpineLimbGeometry(spine, radialSegs, vScale = 1.6) {
     return geo;
 }
 
-function _createFoliageLobeGeometry(rx, ry, rz, cx, cy, cz, lonSegs, latSegs, seed) {
+function _createFoliageLobeGeometry(rx, ry, rz, cx, cy, cz, lonSegs, latSegs, seed, crownCenterY = 2.08) {
     const stride = lonSegs + 1, vertCount = (latSegs + 1) * stride;
     const pos = new Float32Array(vertCount * 3), norm = new Float32Array(vertCount * 3), uv = new Float32Array(vertCount * 2), col = new Float32Array(vertCount * 3);
     for (let j = 0; j <= latSegs; j++) {
-        const phi = (j / latSegs) * Math.PI, sinPhi = Math.sin(phi), cosPhi = Math.cos(phi), ao = 0.36 + 0.64 * Math.pow(0.5 + 0.5 * cosPhi, 0.85);
+        const phi = (j / latSegs) * Math.PI, sinPhi = Math.sin(phi), cosPhi = Math.cos(phi);
         for (let i = 0; i <= lonSegs; i++) {
             const theta = (i / lonSegs) * Math.PI * 2, ux = -Math.cos(theta) * sinPhi, uy = cosPhi, uz = Math.sin(theta) * sinPhi;
-            const lobe = 0.86 + 0.18 * Math.sin(theta * 3 + seed) * Math.sin(phi * 2 + seed * 0.5), vi = j * stride + i;
-            const px = cx + ux * rx * lobe, py = cy + uy * ry * lobe, pz = cz + uz * rz * lobe;
+            const lobe = 0.82 + 0.16 * Math.sin(theta * 3 + seed) * Math.sin(phi * 2 + seed * 0.5) + 0.09 * Math.cos(theta * 5 - seed * 0.7);
+            const px = cx + ux * rx * lobe, py = cy + uy * ry * lobe, pz = cz + uz * rz * lobe, vi = j * stride + i;
             pos[vi * 3] = px; pos[vi * 3 + 1] = py; pos[vi * 3 + 2] = pz;
-            const nx = ux * 0.65, ny = uy * 0.50 + 0.48, nz = uz * 0.65, nLen = Math.hypot(nx, ny, nz) || 1;
+            // Transferred smooth volumetric canopy normals (72% radial crown center + 28% lifted local) eliminate low-poly facets!
+            const gx = px, gy = (py - crownCenterY) * 1.15 + 0.25, gz = pz, gLen = Math.hypot(gx, gy, gz) || 1;
+            const lx = ux, ly = uy * 0.65 + 0.35, lz = uz, lLen = Math.hypot(lx, ly, lz) || 1;
+            const nx = (gx / gLen) * 0.72 + (lx / lLen) * 0.28, ny = (gy / gLen) * 0.72 + (ly / lLen) * 0.28, nz = (gz / gLen) * 0.72 + (lz / lLen) * 0.28;
+            const nLen = Math.hypot(nx, ny, nz) || 1;
             norm[vi * 3] = nx / nLen; norm[vi * 3 + 1] = ny / nLen; norm[vi * 3 + 2] = nz / nLen;
-            uv[vi * 2] = (px + pz) * 0.85; uv[vi * 2 + 1] = py * 0.95 + (px - pz) * 0.35;
-            col[vi * 3] = ao * 0.92; col[vi * 3 + 1] = ao; col[vi * 3 + 2] = ao * 0.82;
+            uv[vi * 2] = (i / lonSegs) * 2.5; uv[vi * 2 + 1] = (j / latSegs) * 2.5;
+            const distCore = Math.min(1.0, Math.hypot(px, (py - crownCenterY) * 0.9, pz) / 1.35);
+            const crownAo = (0.36 + 0.44 * Math.pow(0.5 + 0.5 * cosPhi, 0.78)) * (0.76 + 0.28 * distCore);
+            col[vi * 3] = crownAo * 0.91; col[vi * 3 + 1] = crownAo; col[vi * 3 + 2] = crownAo * 0.80;
         }
     }
     const indices = [];
@@ -120,46 +126,39 @@ function _createFoliageLobeGeometry(rx, ry, rz, cx, cy, cz, lonSegs, latSegs, se
     geo.setIndex(indices);
     return geo;
 }
-
 Dungeon3DProto.createBotanicalTreeTrunkGeometry = function createBotanicalTreeTrunkGeometry() {
-    const parts = [
-        _createSpineLimbGeometry([
-            { x: 0.0, y: 0.0, z: 0.0, r: 0.24, ao: 0.62 },
-            { x: 0.02, y: 0.36, z: 0.01, r: 0.15, ao: 0.78 },
-            { x: -0.02, y: 1.05, z: 0.02, r: 0.11, ao: 0.88 },
-            { x: 0.01, y: 1.68, z: -0.01, r: 0.075, ao: 0.94 }
-        ], 8)
-    ];
-    for (let b = 0; b < 3; b++) {
-        const ang = b * 2.0944 + 0.35;
-        const dx = Math.cos(ang), dz = Math.sin(ang);
+    const parts = [_createSpineLimbGeometry([
+        { x: 0.0, y: 0.0, z: 0.0, r: 0.30, ao: 0.52 },
+        { x: 0.02, y: 0.36, z: 0.01, r: 0.155, ao: 0.74 },
+        { x: -0.02, y: 1.05, z: 0.02, r: 0.115, ao: 0.86 },
+        { x: 0.01, y: 1.68, z: -0.01, r: 0.082, ao: 0.92 },
+        { x: -0.01, y: 2.26, z: 0.01, r: 0.044, ao: 0.96 }
+    ], 6)];
+    for (let b = 0; b < 4; b++) {
+        const ang = b * 1.5708 + 0.42, dx = Math.cos(ang), dz = Math.sin(ang);
         parts.push(_createSpineLimbGeometry([
-            { x: 0.0, y: 1.24 + b * 0.06, z: 0.0, r: 0.068, ao: 0.72 },
-            { x: dx * 0.28, y: 1.58 + b * 0.04, z: dz * 0.28, r: 0.044, ao: 0.84 },
-            { x: dx * 0.54, y: 1.90 + b * 0.05, z: dz * 0.54, r: 0.024, ao: 0.94 }
-        ], 5));
+            { x: 0.0, y: 1.24 + (b % 2) * 0.14, z: 0.0, r: 0.064, ao: 0.70 },
+            { x: dx * 0.32, y: 1.64 + b * 0.04, z: dz * 0.32, r: 0.040, ao: 0.82 },
+            { x: dx * 0.60, y: 2.04 + (b % 2) * 0.08, z: dz * 0.60, r: 0.018, ao: 0.94 }
+        ], 3));
     }
     return this._mergeBufferGeometries(parts);
 };
-
 Dungeon3DProto.createBotanicalTreeCanopyGeometry = function createBotanicalTreeCanopyGeometry() {
-    const parts = [
-        _createFoliageLobeGeometry(0.84, 0.66, 0.82, 0.0, 2.28, 0.0, 10, 5, 1.1),
-        _createFoliageLobeGeometry(0.56, 0.44, 0.56, 0.24, 2.52, -0.18, 6, 3, 7.3),
-        _createFoliageLobeGeometry(0.54, 0.42, 0.54, -0.22, 2.46, 0.20, 6, 3, 8.9)
-    ];
-    for (let b = 0; b < 3; b++) {
-        const ang = b * 2.0944 + 0.35;
-        parts.push(_createFoliageLobeGeometry(0.62, 0.46, 0.58, Math.cos(ang) * 0.46, 1.80 + (b % 2) * 0.12, Math.sin(ang) * 0.46, 8, 3, 2.3 + b));
+    const parts = [_createFoliageLobeGeometry(0.92, 0.76, 0.88, 0.04, 2.42, -0.02, 10, 5, 1.1, 2.08)];
+    for (let b = 0; b < 4; b++) {
+        const ang = b * 1.5708 + 0.42 + (b % 2) * 0.16;
+        parts.push(_createFoliageLobeGeometry(0.64, 0.48, 0.62, Math.cos(ang) * 0.56, 1.92 + (b % 2) * 0.22, Math.sin(ang) * 0.56, 6, 4, 2.3 + b * 1.4, 2.08));
     }
     return this._mergeBufferGeometries(parts);
 };
 
 Dungeon3DProto.createBotanicalBushGeometry = function createBotanicalBushGeometry() {
     return this._mergeBufferGeometries([
-        _createFoliageLobeGeometry(0.46, 0.40, 0.46, 0.0, 0.30, 0.0, 8, 4, 4.2),
-        _createFoliageLobeGeometry(0.34, 0.30, 0.34, 0.26, 0.22, -0.12, 6, 3, 5.1),
-        _createFoliageLobeGeometry(0.34, 0.30, 0.34, -0.24, 0.22, 0.14, 6, 3, 6.4)
+        _createFoliageLobeGeometry(0.52, 0.44, 0.50, 0.0, 0.30, 0.0, 9, 4, 4.2, 0.24),
+        _createFoliageLobeGeometry(0.38, 0.33, 0.38, 0.30, 0.24, -0.15, 6, 3, 5.1, 0.24),
+        _createFoliageLobeGeometry(0.38, 0.32, 0.36, -0.28, 0.23, 0.18, 6, 3, 6.4, 0.24),
+        _createFoliageLobeGeometry(0.30, 0.30, 0.30, 0.06, 0.46, 0.12, 6, 3, 8.1, 0.24)
     ]);
 };
 
@@ -251,84 +250,64 @@ Dungeon3DProto._loadPolyHavenEnvironmentModels = function _loadPolyHavenEnvironm
         geo.attributes.color.needsUpdate = true;
     };
 
-    // 1. Rock 07 Photogrammetry Granite Materials + Lightweight Sculpted Mountain & Rubble Meshes (0 multi-thousand-tri instanced bloat)
-    addGltfTask('/assets/polyhaven/models/rock_07/rock_07.gltf', (gltf) => {
-        const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-        if (!scene) return;
-        let diff = null, nor = null;
-        scene.traverse((c) => {
-            if (c.isMesh) {
-                if (c.material) {
-                    if (!diff && c.material.map) diff = c.material.map;
-                    if (!nor && c.material.normalMap) nor = c.material.normalMap;
-                }
-                if (c.geometry && typeof c.geometry.dispose === 'function') c.geometry.dispose();
-            }
-        });
-
-        const mkCrag = (rx, ry, rz, ox, oy, oz, rotY, radialSegs, heightSegs, seed) => {
-            const g = new THREE.CylinderGeometry(rx * 0.14, rx, ry, radialSegs, heightSegs);
-            g.translate(0, ry * 0.5, 0);
-            const p = g.attributes.position;
-            const col = new Float32Array(p.count * 3);
-            for (let i = 0; i < p.count; i++) {
-                const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
-                const t = Math.max(0, Math.min(1, vy / ry));
-                const ang = Math.atan2(vz, vx);
-                const jag = 0.78 + 0.28 * Math.sin(ang * 3.0 + seed) * Math.cos(t * Math.PI * 1.5 + seed * 0.5);
-                const pinch = (rz / Math.max(0.01, rx));
-                const sx = vx * jag, sy = vy * (0.94 + 0.10 * Math.cos(ang * 2.0 + t * 4.0 + seed)), sz = vz * jag * pinch;
-                const ca = Math.cos(rotY), sa = Math.sin(rotY);
-                p.setXYZ(i, sx * ca - sz * sa + ox, sy + oy, sx * sa + sz * ca + oz);
-                const ao = 0.36 + 0.58 * Math.pow(t, 0.7);
-                col[i * 3] = ao * 0.94; col[i * 3 + 1] = ao * 0.95; col[i * 3 + 2] = ao;
-            }
-            g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-            return g;
-        };
-
-        // 1a. Lightweight 3-boulder collapsed masonry rubble talus (~144 tris)
-        const rParts = [
-            mkCrag(0.46, 0.62, 0.40, -0.16, 0.0, 0.10, 0.4, 6, 2, 1.3),
-            mkCrag(0.36, 0.44, 0.34, 0.30, 0.0, -0.20, -0.7, 6, 2, 3.7),
-            mkCrag(0.34, 0.38, 0.30, -0.34, 0.0, -0.26, 1.4, 6, 2, 5.1)
-        ];
-        const rubbleGeo = this._mergeBufferGeometries(rParts);
-        for (const sg of rParts) sg.dispose();
-        rubbleGeo.computeVertexNormals();
-        if (this.rubbleMesh && this.rubbleMesh.geometry) this.rubbleMesh.geometry.dispose();
-        if (this.rubbleMesh) this.rubbleMesh.geometry = rubbleGeo;
-        if (this.rubbleMaterial && (diff || nor)) {
-            if (diff) { if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(diff, true); else diff.encoding = THREE.sRGBEncoding; diff._sharedTexture = true; this.rubbleMaterial.map = diff; }
-            if (nor) { nor._sharedTexture = true; this.rubbleMaterial.normalMap = nor; }
-            this.rubbleMaterial.needsUpdate = true;
-            this._hasPolyHavenRubbleTex = true;
+    const mkCrag = (rx, ry, rz, ox, oy, oz, rotY, radialSegs, heightSegs, seed, topFrac = 0.34) => {
+        const g = new THREE.CylinderGeometry(rx * topFrac, rx, ry, radialSegs, heightSegs);
+        g.translate(0, ry * 0.5, 0);
+        const p = g.attributes.position, uvAttr = g.attributes.uv;
+        const col = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count; i++) {
+            const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+            const t = Math.max(0, Math.min(1, vy / ry));
+            const ang = Math.atan2(vz, vx);
+            const jag = 0.82 + 0.22 * Math.sin(ang * 3.0 + seed) * Math.cos(t * Math.PI * 1.4 + seed * 0.5);
+            const pinch = (rz / Math.max(0.01, rx));
+            const sx = vx * jag, sy = vy * (0.94 + 0.08 * Math.cos(ang * 2.0 + t * 3.0 + seed)), sz = vz * jag * pinch;
+            const ca = Math.cos(rotY), sa = Math.sin(rotY);
+            const wx = sx * ca - sz * sa + ox, wz = sx * sa + sz * ca + oz;
+            p.setXYZ(i, wx, sy + oy, wz);
+            if (uvAttr) uvAttr.setXY(i, (wx + wz) * 0.45, sy * 0.55);
+            const ao = 0.40 + 0.52 * Math.pow(t, 0.7);
+            col[i * 3] = ao * 0.88; col[i * 3 + 1] = ao * 0.90; col[i * 3 + 2] = ao * 0.94;
         }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        return g;
+    };
 
-        // 1b. Sculpted Alpine Mountain Peaks (~128 tris/instance -> <80k total tris in Hengband Town)
-        const mParts = [
-            mkCrag(1.06, 3.85, 0.98, 0.0, 0.0, 0.0, 0.25, 7, 3, 2.1),
-            mkCrag(0.68, 2.35, 0.64, -0.44, 0.0, 0.36, -0.6, 5, 2, 4.9)
-        ];
-        const mountainGeo = this._mergeBufferGeometries(mParts);
-        for (const mg of mParts) mg.dispose();
-        applyRockAo(mountainGeo, 3.85);
-        mountainGeo.computeVertexNormals();
+    // 1a. Lightweight 3-boulder collapsed masonry rubble talus + 2K PolyHaven rock_boulder_cracked PBR
+    const rParts = [
+        mkCrag(0.48, 0.46, 0.42, -0.18, 0.0, 0.12, 0.4, 6, 2, 1.3, 0.62),
+        mkCrag(0.38, 0.34, 0.36, 0.30, 0.0, -0.18, -0.7, 6, 2, 3.7, 0.58),
+        mkCrag(0.35, 0.28, 0.32, -0.34, 0.0, -0.26, 1.4, 6, 2, 5.1, 0.60)
+    ];
+    const rubbleGeo = this._mergeBufferGeometries(rParts);
+    for (const sg of rParts) sg.dispose();
+    rubbleGeo.computeVertexNormals();
+    if (this.rubbleMesh && this.rubbleMesh.geometry) this.rubbleMesh.geometry.dispose();
+    if (this.rubbleMesh) this.rubbleMesh.geometry = rubbleGeo;
 
-        if (this.mountainMesh && this.mountainMesh.geometry) this.mountainMesh.geometry.dispose();
-        if (this.mountainMesh) this.mountainMesh.geometry = mountainGeo;
-        if (this.mountainMaterial && (diff || nor)) {
-            if (diff) { if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(diff, true); else diff.encoding = THREE.sRGBEncoding; diff._sharedTexture = true; this.mountainMaterial.map = diff; }
-            if (nor) { nor._sharedTexture = true; this.mountainMaterial.normalMap = nor; }
-            this.mountainMaterial.needsUpdate = true;
-            this._hasPolyHavenMountainTex = true;
-        }
-        this._lastTerrainSig = null;
-    });
-
+    // 1b. Sculpted Towering Alpine Mountain Crags + 2K PolyHaven cliff_side PBR
+    const mParts = [
+        mkCrag(1.24, 4.15, 1.18, 0.0, 0.0, 0.0, 0.25, 7, 3, 2.1, 0.42),
+        mkCrag(0.88, 2.95, 0.84, -0.46, 0.0, 0.38, -0.6, 6, 2, 4.9, 0.46),
+        mkCrag(0.80, 2.35, 0.76, 0.44, 0.0, -0.34, 1.1, 6, 2, 7.3, 0.48)
+    ];
+    const mountainGeo = this._mergeBufferGeometries(mParts);
+    for (const mg of mParts) mg.dispose();
+    applyRockAo(mountainGeo, 3.85);
+    mountainGeo.computeVertexNormals();
+    if (this.mountainMesh && this.mountainMesh.geometry) this.mountainMesh.geometry.dispose();
+    if (this.mountainMesh) this.mountainMesh.geometry = mountainGeo;
     const curEnvRealm = String(this.realm || '').toLowerCase();
-    if (!curEnvRealm || curEnvRealm === 'silq' || curEnvRealm === 'ryod') {
+    const isAngbandTown = (curEnvRealm === 'angband' && Number(this.lastDepth || 0) === 0);
+    if (!isAngbandTown && typeof this.ensurePbrSetReady === 'function') {
+        envTasks.push(this.ensurePbrSetReady('rock_boulder_cracked'));
+        envTasks.push(this.ensurePbrSetReady('cliff_side'));
+    }
+    this._lastTerrainSig = null;
+    if ((!curEnvRealm || curEnvRealm === 'silq' || curEnvRealm === 'ryod') && !this._forgeModelLoaded && !this._forgeModelLoading) {
+        this._forgeModelLoading = true;
         addGltfTask('/assets/models/items/Anvil_Log.gltf', (gltf) => {
+            this._forgeModelLoading = false;
             if (!gltf || !gltf.scene || !this.forgeMesh) return;
             gltf.scene.updateMatrixWorld(true);
             const geos = [];
@@ -366,6 +345,7 @@ Dungeon3DProto._loadPolyHavenEnvironmentModels = function _loadPolyHavenEnvironm
                 merged.computeVertexNormals();
                 if (this.forgeMesh.geometry) this.forgeMesh.geometry.dispose();
                 this.forgeMesh.geometry = merged;
+                this._forgeModelLoaded = true;
                 if (firstMap && this.forgeMaterial) {
                     if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(firstMap, true); else if (typeof THREE.sRGBEncoding !== 'undefined') firstMap.encoding = THREE.sRGBEncoding;
                     this.forgeMaterial.map = firstMap;
@@ -681,60 +661,30 @@ Dungeon3DProto.createVaultStonePillarGeometry = function createVaultStonePillarG
 };
 
 Dungeon3DProto._buildThresholdAndStorefrontGeos = function _buildThresholdAndStorefrontGeos(createMergedBoxGeometry) {
-    // Disjoint Storefront Stone Masonry (threshold, display plinths at x=±0.74, yTop=0.45, z=0.56, enclosed side/rear piers)
-    const shopStoneGeo = createMergedBoxGeometry([
-        { pos: [0, 0.05, 0.46], size: [1.04, 0.12, 0.96], color: [0.76, 0.72, 0.66] },
-        { pos: [-0.74, 0.225, 0.56], size: [0.42, 0.45, 0.44], color: [0.72, 0.68, 0.62] },
-        { pos: [0.74, 0.225, 0.56], size: [0.42, 0.45, 0.44], color: [0.72, 0.68, 0.62] },
-        { pos: [-0.90, 1.14, -0.35], size: [0.20, 2.28, 1.28], color: [0.64, 0.60, 0.55] },
-        { pos: [0.90, 1.14, -0.35], size: [0.20, 2.28, 1.28], color: [0.64, 0.60, 0.55] },
-        { pos: [0, 1.14, -0.52], size: [1.98, 2.28, 0.92], color: [0.64, 0.60, 0.55] }
-    ]);
-    // Open-vestibule stone variant when player/camera occupies shop threshold (back wall recessed to z=-0.95m)
-    const shopStoneOccupiedGeo = createMergedBoxGeometry([
-        { pos: [0, 0.05, 0.46], size: [1.04, 0.12, 0.96], color: [0.76, 0.72, 0.66] },
-        { pos: [0, 0.04, -0.46], size: [1.62, 0.10, 0.88], color: [0.68, 0.64, 0.58] },
-        { pos: [-0.76, 0.225, 0.58], size: [0.40, 0.45, 0.42], color: [0.72, 0.68, 0.62] },
-        { pos: [0.76, 0.225, 0.58], size: [0.40, 0.45, 0.42], color: [0.72, 0.68, 0.62] },
-        { pos: [0, 1.22, -0.95], size: [1.72, 2.44, 0.08], color: [0.48, 0.45, 0.42] }
-    ]);
-    // Disjoint Carved Oak Timber Archway (front portal at Z >= -0.02 so interior vestibule has 0 side-beam occlusion)
-    const shopFrameGeo = createMergedBoxGeometry([
-        { pos: [-0.86, 1.14, 0.16], size: [0.26, 2.28, 0.36], color: [0.42, 0.28, 0.16] },
-        { pos: [0.86, 1.14, 0.16], size: [0.26, 2.28, 0.36], color: [0.42, 0.28, 0.16] },
-        { pos: [0, 2.775, 0.0], size: [1.992, 0.51, 1.992], color: [0.38, 0.25, 0.14] },
-        { pos: [0, 2.44, -0.45], size: [1.992, 0.16, 1.08], color: [0.36, 0.24, 0.13] },
-        { pos: [-0.71, 1.205, 0.22], size: [0.08, 2.15, 0.24], color: [0.34, 0.22, 0.12] },
-        { pos: [0.71, 1.205, 0.22], size: [0.08, 2.15, 0.24], color: [0.34, 0.22, 0.12] },
-        { pos: [-0.54, 2.13, 0.22], size: [0.28, 0.11, 0.20], rotZ: 0.38, color: [0.34, 0.22, 0.12] },
-        { pos: [0.54, 2.13, 0.22], size: [0.28, 0.11, 0.20], rotZ: -0.38, color: [0.34, 0.22, 0.12] },
-        { pos: [-0.74, 1.96, 0.46], size: [0.06, 0.08, 0.24], color: [0.18, 0.17, 0.16] },
-        { pos: [0.74, 1.96, 0.46], size: [0.06, 0.08, 0.24], color: [0.18, 0.17, 0.16] },
-        { pos: [-0.71, 1.75, 0.06], size: [0.07, 0.14, 0.05], color: [0.18, 0.17, 0.16] },
-        { pos: [-0.71, 0.55, 0.06], size: [0.07, 0.14, 0.05], color: [0.18, 0.17, 0.16] }
-    ]);
-    // Clean Sloped Canopy seated at y=2.24..2.50m, z=0.10..0.86m below flush fascia lintel sign (y=2.74m)
-    const shopAwningGeo = createMergedBoxGeometry([
-        { pos: [0, 2.38, 0.48], size: [1.92, 0.07, 0.74], rotX: 0.26, color: [1.0, 1.0, 1.0] },
-        { pos: [0, 2.27, 0.84], size: [1.92, 0.08, 0.04], color: [0.92, 0.85, 0.70] },
-        { pos: [-0.82, 2.05, 0.42], size: [0.09, 0.52, 0.09], rotX: -0.60, color: [0.36, 0.23, 0.13] },
-        { pos: [0.82, 2.05, 0.42], size: [0.09, 0.52, 0.09], rotX: -0.60, color: [0.36, 0.23, 0.13] }
-    ]);
-    // Shop Door Leaf with iron straps & latch UV-mapped cleanly to dark forged-iron region (0 squashed shields!)
-    const shopDoorGeo = createMergedBoxGeometry([
-        { pos: [0, 1.15, 0.05], size: [1.40, 2.20, 0.10] },
-        { pos: [0, 1.75, 0.06], size: [1.36, 0.11, 0.13], uvRect: [0.08, 0.175, 0.92, 0.22] },
-        { pos: [0, 0.55, 0.06], size: [1.36, 0.11, 0.13], uvRect: [0.08, 0.175, 0.92, 0.22] },
-        { pos: [0.45, 1.10, 0.11], size: [0.10, 0.16, 0.05], uvRect: [0.18, 0.175, 0.30, 0.22] }
-    ]);
-    // Town horizontal bands proud of 2.00m wall face + continuous full-height corner post (zero floating gap)
+    const TownMod = (typeof window !== 'undefined' && window.Dungeon3DTown) || null;
+    const sf = (TownMod && typeof TownMod.buildStorefrontGeometries === 'function')
+        ? TownMod.buildStorefrontGeometries(createMergedBoxGeometry)
+        : {
+            shopStoneGeo: createMergedBoxGeometry([{ pos: [0, 0.05, 0.46], size: [1.04, 0.12, 0.96], color: [0.76, 0.72, 0.66] }, { pos: [0, 1.14, -0.52], size: [1.98, 2.28, 0.92], color: [0.64, 0.60, 0.55] }]),
+            shopStoneOccupiedGeo: createMergedBoxGeometry([{ pos: [0, 0.05, 0.46], size: [1.04, 0.12, 0.96], color: [0.76, 0.72, 0.66] }, { pos: [0, 1.22, -0.95], size: [1.72, 2.44, 0.08], color: [0.48, 0.45, 0.42] }]),
+            shopFrameGeo: createMergedBoxGeometry([{ pos: [-0.86, 1.14, 0.16], size: [0.26, 2.28, 0.36], color: [0.42, 0.28, 0.16] }, { pos: [0.86, 1.14, 0.16], size: [0.26, 2.28, 0.36], color: [0.42, 0.28, 0.16] }, { pos: [0, 2.775, 0.0], size: [1.992, 0.51, 1.992], color: [0.38, 0.25, 0.14] }]),
+            shopAwningGeo: createMergedBoxGeometry([{ pos: [0, 2.38, 0.48], size: [1.94, 0.07, 0.78], rotX: 0.26, color: [1.0, 1.0, 1.0] }]),
+            shopDoorGeo: createMergedBoxGeometry([{ pos: [0, 1.15, 0.05], size: [1.40, 2.20, 0.10] }]),
+            specialShopDoorGeo: createMergedBoxGeometry([{ pos: [0, 1.16, 0], size: [1.44, 2.30, 0.14], color: [0.76, 0.56, 0.38] }])
+        };
+    const { shopStoneGeo, shopStoneOccupiedGeo, shopFrameGeo, shopAwningGeo, shopDoorGeo, specialShopDoorGeo } = sf;
+    // Sculpted Town Oak Sill Beam (slimmer chamfered timber), Mid-Rail & Projecting Eave Plate + Chamfered Corner Posts w/ Stone Quoins
     const townTimberGeo = createMergedBoxGeometry([
-        { pos: [0, 0.125, 0], size: [2.024, 0.24, 2.024], color: [0.46, 0.44, 0.42] },
-        { pos: [0, 1.580, 0], size: [2.024, 0.14, 2.024], color: [0.34, 0.31, 0.28] },
-        { pos: [0, 2.950, 0], size: [2.032, 0.18, 2.032], color: [0.32, 0.29, 0.27] }
+        { pos: [0, 0.70, 0], size: [2.044, 0.075, 2.044], color: [0.30, 0.25, 0.21] },
+        { pos: [0, 1.58, 0], size: [2.036, 0.085, 2.036], color: [0.33, 0.28, 0.24] },
+        { pos: [0, 2.86, 0], size: [2.052, 0.095, 2.052], color: [0.29, 0.25, 0.21] },
+        { pos: [0, 2.96, 0], size: [2.085, 0.075, 2.085], color: [0.26, 0.22, 0.19] }
     ]);
     const townCornerPostGeo = createMergedBoxGeometry([
-        { pos: [0, 1.50, 0], size: [0.18, 3.00, 0.18], color: [0.32, 0.29, 0.27] }
+        { pos: [0, 1.80, 0], size: [0.15, 2.34, 0.15], rotY: 0.785, color: [0.30, 0.25, 0.21] },
+        { pos: [0, 2.84, 0], size: [0.24, 0.18, 0.24], rotY: 0.785, color: [0.27, 0.23, 0.20] },
+        { pos: [0, 2.58, 0], size: [0.10, 0.44, 0.18], rotX: 0.70, color: [0.28, 0.24, 0.21] },
+        { pos: [0, 2.58, 0], size: [0.18, 0.44, 0.10], rotZ: -0.70, color: [0.28, 0.24, 0.21] }
     ]);
     // Occupied Up-Stair cutaway (low carved stairwell perimeter curb/plinth y <= 0.22m; ceiling shaft collar emitted at y >= tileCeilH)
     const stairsUpOccupiedGeo = createMergedBoxGeometry([
@@ -760,7 +710,7 @@ Dungeon3DProto._buildThresholdAndStorefrontGeos = function _buildThresholdAndSto
         { type: 'cylinder', rTop: 0.68, rBottom: 0.68, height: 0.04, segments: 16, pos: [0, 0.13, 0], color: [0.28, 0.84, 0.98] }
     ]);
     return {
-        shopStoneGeo, shopStoneOccupiedGeo, shopFrameGeo, shopAwningGeo, shopDoorGeo,
+        shopStoneGeo, shopStoneOccupiedGeo, shopFrameGeo, shopAwningGeo, shopDoorGeo, specialShopDoorGeo,
         townTimberGeo, townCornerPostGeo, stairsUpOccupiedGeo, altarOccupiedGeo, fountainOccupiedGeo
     };
 };

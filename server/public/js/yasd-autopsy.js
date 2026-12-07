@@ -115,8 +115,13 @@
         return toA !== 0 ? `${acTot} (${toA > 0 ? '+' : ''}${toA})` : `${acTot}`;
     }
 
+    function isAutopsyEnabled() {
+        const flags = root && root.YASD_FLAGS;
+        return !flags || flags.YASD_AUTOPSY_10TURN !== false;
+    }
+
     function recordFrame(frame, realm) {
-        if (!frame || !frame.player) return;
+        if (!isAutopsyEnabled() || !frame || !frame.player) return;
         const p = frame.player;
         const r = String(realm || frame.realm || 'angband').toLowerCase();
         const heroKey = `${r}:${p.name || 'Hero'}:${p.race || ''}:${p.class || ''}`;
@@ -647,6 +652,7 @@
     }
 
     function renderDeathAutopsy(frame, summary, realm) {
+        if (!isAutopsyEnabled()) return null;
         const diag = diagnoseDeath(frame, summary, realm);
         if (typeof document === 'undefined') return diag;
 

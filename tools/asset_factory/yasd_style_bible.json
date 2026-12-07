@@ -1,0 +1,82 @@
+{
+  "version": "1.0.0",
+  "architecture": "70-20-10 Realm Identity Architecture",
+  "art_direction": {
+    "style": "Grim Dark-Fantasy Realism",
+    "palette_anchors": [
+      "weathered forged iron",
+      "carved basalt & limestone",
+      "tarnished bronze & gold",
+      "aged oak & oiled leather"
+    ],
+    "forbidden": [
+      "cartoon cel shading",
+      "saturated plastic colors",
+      "modern sci-fi greebles"
+    ],
+    "meshy_prompt_prefix": "Dark fantasy medieval realism, physically plausible weathered PBR materials, crisp silhouette, high-detail normal relief, game-ready asset,",
+    "meshy_prompt_suffix": "no base stand, no floating fragments, clean manifold topology, muted grimdark palette"
+  },
+  "budgets": {
+    "town_vram_ceiling_mb": 42.0,
+    "disk_assets_ceiling_mb": 250.0,
+    "max_texture_dim": 2048,
+    "arch_kit_part_max_tris": 2000,
+    "arch_kit_shared_atlas_dim": 1024,
+    "standard_mob_max_tris": 4000,
+    "standard_mob_tex_dim": 512,
+    "hero_boss_max_tris": 6500,
+    "hero_boss_tex_dim": 1024,
+    "viewmodel_max_tris": 4500,
+    "viewmodel_tex_dim": 1024
+  },
+  "material_calibration": {
+    "stone_masonry": { "roughness_min": 0.72, "roughness_max": 0.92, "metalness": 0.04 },
+    "forged_iron":   { "roughness_min": 0.32, "roughness_max": 0.56, "metalness": 0.85 },
+    "tarnished_gold":{ "roughness_min": 0.22, "roughness_max": 0.42, "metalness": 0.92 },
+    "aged_oak":      { "roughness_min": 0.68, "roughness_max": 0.86, "metalness": 0.02 },
+    "organic_flesh": { "roughness_min": 0.52, "roughness_max": 0.82, "metalness": 0.02 }
+  },
+  "architectural_families": {
+    "iron_gothic": {
+      "label": "Iron & Ashlar Gothic",
+      "realms": ["angband", "nethack", "rogue"],
+      "kit_pieces": ["arch_door_hinged", "vault_pillar", "iron_sconce", "stone_stair_mouth"],
+      "trim_atlas": "arch_iron_gothic_1024"
+    },
+    "first_age_delve": {
+      "label": "First-Age Iron & Starlight Delve",
+      "realms": ["silq"],
+      "kit_pieces": ["basalt_arch_door", "fluted_obsidian_pillar", "star_brazier", "dwarven_forge_hearth"],
+      "trim_atlas": "arch_first_age_1024"
+    },
+    "sengoku_shogunate": {
+      "label": "Sengoku Timber & Lacquer Shogunate",
+      "realms": ["hengband", "frogcomposband"],
+      "kit_pieces": ["lacquer_torii_gate", "shogun_pillar", "stone_toro_lantern", "slatted_fortress_door"],
+      "trim_atlas": "arch_sengoku_1024"
+    },
+    "grotto_sanctum": {
+      "label": "Living Grotto & Marble Sanctum",
+      "realms": ["brogue", "dcss"],
+      "kit_pieces": ["root_grotto_arch", "crystal_grotto_lamp", "marble_sanctum_column", "ecumenical_altar_base"],
+      "trim_atlas": "arch_grotto_sanctum_1024"
+    },
+    "remix_all": {
+      "label": "RYOD Cross-Realm Remix",
+      "realms": ["ryod"],
+      "inherits": ["iron_gothic", "first_age_delve", "sengoku_shogunate", "grotto_sanctum"]
+    }
+  },
+  "realm_signatures": {
+    "angband":        { "family": "iron_gothic",       "anchors": ["morgoth_grond", "balrog_hero", "ancient_wyrm", "phial_galadriel"] },
+    "silq":           { "family": "first_age_delve",   "anchors": ["dwarven_forge", "iron_crown_pedestal", "carcharoth"] },
+    "hengband":       { "family": "sengoku_shogunate", "anchors": ["samurai_oni_hero", "katana_ofuda_rig", "serpent_of_chaos"] },
+    "frogcomposband": { "family": "sengoku_shogunate", "anchors": ["chaos_clockwork_portal", "eldritch_claws_vm", "eldritch_titan"] },
+    "nethack":        { "family": "iron_gothic",       "anchors": ["alignment_altar", "sokoban_boulder_sink", "mind_flayer"] },
+    "dcss":           { "family": "grotto_sanctum",    "anchors": ["ecumenical_altar", "orb_of_zot_pedestal", "pan_lord"] },
+    "brogue":         { "family": "grotto_sanctum",    "anchors": ["commutation_altar", "lever_cage", "bloated_horror"] },
+    "rogue":          { "family": "iron_gothic",       "anchors": ["gilded_chest", "jaw_bear_trap", "griffin_hero"] },
+    "ryod":           { "family": "remix_all",         "anchors": ["sovereign_forge_portal"] }
+  }
+}

@@ -1059,7 +1059,8 @@
             const overlay = d3d._flankArcsOverlay;
             if (!frame || (frame.phase && frame.phase !== 'play')) {
                 if (overlay && d3d._lastFlankSig !== '') {
-                    overlay.innerHTML = '';
+                    if (typeof overlay.replaceChildren === 'function') overlay.replaceChildren();
+                    else overlay.textContent = '';
                 }
                 d3d._lastFlankSig = '';
                 return;
@@ -1109,29 +1110,59 @@
             if (d3d._lastFlankSig === newFlankSig) return;
             d3d._lastFlankSig = newFlankSig;
 
-            // Update DOM Overlay (Zero GC: modify innerHTML only on signature change)
+            // Update DOM Overlay (Zero GC: modify DOM only on signature change, safe DOM construction)
             if (overlay) {
-                if (threats.length === 0) {
-                    overlay.innerHTML = '';
+                if (threats.length === 0 || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+                    if (typeof overlay.replaceChildren === 'function') overlay.replaceChildren();
+                    else overlay.textContent = '';
                 } else {
-                    let html = '';
+                    const frag = (typeof document.createDocumentFragment === 'function') ? document.createDocumentFragment() : null;
+                    const nodes = frag ? null : [];
                     for (let i = 0; i < threats.length; i++) {
                         const t = threats[i];
                         const col = t.isAdjacent ? 'rgba(239, 68, 68, 0.85)' : 'rgba(245, 158, 11, 0.70)';
                         const glow = t.isAdjacent ? '0 0 16px rgba(239, 68, 68, 0.9)' : '0 0 10px rgba(245, 158, 11, 0.7)';
+                        const arc = document.createElement('div');
+                        arc.style.position = 'absolute';
+                        arc.style.background = col;
+                        arc.style.boxShadow = glow;
                         // Map relative angle to screen edge
                         if (t.relAngle < -1.22 && t.relAngle >= -2.35) {
-                            // Left edge
-                            html += `<div style="position:absolute;left:0;top:30%;height:40%;width:8px;background:${col};box-shadow:${glow};border-radius:0 6px 6px 0;"></div>`;
+                            arc.style.left = '0';
+                            arc.style.top = '30%';
+                            arc.style.height = '40%';
+                            arc.style.width = '8px';
+                            arc.style.borderRadius = '0 6px 6px 0';
                         } else if (t.relAngle > 1.22 && t.relAngle <= 2.35) {
-                            // Right edge
-                            html += `<div style="position:absolute;right:0;top:30%;height:40%;width:8px;background:${col};box-shadow:${glow};border-radius:6px 0 0 6px;"></div>`;
+                            arc.style.right = '0';
+                            arc.style.top = '30%';
+                            arc.style.height = '40%';
+                            arc.style.width = '8px';
+                            arc.style.borderRadius = '6px 0 0 6px';
                         } else {
-                            // Rear bottom edge
-                            html += `<div style="position:absolute;bottom:0;left:25%;width:50%;height:8px;background:${col};box-shadow:${glow};border-radius:6px 6px 0 0;"></div>`;
+                            arc.style.bottom = '0';
+                            arc.style.left = '25%';
+                            arc.style.width = '50%';
+                            arc.style.height = '8px';
+                            arc.style.borderRadius = '6px 6px 0 0';
+                        }
+                        if (frag) frag.appendChild(arc);
+                        else nodes.push(arc);
+                    }
+                    if (frag) {
+                        if (typeof overlay.replaceChildren === 'function') overlay.replaceChildren(frag);
+                        else {
+                            overlay.textContent = '';
+                            if (typeof overlay.appendChild === 'function') overlay.appendChild(frag);
+                        }
+                    } else if (typeof overlay.replaceChildren === 'function') {
+                        overlay.replaceChildren(...nodes);
+                    } else {
+                        overlay.textContent = '';
+                        if (typeof overlay.appendChild === 'function') {
+                            for (let i = 0; i < nodes.length; i++) overlay.appendChild(nodes[i]);
                         }
                     }
-                    overlay.innerHTML = html;
                 }
             }
 
@@ -1891,7 +1922,7 @@
             const out = out4 || [0, 0, 0, 0];
             const r = String((d3d && d3d.realm) || 'angband').toLowerCase();
             const diagDoorSnap = (r === 'nethack' || r === 'rogue');
-            const baseBevel = outdoors ? 0.03 : 0.28;
+            const baseBevel = outdoors ? 0.06 : 0.28;
             // 0=NW(-1,-1), 1=NE(+1,-1), 2=SE(+1,+1), 3=SW(-1,+1)
             const signs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
             for (let i = 0; i < 4; i++) {
@@ -2368,6 +2399,10 @@
                     '    yasdInstShade = vColor.rgb;',
                     '#endif',
                     'float antiTileTone = mix(0.92, 1.08, yasdNoiseMacro * 0.65 + yasdNoiseDetail * 0.35);',
+                    '#ifdef YASD_IS_WALL',
+                    '    float wallMicro = sin(vWorldPos.x * 26.0 + vWorldPos.y * 19.0) * cos(vWorldPos.z * 23.0 - vWorldPos.y * 17.0) * 0.025;',
+                    '    antiTileTone += (yasdNoiseDetail - 0.5) * 0.08 + wallMicro;',
+                    '#endif',
                     'diffuseColor.rgb *= antiTileTone * yasdPomShadow;',
                     FowTex ? FowTex.getColorApplyGlsl() : ''
                 ].join('\n');
@@ -2531,18 +2566,22 @@
         syncWorldPbrUniforms(d3d, texSet) {
             if (!d3d || !d3d._ws81PbrMaterials) return;
             const rawGp = (texSet && texSet.geoProfile) || {};
+            const rLow = String(d3d.realm || 'angband').toLowerCase();
+            const isOutdoors = Number(d3d.lastDepth || 0) <= 0;
+            const outMoss = rLow === 'brogue' ? 0.36 : (rLow === 'frogcomposband' ? 0.22 : (rLow === 'hengband' ? 0.10 : (rLow === 'silq' ? 0.08 : 0.16)));
+            const outWet = (rLow === 'brogue' || rLow === 'nethack') ? 0.14 : (rLow === 'hengband' ? 0.03 : 0.08);
             const gp = {
                 isCavern: Boolean(rawGp.isCavern),
                 fixtureArchetype: String(rawGp.fixtureArchetype || 'iron_cresset'),
-                wetness: Number.isFinite(rawGp.wetness) ? rawGp.wetness : 0.0,
-                waterlineH: Number.isFinite(rawGp.waterlineH) ? rawGp.waterlineH : 0.55,
-                mossStrength: Number.isFinite(rawGp.mossStrength) ? rawGp.mossStrength : 0.0,
+                wetness: isOutdoors ? outWet : (Number.isFinite(rawGp.wetness) ? rawGp.wetness : 0.0),
+                waterlineH: isOutdoors ? 0.42 : (Number.isFinite(rawGp.waterlineH) ? rawGp.waterlineH : 0.55),
+                mossStrength: isOutdoors ? outMoss : (Number.isFinite(rawGp.mossStrength) ? rawGp.mossStrength : 0.0),
                 mossColor: rawGp.mossColor !== undefined ? rawGp.mossColor : 0x2e5829,
-                veinStrength: Number.isFinite(rawGp.veinStrength) ? rawGp.veinStrength : 0.0,
-                veinColor: rawGp.veinColor !== undefined ? rawGp.veinColor : 0xa68b5b,
+                veinStrength: (isOutdoors && rLow === 'silq') ? 0.28 : (Number.isFinite(rawGp.veinStrength) ? rawGp.veinStrength : 0.0),
+                veinColor: (isOutdoors && rLow === 'silq') ? 0x94d8f8 : (rawGp.veinColor !== undefined ? rawGp.veinColor : 0xa68b5b),
                 veinEmissive: rawGp.veinEmissive !== undefined ? rawGp.veinEmissive : 0x000000,
                 roughnessScale: Number.isFinite(rawGp.roughnessScale) ? rawGp.roughnessScale : 1.0,
-                pomScale: Number.isFinite(rawGp.pomScale) ? rawGp.pomScale : 0.028
+                pomScale: isOutdoors ? 0.028 : (Number.isFinite(rawGp.pomScale) ? rawGp.pomScale : 0.028)
             };
             d3d._currentGeoProfile = gp;
             const highGpu = this.isHighGpuTier(d3d);
@@ -2682,37 +2721,37 @@
             if (depth <= 0) {
                 if (r === 'hengband') {
                     const n = ['Eastern Overworld (Mount Fuji Foothills)', 'Eastern Overworld (Bamboo Forest Glade)', 'Eastern Overworld (Jingu Shrine Valley)', 'Eastern Overworld (Ancient Pine Sanctuary)'];
-                    return mk(n[sub], 0x19182c, 0x948aa3, 0.85, 0x19182c, 0.0035, 1.08, 0xffe099, 2.2, [0.85, 0.85, 0.88], [0.80, 0.78, 0.76], [0.70, 0.70, 0.75], 0.82, 0.80, { sunLight: true, sunEnergy: 1.05, sunColor: 0xffcfa0, fixtureArchetype: 'sengoku_lantern' });
+                    return mk(n[sub], 0x19182c, 0x948aa3, 0.36, 0x19182c, 0.0035, 1.02, 0xffe099, 2.2, [0.76, 0.76, 0.78], [0.43, 0.42, 0.41], [0.70, 0.70, 0.75], 0.88, 0.92, { sunLight: true, sunEnergy: 1.28, sunColor: 0xffcfa0, fixtureArchetype: 'sengoku_lantern' });
                 }
                 if (r === 'frogcomposband') {
                     const n = ['Wilderness Overworld (Verdant Meadow)', 'Wilderness Overworld (Whispering Woods)', 'Wilderness Overworld (Highland Moors)', 'Wilderness Overworld (Sunlit Dale)'];
-                    return mk(n[sub], 0x111a2e, 0x8f9eb8, 0.88, 0x111a2e, 0.003, 1.06, 0xffe0a6, 2.2, [0.88, 0.86, 0.82], [0.82, 0.80, 0.78], [0.70, 0.70, 0.75], 0.84, 0.82, { sunLight: true, sunEnergy: 1.10, sunColor: 0xffdfb2 });
+                    return mk(n[sub], 0x111a2e, 0x8f9eb8, 0.36, 0x111a2e, 0.003, 1.02, 0xffe0a6, 2.2, [0.78, 0.76, 0.72], [0.44, 0.43, 0.41], [0.70, 0.70, 0.75], 0.86, 0.88, { sunLight: true, sunEnergy: 1.32, sunColor: 0xffdfb2 });
                 }
                 if (r === 'silq') {
-                    return mk('Gates of Thangorodrim (Cold Northern Bastion)', 0x101829, 0x7688a6, 0.72, 0x101829, 0.0048, 1.04, 0xffc878, 2.3, [0.76, 0.78, 0.84], [0.70, 0.72, 0.76], [0.62, 0.64, 0.70], 0.82, 0.84, { sunLight: true, sunEnergy: 0.82, sunColor: 0xffcca0, fixtureArchetype: 'abyssal_brazier' });
+                    return mk('Gates of Thangorodrim (Cold Northern Bastion)', 0x101829, 0x7688a6, 0.36, 0x101829, 0.0048, 1.04, 0xffc878, 2.3, [0.74, 0.76, 0.82], [0.44, 0.46, 0.50], [0.62, 0.64, 0.70], 0.84, 0.88, { sunLight: true, sunEnergy: 1.26, sunColor: 0xffcca0, fixtureArchetype: 'abyssal_brazier' });
                 }
                 if (r === 'nethack') {
-                    return mk('Dungeons of Doom Threshold', 0x141a2b, 0x8892ad, 0.82, 0x141a2b, 0.0038, 1.05, 0xffd28a, 2.2, [0.84, 0.82, 0.78], [0.78, 0.76, 0.72], [0.68, 0.68, 0.72], 0.82, 0.82, { sunLight: true, sunEnergy: 0.95, sunColor: 0xffd6a5 });
+                    return mk('Dungeons of Doom Threshold', 0x141a2b, 0x8892ad, 0.36, 0x141a2b, 0.0038, 1.02, 0xffd28a, 2.2, [0.78, 0.76, 0.72], [0.44, 0.43, 0.40], [0.68, 0.68, 0.72], 0.86, 0.88, { sunLight: true, sunEnergy: 1.30, sunColor: 0xffd6a5 });
                 }
                 if (r === 'dcss') {
-                    return mk('Dungeon Approach (Orb Expedition Camp)', 0x12192a, 0x8490ab, 0.82, 0x12192a, 0.0038, 1.05, 0xffcf88, 2.2, [0.83, 0.83, 0.85], [0.78, 0.78, 0.80], [0.68, 0.70, 0.74], 0.80, 0.80, { sunLight: true, sunEnergy: 0.96, sunColor: 0xffd6a5 });
+                    return mk('Dungeon Approach (Orb Expedition Camp)', 0x12192a, 0x8490ab, 0.36, 0x12192a, 0.0038, 1.02, 0xffcf88, 2.2, [0.77, 0.77, 0.79], [0.44, 0.44, 0.45], [0.68, 0.70, 0.74], 0.86, 0.88, { sunLight: true, sunEnergy: 1.30, sunColor: 0xffd6a5 });
                 }
                 if (r === 'brogue') {
-                    return mk('Cavern Mouth (Moonlit Fern Glade)', 0x0e1c26, 0x78989c, 0.80, 0x0e1c26, 0.0042, 1.05, 0x7ef2c8, 2.1, [0.78, 0.84, 0.80], [0.72, 0.80, 0.74], [0.64, 0.70, 0.68], 0.84, 0.84, { sunLight: true, sunEnergy: 0.90, sunColor: 0xc8e4f0, fixtureArchetype: 'bio_crystal' });
+                    return mk('Cavern Mouth (Sunlit Fern Glade)', 0x0e1c26, 0x78989c, 0.38, 0x0e1c26, 0.0042, 1.02, 0x7ef2c8, 2.1, [0.74, 0.80, 0.76], [0.42, 0.48, 0.44], [0.64, 0.70, 0.68], 0.86, 0.88, { sunLight: true, sunEnergy: 1.28, sunColor: 0xffe4b8, fixtureArchetype: 'bio_crystal' });
                 }
                 if (r === 'rogue') {
-                    return mk('Citadel of Doom Gatehouse', 0x161926, 0x8c8ea6, 0.80, 0x161926, 0.0040, 1.05, 0xffc470, 2.3, [0.84, 0.80, 0.74], [0.78, 0.74, 0.68], [0.66, 0.64, 0.62], 0.84, 0.84, { sunLight: true, sunEnergy: 0.92, sunColor: 0xffcfa0 });
+                    return mk('Citadel of Doom Gatehouse', 0x161926, 0x8c8ea6, 0.36, 0x161926, 0.0040, 1.02, 0xffc470, 2.3, [0.78, 0.74, 0.68], [0.43, 0.42, 0.39], [0.66, 0.64, 0.62], 0.86, 0.88, { sunLight: true, sunEnergy: 1.30, sunColor: 0xffcfa0 });
                 }
                 if (r === 'ryod') {
-                    return mk('Sovereign Realm Overworld', 0x14192c, 0x8894b2, 0.84, 0x14192c, 0.0036, 1.06, 0xffd894, 2.2, [0.85, 0.84, 0.86], [0.79, 0.78, 0.80], [0.68, 0.68, 0.74], 0.82, 0.82, { sunLight: true, sunEnergy: 1.00, sunColor: 0xffdab0 });
+                    return mk('Sovereign Realm Overworld', 0x14192c, 0x8894b2, 0.37, 0x14192c, 0.0036, 1.02, 0xffd894, 2.2, [0.78, 0.77, 0.80], [0.44, 0.43, 0.45], [0.68, 0.68, 0.74], 0.86, 0.88, { sunLight: true, sunEnergy: 1.32, sunColor: 0xffdab0 });
                 }
                 const towns = [
-                    { n: 'Town (Hobbiton Shire)', bg: 0x151d2e, amb: 0x8892b0, fog: 0x151d2e, wc: [0.85, 0.83, 0.80], fc: [0.80, 0.78, 0.75] },
-                    { n: 'Town (Bree Crossroads)', bg: 0x181d29, amb: 0x8b90a2, fog: 0x181d29, wc: [0.80, 0.77, 0.73], fc: [0.75, 0.73, 0.70] },
-                    { n: 'Town (Gondor Outpost)', bg: 0x121b2c, amb: 0x8694b4, fog: 0x121b2c, wc: [0.88, 0.88, 0.90], fc: [0.83, 0.84, 0.86] },
-                    { n: 'Town (Rivendell Sanctuary)', bg: 0x102026, amb: 0x7e9e9c, fog: 0x102026, wc: [0.82, 0.86, 0.83], fc: [0.78, 0.82, 0.79] }
+                    { n: 'Town (Hobbiton Shire)', bg: 0x151d2e, amb: 0x8892b0, fog: 0x151d2e, wc: [0.78, 0.75, 0.72], fc: [0.43, 0.41, 0.39] },
+                    { n: 'Town (Bree Crossroads)', bg: 0x181d29, amb: 0x8b90a2, fog: 0x181d29, wc: [0.74, 0.71, 0.67], fc: [0.42, 0.40, 0.38] },
+                    { n: 'Town (Gondor Outpost)', bg: 0x121b2c, amb: 0x8694b4, fog: 0x121b2c, wc: [0.80, 0.80, 0.82], fc: [0.44, 0.45, 0.47] },
+                    { n: 'Town (Rivendell Sanctuary)', bg: 0x102026, amb: 0x7e9e9c, fog: 0x102026, wc: [0.76, 0.80, 0.77], fc: [0.43, 0.45, 0.44] }
                 ][sub];
-                return mk(towns.n, towns.bg, towns.amb, 0.85, towns.fog, 0.0038, 1.05, 0xffdc99, 1.8, towns.wc, towns.fc, [0.70, 0.70, 0.72], 0.84, 0.82, { sunLight: true, sunEnergy: 1.05, sunColor: 0xffd9a0 });
+                return mk(towns.n, towns.bg, towns.amb, 0.36, towns.fog, 0.0038, 1.02, 0xffdc99, 1.8, towns.wc, towns.fc, [0.70, 0.70, 0.72], 0.88, 0.90, { sunLight: true, sunEnergy: 1.30, sunColor: 0xffd9a0 });
             }
 
             // Subterranean 9-Realm & Multi-Branch Profiles (Moody Chiaroscuro: ambientEnergy 0.16..0.19)
@@ -2750,7 +2789,7 @@
                 } else if (br.includes('castle') || br.includes('knox') || (depth >= 20 && depth <= 25)) {
                     profile = mk('The Castle Stronghold', 0x07090f, 0x4e5870, 0.17, 0x0a0d15, 0.012, 1.12, 0xffc266, 2.6, [0.76, 0.77, 0.80], [0.70, 0.71, 0.75], [0.56, 0.58, 0.62], 0.70, 0.76, { fixtureArchetype: 'sanctuary_brass' });
                 } else {
-                    profile = mk('The Dungeons of Doom', 0x07080d, 0x4c5468, 0.17, 0x0a0c13, 0.012, 1.12, 0xffb35c, 2.6, [0.75, 0.73, 0.69], [0.68, 0.66, 0.62], [0.54, 0.53, 0.50], 0.78, 0.82, { fixtureArchetype: 'iron_cresset' });
+                    profile = mk('The Dungeons of Doom', 0x090806, 0x5c5348, 0.17, 0x0d0b09, 0.012, 1.12, 0xffbe68, 2.6, [0.78, 0.74, 0.67], [0.72, 0.68, 0.61], [0.58, 0.54, 0.49], 0.78, 0.82, { fixtureArchetype: 'iron_cresset' });
                 }
             } else if (r === 'dcss') {
                 if (br.includes('temple') || br.includes('elf') || br.includes('vault')) {
@@ -2764,7 +2803,7 @@
                 } else if (br.includes('depth') || depth >= 14) {
                     profile = mk('The Depths', 0x060810, 0x46526e, 0.17, 0x090c17, 0.013, 1.14, 0xffaa55, 2.7, [0.68, 0.70, 0.76], [0.62, 0.64, 0.70], [0.48, 0.50, 0.58], 0.74, 0.80, { fixtureArchetype: 'iron_cresset' });
                 } else {
-                    profile = mk('DCSS Subterranean Dungeon', 0x060810, 0x465470, 0.16, 0x080b14, 0.013, 1.12, 0xffab52, 2.25, [0.56, 0.60, 0.68], [0.54, 0.57, 0.64], [0.44, 0.46, 0.54], 0.78, 0.82, { fixtureArchetype: 'iron_cresset' });
+                    profile = mk('DCSS Subterranean Dungeon', 0x050a0c, 0x42615c, 0.17, 0x071012, 0.013, 1.13, 0x6ee7b7, 2.35, [0.56, 0.68, 0.64], [0.52, 0.64, 0.60], [0.42, 0.50, 0.48], 0.76, 0.82, { fixtureArchetype: 'iron_cresset' });
                 }
             } else if (r === 'brogue') {
                 if (depth <= 10) {
@@ -2778,7 +2817,7 @@
                 }
             } else if (r === 'rogue') {
                 if (depth <= 9) {
-                    profile = mk('Dungeons of Doom (Amber Torch Halls)', 0x07070c, 0x4c4c60, 0.16, 0x090910, 0.013, 1.12, 0xffab47, 2.25, [0.58, 0.60, 0.66], [0.54, 0.56, 0.62], [0.44, 0.46, 0.52], 0.80, 0.84, { fixtureArchetype: 'iron_cresset' });
+                    profile = mk('Dungeons of Doom (Amber Torch Halls)', 0x0a0704, 0x5c4a38, 0.17, 0x0f0a05, 0.013, 1.12, 0xff9838, 2.40, [0.72, 0.64, 0.52], [0.66, 0.58, 0.47], [0.52, 0.46, 0.38], 0.80, 0.84, { fixtureArchetype: 'iron_cresset' });
                 } else if (depth <= 18) {
                     profile = mk('Mazes of Menace', 0x06080e, 0x485268, 0.17, 0x090c14, 0.013, 1.13, 0xff9f43, 2.5, [0.60, 0.62, 0.68], [0.56, 0.58, 0.64], [0.46, 0.48, 0.54], 0.76, 0.82, { fixtureArchetype: 'iron_cresset' });
                 } else {
@@ -2786,7 +2825,7 @@
                 }
             } else if (r === 'silq') {
                 if (depth <= 6) {
-                    profile = mk('Guardrooms of Angband', 0x06080d, 0x465266, 0.16, 0x080b12, 0.013, 1.12, 0xffab52, 2.25, [0.56, 0.60, 0.68], [0.52, 0.56, 0.62], [0.42, 0.46, 0.52], 0.80, 0.84, { fixtureArchetype: 'iron_cresset' });
+                    profile = mk('Guardrooms of Angband', 0x050912, 0x485e78, 0.16, 0x070c18, 0.013, 1.12, 0xf2dcc2, 2.30, [0.58, 0.68, 0.78], [0.52, 0.62, 0.72], [0.42, 0.50, 0.60], 0.78, 0.84, { fixtureArchetype: 'iron_cresset' });
                 } else if (depth <= 13) {
                     profile = mk('Cold Iron Forges of Thangorodrim', 0x080607, 0x59423c, 0.16, 0x0d090a, 0.014, 1.14, 0xff8438, 2.7, [0.66, 0.58, 0.56], [0.60, 0.52, 0.50], [0.46, 0.40, 0.38], 0.76, 0.84, { fixtureArchetype: 'abyssal_brazier' });
                 } else if (depth <= 19) {
@@ -2808,7 +2847,7 @@
                 }
             } else if (r === 'frogcomposband') {
                 if (depth <= 14) {
-                    profile = mk('Barrow-Downs & Stronghold Cellars', 0x06080e, 0x48566c, 0.16, 0x090c14, 0.013, 1.12, 0xffab52, 2.25, [0.54, 0.60, 0.68], [0.52, 0.56, 0.63], [0.42, 0.46, 0.52], 0.78, 0.82, { fixtureArchetype: 'iron_cresset' });
+                    profile = mk('Barrow-Downs & Stronghold Cellars', 0x060a08, 0x4a5e4e, 0.16, 0x080f0a, 0.013, 1.12, 0xfbbf24, 2.35, [0.60, 0.68, 0.56], [0.54, 0.62, 0.50], [0.44, 0.50, 0.42], 0.78, 0.82, { fixtureArchetype: 'iron_cresset' });
                 } else if (depth <= 30) {
                     profile = mk('Orc Caves & Morannon Tunnels', 0x090705, 0x5e4a38, 0.17, 0x0d0a07, 0.014, 1.13, 0xff9940, 2.7, [0.72, 0.62, 0.52], [0.64, 0.56, 0.46], [0.50, 0.44, 0.36], 0.84, 0.88, { fixtureArchetype: 'iron_cresset' });
                 } else if (depth <= 48) {
@@ -3068,6 +3107,10 @@
                 if (d3d.wallTorchMesh) d3d.wallTorchMesh.geometry = d3d._wallFixtureGeos[key];
                 if (d3d.wallTorchFlameMesh) d3d.wallTorchFlameMesh.geometry = d3d._wallFixtureFlameGeos[key];
             }
+            const inOutdoors = Boolean(d3d._lastOutdoors || (d3d.lastFrame && d3d.lastFrame.map && d3d.lastFrame.map.outdoors));
+            if (d3d._lastOutdoors === false && !inOutdoors && typeof window !== 'undefined' && window.Dungeon3DRealmKits && typeof window.Dungeon3DRealmKits.syncWallFixture === 'function') {
+                window.Dungeon3DRealmKits.syncWallFixture(d3d, key);
+            }
             const fm = d3d.wallTorchFlameMaterial;
             if (fm && fm.uniforms) {
                 const u = fm.uniforms;
@@ -3157,13 +3200,15 @@
                         const adjIsRoom = (d3d._levelRoomCeilCache && d3d._levelMemW === w)
                             ? (d3d._levelRoomCeilCache[tny * w + tnx] >= 4.1)
                             : (((d3d.getFlagAt(map, tnx, tny) >> 2) & 0x3) === 2);
-                        if (!adjIsRoom) continue;
+                        // Allow both lit rooms AND evenly spaced straight corridor faces so tunnels aren't pitch-black voids
+                        if (!adjIsRoom && ((x * 13 + y * 29) & 1) !== 0) continue;
 
-                        // Keep >= 2 tiles clear of stairs (5,6), doors (2,3,4), and Sil-Q Sunlight (feat 25)
+                        // Keep >= 1 tile clear of stairs (5,6), doors (2,3,4), and Sil-Q Sunlight (feat 25)
                         let clear = true;
-                        for (let oy = -2; oy <= 2 && clear; oy++) {
-                            for (let ox = -2; ox <= 2; ox++) {
-                                if (ox * ox + oy * oy > 4) continue;
+                        const guardR = adjIsRoom ? 2 : 1;
+                        for (let oy = -guardR; oy <= guardR && clear; oy++) {
+                            for (let ox = -guardR; ox <= guardR; ox++) {
+                                if (ox * ox + oy * oy > guardR * guardR) continue;
                                 const cx = x + ox, cy = y + oy;
                                 if (cx < 0 || cx >= w || cy < 0 || cy >= h) continue;
                                 const rawF = d3d.getFeatAt(map, cx, cy);
@@ -3705,10 +3750,8 @@
             if (d3d._setDressingInitStarted) return;
             d3d._setDressingInitStarted = true;
             const specs = [
-                { url: '/assets/models/props/Barrel.gltf', targetH: 0.76, color: 0x8b6239 },
-                { url: '/assets/models/props/Crate_Wooden.gltf', targetH: 0.70, color: 0x7c5832 },
-                { url: '/assets/models/props/CandleStick_Triple.gltf', targetH: 0.82, color: 0xcaa24c },
-                { url: '/assets/models/props/bone_A.gltf', targetH: 0.34, color: 0xd6d3c8 }
+                { url: '/assets/models/props/CandleStick_Triple.gltf', targetH: 0.78, color: 0xcaa24c },
+                { url: '/assets/models/props/bone_A.gltf', targetH: 0.32, color: 0xd6d3c8 }
             ];
             const loader = (typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
             if (!loader || typeof loader.load !== 'function') return;
@@ -3813,9 +3856,10 @@
                 d3d._setDressingBatchedCount = 0;
                 if (instList) for (const m of instList) if (m) m.count = 0;
             };
-            if (outdoors || !map || !depth || depth <= 0) {
+            const isBlind = Boolean(typeof d3d.isPlayerBlind === 'function' && d3d.isPlayerBlind(d3d.lastFrame && d3d.lastFrame.player));
+            if (outdoors || !map || !depth || depth <= 0 || isBlind) {
                 hideAll();
-                d3d._lastSetDressingSig = 'outdoors';
+                d3d._lastSetDressingSig = isBlind ? 'blind' : 'outdoors';
                 return;
             }
             if (!batchState && (!instList || !instList.length)) {
@@ -3829,13 +3873,15 @@
             for (let y = Math.max(1, minY); y <= Math.min(h - 2, maxY) && placements.length < cap; y++) {
                 for (let x = Math.max(1, minX); x <= Math.min(w - 2, maxX) && placements.length < cap; x++) {
                     if (Math.abs(x - px) <= 1 && Math.abs(y - py) <= 1) continue;
+                    const tFlag = d3d.getFlagAt(map, x, y);
+                    if ((tFlag & 0x3) === 0) continue;
                     const hsh = (((x * 73856093) ^ (y * 19349663) ^ ((depth || 1) * 83492791)) >>> 0);
                     if ((hsh % 11) !== 0) continue;
                     const { feat, isGlow } = this._getEffectiveFeatAndGlyph(d3d, map, w, h, x, y, false);
                     if (feat !== 1 || !isGlow) continue;
                     const isRoom = (d3d._levelRoomCeilCache && d3d._levelMemW === w)
                         ? (d3d._levelRoomCeilCache[y * w + x] >= 4.0)
-                        : (((d3d.getFlagAt(map, x, y) >> 2) & 0x3) === 2);
+                        : (((tFlag >> 2) & 0x3) === 2);
                     if (!isRoom) continue;
                     let wallDir = null;
                     let nearBlocked = false;

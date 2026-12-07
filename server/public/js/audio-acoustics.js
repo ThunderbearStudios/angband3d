@@ -78,16 +78,17 @@
                 const feat = fHex.length >= (x * 2 + 2) ? parseInt(fHex.slice(x * 2, x * 2 + 2), 16) : 0;
                 const ch = g[x] || ' ';
                 const d = Math.hypot(x - px, y - py);
-                if (feat === 34 || feat === 35 || ch === '~') {
-                    // Distinguish lava (~ red/orange vs water blue) via attr if available
+                if (feat === 23 || feat === 82 || feat === 83 || (feat === 24 && ch === '~')) {
+                    if (d < lavaDist) lavaDist = d;
+                } else if (feat === 28 || feat === 29 || feat === 31 || feat === 80 || feat === 84 || (ch === '~' && feat !== 34 && feat !== 35 && feat !== 40)) {
                     const aHex = typeof r.a === 'string' ? r.a : '';
                     const attr = aHex.length >= (x * 2 + 2) ? parseInt(aHex.slice(x * 2, x * 2 + 2), 16) : 0;
-                    if (feat === 40 || attr === 4 || attr === 11 || attr === 12) {
+                    if (feat === 23 || feat === 82 || feat === 83 || (ch === '~' && attr === 4)) {
                         if (d < lavaDist) lavaDist = d;
                     } else if (d < waterDist) {
                         waterDist = d;
                     }
-                } else if (feat === 60 || ch === '0') {
+                } else if (feat === 60 || feat === 46 || feat === 37 || ch === '0') {
                     if (d < forgeDist) forgeDist = d;
                 }
             }
@@ -114,6 +115,7 @@
 
         const prox = scanNearestHazards(frame.map, px, py);
         sound._acousticProximity = prox;
+        syncProximityLoops(sound, prox);
         if (root && root.AudioAmbience && typeof root.AudioAmbience.sync === 'function') {
             // Boost ambient texture subtly when close to water/lava/forge
             const proxGain = Math.max(
@@ -126,12 +128,158 @@
         return { roomKind, ...prox };
     }
 
+    function playSurfaceFootstep(sound, surface, heightRatio = 1.0) {
+        if (!sound || !sound.enabled || !sound.ctx) return false;
+        const ctx = sound.ctx;
+        const now = ctx.currentTime;
+        const dest = sound.masterGain || sound.sfxGain || ctx.destination;
+        if (!dest) return false;
+        const pitchMod = Math.max(0.84, Math.min(1.18, 1.0 / Math.pow(heightRatio || 1.0, 0.30)));
+        const mkNoise = (dur) => {
+            const len = Math.max(128, Math.floor(ctx.sampleRate * dur));
+            const b = ctx.createBuffer(1, len, ctx.sampleRate);
+            const ch = b.getChannelData(0);
+            for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+            return b;
+        };
+        try {
+            if (surface === 'water' || surface === 'deep_water' || surface === 'swamp') {
+                const isDeep = surface === 'deep_water';
+                const isSwamp = surface === 'swamp';
+                const dur = isDeep ? 0.32 : (isSwamp ? 0.28 : 0.23);
+                const src = ctx.createBufferSource();
+                src.buffer = mkNoise(dur);
+                const bp = ctx.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.frequency.setValueAtTime((isDeep ? 640 : (isSwamp ? 520 : 980)) * pitchMod, now);
+                bp.frequency.exponentialRampToValueAtTime((isDeep ? 320 : 420) * pitchMod, now + dur);
+                bp.Q.value = isSwamp ? 3.2 : 1.7;
+                const g = ctx.createGain();
+                g.gain.setValueAtTime(0.001, now);
+                g.gain.linearRampToValueAtTime(isDeep ? 0.30 : 0.24, now + 0.018);
+                g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                src.connect(bp); bp.connect(g); g.connect(dest);
+                src.start(now); src.stop(now + dur + 0.02);
+
+                const osc = ctx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime((isDeep ? 170 : (isSwamp ? 135 : 230)) * pitchMod, now + 0.02);
+                osc.frequency.exponentialRampToValueAtTime((isDeep ? 460 : 540) * pitchMod, now + 0.13);
+                const og = ctx.createGain();
+                og.gain.setValueAtTime(0.001, now + 0.02);
+                og.gain.linearRampToValueAtTime(isDeep ? 0.14 : 0.10, now + 0.04);
+                og.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                osc.connect(og); og.connect(dest);
+                osc.start(now + 0.02); osc.stop(now + 0.18);
+                return true;
+            }
+            if (surface === 'lava' || surface === 'lava_hover') {
+                const isHover = surface === 'lava_hover';
+                const dur = isHover ? 0.18 : 0.34;
+                const src = ctx.createBufferSource();
+                src.buffer = mkNoise(dur);
+                const hp = ctx.createBiquadFilter();
+                hp.type = 'highpass'; hp.frequency.setValueAtTime(isHover ? 3600 : 2800, now);
+                const bp = ctx.createBiquadFilter();
+                bp.type = 'bandpass'; bp.frequency.setValueAtTime(isHover ? 5400 : 4800, now); bp.Q.value = 1.1;
+                const g = ctx.createGain();
+                g.gain.setValueAtTime(0.001, now);
+                g.gain.linearRampToValueAtTime(isHover ? 0.08 : 0.26, now + 0.015);
+                g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                src.connect(hp); hp.connect(bp); bp.connect(g); g.connect(dest);
+                src.start(now); src.stop(now + dur + 0.02);
+                if (!isHover) {
+                    const sear = ctx.createOscillator();
+                    sear.type = 'sawtooth';
+                    sear.frequency.setValueAtTime(145 * pitchMod, now);
+                    sear.frequency.exponentialRampToValueAtTime(68 * pitchMod, now + 0.22);
+                    const lp = ctx.createBiquadFilter();
+                    lp.type = 'lowpass'; lp.frequency.value = 380;
+                    const sg = ctx.createGain();
+                    sg.gain.setValueAtTime(0.11, now);
+                    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                    sear.connect(lp); lp.connect(sg); sg.connect(dest);
+                    sear.start(now); sear.stop(now + 0.26);
+                }
+                return true;
+            }
+            if (surface === 'rubble' || surface === 'web') {
+                const dur = 0.14;
+                const src = ctx.createBufferSource();
+                src.buffer = mkNoise(dur);
+                const bp = ctx.createBiquadFilter();
+                bp.type = 'bandpass'; bp.frequency.setValueAtTime((surface === 'web' ? 1900 : 1250) * pitchMod, now);
+                bp.Q.value = surface === 'web' ? 4.0 : 2.1;
+                const g = ctx.createGain();
+                g.gain.setValueAtTime(0.001, now);
+                g.gain.linearRampToValueAtTime(surface === 'web' ? 0.09 : 0.15, now + 0.012);
+                g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                src.connect(bp); bp.connect(g); g.connect(dest);
+                src.start(now); src.stop(now + dur + 0.02);
+                return true;
+            }
+            if (surface === 'levitate') {
+                const osc = ctx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(420 * pitchMod, now);
+                osc.frequency.exponentialRampToValueAtTime(510 * pitchMod, now + 0.12);
+                const g = ctx.createGain();
+                g.gain.setValueAtTime(0.001, now);
+                g.gain.linearRampToValueAtTime(0.035, now + 0.03);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                osc.connect(g); g.connect(dest);
+                osc.start(now); osc.stop(now + 0.16);
+                return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    function syncProximityLoops(sound, prox) {
+        if (!sound || !sound.enabled || !sound.ctx || !sound.unlocked || !prox) return;
+        const ctx = sound.ctx;
+        const dest = sound.masterGain || sound.sfxGain || ctx.destination;
+        if (!dest) return;
+        if (!sound._proxLoops) {
+            try {
+                const len = Math.floor(ctx.sampleRate * 1.6);
+                const nBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+                const ch = nBuf.getChannelData(0);
+                for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+                const mkLoop = (filterFreq, q) => {
+                    const src = ctx.createBufferSource();
+                    src.buffer = nBuf; src.loop = true;
+                    const flt = ctx.createBiquadFilter();
+                    flt.type = 'bandpass'; flt.frequency.value = filterFreq; flt.Q.value = q;
+                    const gain = ctx.createGain();
+                    gain.gain.value = 0.0;
+                    src.connect(flt); flt.connect(gain); gain.connect(dest);
+                    src.start();
+                    return gain;
+                };
+                sound._proxLoops = { waterGain: mkLoop(680, 1.4), lavaGain: mkLoop(2200, 1.2) };
+            } catch (_) {
+                sound._proxLoops = null;
+                return;
+            }
+        }
+        const now = ctx.currentTime;
+        const wTgt = prox.waterDist < 5.5 ? Math.max(0, (1 - prox.waterDist / 5.5)) * 0.045 : 0;
+        const lTgt = prox.lavaDist < 5.5 ? Math.max(0, (1 - prox.lavaDist / 5.5)) * 0.055 : 0;
+        try {
+            sound._proxLoops.waterGain.gain.setTargetAtTime(wTgt, now, 0.25);
+            sound._proxLoops.lavaGain.gain.setTargetAtTime(lTgt, now, 0.25);
+        } catch (_) {}
+    }
+
     return {
         IR_PROFILES,
         isEnabled,
         ensureBuffers,
         classifyRoomRadius,
         scanNearestHazards,
-        syncFromFrame
+        syncFromFrame,
+        playSurfaceFootstep,
+        syncProximityLoops
     };
 });

@@ -71,7 +71,7 @@
         { id: 'spike', group: 'action', icon: 'spike', labels: { en: 'Jam / Spike Door', jp: 'くさびを打つ' }, desc: 'Drive an iron spike to wedge a door shut', synonyms: ['jam', 'wedge', 'spike'], keys: { angband: null, silq: null, frogcomposband: 'j', hengband: 'j', nethack: null }, target: 'dir', itemFilter: null, primaryFor: [], needsIdle: true, atomic: false },
         { id: 'disarm', group: 'action', icon: 'trap', labels: { en: 'Disarm Trap', jp: 'トラップ解除' }, desc: 'Safely disable a spotted trap or lock', synonyms: ['trap', 'untrap'], keys: { angband: 'D', silq: 'D', frogcomposband: 'D', hengband: 'D', nethack: 'u' }, target: 'dir', itemFilter: null, primaryFor: [], needsIdle: true, atomic: false },
         { id: 'alter', group: 'action', icon: 'alter', labels: { en: 'Alter / Attack Feature', jp: '手を加える' }, desc: 'Context action on any adjacent tile or trap', synonyms: ['modify'], keys: { angband: '+', silq: '/', frogcomposband: '+', hengband: '+', nethack: 'a' }, target: 'dir', itemFilter: null, primaryFor: [], needsIdle: true, atomic: false },
-        { id: 'exchange', group: 'action', icon: 'exchange', labels: { en: 'Exchange Weapon', jp: '持ち替え' }, desc: 'Swap primary weapon with your ready backup', synonyms: ['swap', 'switch_weapon'], keys: { angband: null, silq: 'X', frogcomposband: null, hengband: null, nethack: 'x' }, target: 'none', itemFilter: null, primaryFor: [], needsIdle: true, atomic: false },
+        { id: 'exchange', group: 'action', icon: 'exchange', labels: { en: 'Exchange / Swap', jp: '持ち替え/入替' }, desc: 'Swap ready backup weapon or exchange places with adjacent foe/ally (Sil-Q)', synonyms: ['swap', 'switch_weapon', 'exchange_places'], keys: { angband: null, silq: 'X', frogcomposband: null, hengband: null, nethack: 'x' }, target: 'none', itemFilter: null, primaryFor: [], needsIdle: true, atomic: false },
         { id: 'steal', group: 'action', icon: 'steal', labels: { en: 'Steal', jp: '盗む' }, desc: 'Pilfer loot or cut purses from a nearby foe', synonyms: ['pickpocket', 'rob'], keys: { angband: 's', silq: null, frogcomposband: null, hengband: null, nethack: null }, target: 'dir', itemFilter: null, primaryFor: [], needsIdle: true, atomic: false },
         { id: 'rest', group: 'action', icon: 'rest', labels: { en: 'Rest', jp: '休憩' }, desc: 'Recover HP, mana, and status safely in place', synonyms: ['sleep', 'heal', 'wait'], keys: { angband: 'R', silq: '%', frogcomposband: 'R', hengband: 'R', nethack: '.' }, target: 'prompt', itemFilter: null, primaryFor: [], needsIdle: true, atomic: false },
         { id: 'pickup', group: 'action', icon: 'pickup', labels: { en: 'Pick Up', jp: '拾う' }, desc: 'Gather treasure or gear beneath your feet', synonyms: ['get', 'take', 'grab'], keys: { angband: 'g', silq: 'g', frogcomposband: 'g', hengband: 'g', nethack: ',' }, target: 'none', itemFilter: null, primaryFor: [], needsIdle: true, atomic: true },
@@ -80,7 +80,7 @@
         { id: 'run', group: 'action', icon: 'run', labels: { en: 'Run / Dash', jp: '走る' }, desc: 'Sprint down a corridor until danger or a junction', synonyms: ['dash', 'sprint'], keys: { angband: '.', silq: '.', frogcomposband: '.', hengband: '.', nethack: 'g' }, target: 'dir', itemFilter: null, primaryFor: [], needsIdle: true, atomic: true },
         { id: 'search_mode', group: 'action', icon: 'search', labels: { en: 'Search / Stealth Mode', jp: '探索/隠密モード' }, desc: 'Toggle careful searching or stealth stance', synonyms: ['stealth', 'stance'], keys: { angband: null, silq: 'S', frogcomposband: 'S', hengband: 'S', nethack: 's' }, target: 'none', itemFilter: null, primaryFor: [], needsIdle: true, atomic: true },
         { id: 'search', group: 'action', icon: 'search', labels: { en: 'Search Surrounding', jp: '探索' }, desc: 'Scan adjacent walls and floors for hidden doors', synonyms: ['investigate', 'find'], keys: { angband: null, silq: null, frogcomposband: 'S', hengband: 'S', nethack: 's' }, target: 'none', itemFilter: null, primaryFor: [], needsIdle: true, atomic: true },
-        { id: 'explore', group: 'action', icon: 'compass', labels: { en: 'Auto-Explore', jp: '自動探索' }, desc: 'Automatically navigate unexplored dungeon tiles', synonyms: ['autoexplore', 'scout'], keys: { angband: 'p', silq: 'Alt+E', frogcomposband: 'Alt+E', hengband: 'Alt+E', nethack: 'Alt+E' }, target: 'none', itemFilter: null, primaryFor: [], needsIdle: true, atomic: true },
+        { id: 'explore', group: 'action', icon: 'compass', labels: { en: 'Auto-Explore', jp: '自動探索' }, desc: 'Automatically navigate unexplored dungeon tiles', synonyms: ['autoexplore', 'scout'], keys: { angband: 'Alt+E', silq: 'Alt+E', frogcomposband: 'Alt+E', hengband: 'Alt+E', nethack: 'Alt+E' }, target: 'none', itemFilter: null, primaryFor: [], needsIdle: true, atomic: true },
         { id: 'travel', group: 'action', icon: 'path', labels: { en: 'Travel / Pathfind', jp: '移動' }, desc: 'Pathfind directly toward stairs or known tiles', synonyms: ['path', 'navigate', 'goto'], keys: { angband: null, silq: null, frogcomposband: '`', hengband: '`', nethack: '_' }, target: 'none', itemFilter: null, primaryFor: [], needsIdle: true, atomic: false },
         { id: 'stairs_up', group: 'action', icon: 'stairs-up', labels: { en: 'Go Up Stairs', jp: '階段を昇る' }, desc: 'Ascend to a shallower depth or the surface town', synonyms: ['ascend', 'up'], keys: { angband: '<', silq: '<', frogcomposband: '<', hengband: '<', nethack: '<' }, target: 'none', itemFilter: null, primaryFor: [], needsIdle: true, atomic: true },
         { id: 'stairs_down', group: 'action', icon: 'stairs-down', labels: { en: 'Go Down Stairs', jp: '階段を降りる' }, desc: 'Descend deeper into the dungeon depths', synonyms: ['descend', 'down'], keys: { angband: '>', silq: '>', frogcomposband: '>', hengband: '>', nethack: '>' }, target: 'none', itemFilter: null, primaryFor: [], needsIdle: true, atomic: true },
@@ -126,7 +126,7 @@
             aim: 'V', use_staff: 'V', zap: 'V', activate: 'a', use: 'a', play_horn: 'V',
             fire: 'f', throw: 'f', inscribe: '{', uninscribe: '}', refill: null, examine: 'v',
             cast: 'z', browse: 'I', study: 'M', song: null, abilities: 'm', smithing: null, smith: null,
-            power: 'a', pet: null, tunnel: 'T', open: 'O', close: 'c', bash: 'O', spike: null,
+            power: 'a', pet: null, tunnel: null, open: 'O', close: 'c', bash: 'O', spike: null,
             disarm: 'D', alter: '+', exchange: "'", steal: null, rest: '5', pickup: 'g',
             hold: '.', walk: ';', run: '.', search_mode: 's', search: 's', explore: 'o',
             travel: 'G', stairs_up: '<', stairs_down: '>', repeat: '`', count: '0',
@@ -142,13 +142,13 @@
             aim: 'a', use_staff: 'a', zap: 'a', activate: 'a', use: 'a', play_horn: null,
             fire: 't', throw: 't', inscribe: '{', uninscribe: '}', refill: null, examine: 'x',
             cast: null, browse: null, study: null, song: null, abilities: null, smithing: null, smith: null,
-            power: null, pet: null, tunnel: 'T', open: 'o', close: 'c', bash: null, spike: null,
-            disarm: 'D', alter: null, exchange: null, steal: null, rest: 'z', pickup: 'g',
+            power: null, pet: null, tunnel: null, open: 'o', close: 'c', bash: null, spike: null,
+            disarm: null, alter: null, exchange: null, steal: null, rest: 'z', pickup: 'g',
             hold: '.', walk: ';', run: '.', search_mode: 's', search: 's', explore: 'e',
             travel: '_', stairs_up: '<', stairs_down: '>', repeat: 'n', count: '0',
             pray: null, offer: null, dip: null, chat: null, loot: null, force: null, kick: null,
             engrave: null, id_trap: null, autofight: null,
-            inventory: 'i', equipment: '[', quiver: null, look: 'x', target: 'x', map: 'M',
+            inventory: 'i', equipment: '[', quiver: null, look: 'x', target: 'x', map: null,
             locate: 'L', char_sheet: 'C', knowledge: '~', messages: 'C-p', save: 'S',
             options: '=', help: '?', command_menu: 'enter', overland: null, quests: null,
             discoveries: 'D', god: null, mutations: null
@@ -158,15 +158,15 @@
             aim: 'z', use_staff: 'z', zap: 'z', activate: 'z', use: 'z', play_horn: null,
             fire: 't', throw: 't', inscribe: '{', uninscribe: '}', refill: null, examine: 'I',
             cast: null, browse: null, study: null, song: null, abilities: null, smithing: null, smith: null,
-            power: null, pet: null, tunnel: 'T', open: 'o', close: 'c', bash: null, spike: null,
-            disarm: 'D', alter: null, exchange: null, steal: null, rest: '.', pickup: ',',
+            power: null, pet: null, tunnel: null, open: 'o', close: 'c', bash: null, spike: null,
+            disarm: null, alter: null, exchange: null, steal: null, rest: '.', pickup: ',',
             hold: '.', walk: ';', run: '.', search_mode: 's', search: 's', explore: 'Alt+E',
             travel: '_', stairs_up: '<', stairs_down: '>', repeat: 'n', count: '0',
             pray: null, offer: null, dip: null, chat: null, loot: null, force: null, kick: null,
             engrave: null, id_trap: '^', autofight: null,
-            inventory: 'i', equipment: 'E', quiver: null, look: ';', target: ';', map: 'M',
+            inventory: 'i', equipment: 'E', quiver: null, look: ';', target: ';', map: null,
             locate: '@', char_sheet: 'C', knowledge: '\\', messages: 'C-p', save: 'S',
-            options: '=', help: '?', command_menu: 'enter', overland: null, quests: null,
+            options: null, help: '?', command_menu: 'enter', overland: null, quests: null,
             discoveries: 'D', god: null, mutations: null
         },
         ryod: {
@@ -174,7 +174,7 @@
             aim: 'a', use_staff: 'a', zap: 'a', activate: 'a', use: 'a', play_horn: 'a',
             fire: 'f', throw: 't', inscribe: '{', uninscribe: '}', refill: null, examine: 'I',
             cast: 'm', browse: 'M', study: 'M', song: 'm', abilities: 'm', smithing: null, smith: '0',
-            power: 'm', pet: 'p', tunnel: 'T', open: 'o', close: 'c', bash: 'o', spike: null,
+            power: 'm', pet: 'p', tunnel: null, open: 'o', close: 'c', bash: 'o', spike: null,
             disarm: 'D', alter: '+', exchange: 'x', steal: null, rest: '.', pickup: 'g',
             hold: '.', walk: ';', run: '.', search_mode: 's', search: 's', explore: 'Alt+E',
             travel: '_', stairs_up: '<', stairs_down: '>', repeat: 'n', count: '0',
@@ -287,17 +287,19 @@
         const equipped = Boolean(isEquipped || item.equipped || (typeof item.slot === 'number' && item.slot >= 0 && item.slot <= 30 && item.slot_name));
         const candidateIds = [];
 
-        const isFuel = tval === 77 || tval === 'flask' || /\b(flasks?\s+of\s+oil|oil\s+flask)\b/.test(name) || /油つぼ|油のフラスコ/.test(name);
-        const isPhial = tval === 39 || tval === 40 || /\b(phial\s+of|galadriel|star\s+of|aril|feanor)\b/.test(name);
-        const isPotion = !isFuel && !isPhial && (tval === 75 || tval === 71 || tval === 'potion' || name.includes('potion') || name.includes('draught') || name.includes('elixir') || (name.includes('flask') && !name.includes('oil')));
-        const isScroll = tval === 70 || tval === 'scroll' || name.includes('scroll') || name.includes('parchment');
-        const isFood = tval === 80 || tval === 'food' || name.includes('ration') || name.includes('food') || name.includes('mushroom') || name.includes('bread') || name.includes('wafer') || name.includes('jerky') || name.includes('slime mold') || name.includes('mango');
+        const isVanilla = r === 'angband';
+        const isGearName = /\b(sword|blade|dagger|rapier|katana|axe|mace|hammer|flail|spear|polearm|halberd|bow|crossbow|sling|shield|armor|armour|mail|plate|helm|crown|cloak|boots|gloves|gauntlet|ring|amulet)\b/.test(name);
+        const isFuel = tval === 77 || (isVanilla && tval === 20 && !isGearName) || tval === 'flask' || /\b(flasks?\s+of\s+oil|oil\s+flask)\b/.test(name) || /油つぼ|油のフラスコ/.test(name);
+        const isPhial = tval === 39 || tval === 40 || (isVanilla && tval === 19 && !isGearName) || /\b(phial\s+of|galadriel|star\s+of|aril|feanor)\b/.test(name);
+        const isPotion = !isFuel && !isPhial && (tval === 75 || tval === 71 || (isVanilla && tval === 26 && !isGearName) || tval === 'potion' || name.includes('potion') || name.includes('draught') || name.includes('elixir') || (name.includes('flask') && !name.includes('oil')));
+        const isScroll = tval === 70 || (isVanilla && tval === 25 && !isGearName) || tval === 'scroll' || name.includes('scroll') || name.includes('parchment');
+        const isFood = tval === 80 || (isVanilla && (tval === 28 || tval === 29) && !isGearName) || tval === 'food' || name.includes('ration') || name.includes('food') || name.includes('mushroom') || name.includes('bread') || name.includes('wafer') || name.includes('jerky') || name.includes('slime mold') || name.includes('mango');
         const isHorn = tval === 'horn' || name.includes('horn');
-        const isWand = tval === 65 || tval === 'wand' || name.includes('wand');
-        const isStaff = tval === 55 || tval === 'staff' || name.includes('staff') || name.includes('stave');
-        const isRod = tval === 66 || tval === 'rod' || name.includes('rod');
-        const isBook = (typeof tval === 'number' && tval >= 90 && tval <= 115) || tval === 'book' || name.includes('book') || name.includes('tome') || name.includes('grimoire') || name.includes('spellbook') || /\[[^\]]+\]/.test(name);
-        const isLight = isFuel || isPhial || tval === 39 || tval === 40 || name.includes('lantern') || name.includes('torch') || name.includes('light') || name.includes('lamp');
+        const isWand = tval === 65 || (isVanilla && tval === 23 && !isGearName) || tval === 'wand' || name.includes('wand');
+        const isStaff = tval === 55 || (isVanilla && tval === 22 && !isGearName) || tval === 'staff' || name.includes('staff') || name.includes('stave');
+        const isRod = tval === 66 || (isVanilla && tval === 24 && !isGearName) || tval === 'rod' || name.includes('rod');
+        const isBook = (typeof tval === 'number' && ((tval >= 90 && tval <= 115) || (isVanilla && tval >= 30 && tval <= 34 && !isGearName))) || tval === 'book' || name.includes('book') || name.includes('tome') || name.includes('grimoire') || name.includes('spellbook') || /\[[^\]]+\]/.test(name);
+        const isLight = isFuel || isPhial || tval === 39 || tval === 40 || (isVanilla && tval === 19 && !isGearName) || name.includes('lantern') || name.includes('torch') || name.includes('light') || name.includes('lamp');
 
         if (isHorn && r === 'silq') {
             candidateIds.push('play_horn', 'throw', 'drop', 'inscribe', 'ignore', 'examine');
@@ -495,13 +497,13 @@
             }
             case 'cast': {
                 const books = findMatchingItems('cast', 'inv');
-                const isIntrinsicCaster = /mindcrafter|psion|warlock|berserker|mirror|blue[-\s]?mage|imitator|bard|monk|mystic|wild[-\s]?talent|possessor|red[-\s]?mage|samurai|ninja|force[-\s]?trainer/i.test(pClass);
-                available = books.length > 0 || isIntrinsicCaster || (maxSp > 0 && books.length > 0);
+                const isIntrinsicCaster = /mindcrafter|psion|warlock|berserker|mirror|blue[-\s]?mage|imitator|bard|monk|mystic|wild[-\s]?talent|possessor|red[-\s]?mage|samurai|ninja|force[-\s]?trainer|超能力|鏡使い|ものまね|吟遊詩人|修行僧|練気|赤魔道|侍|忍者/i.test(pClass);
+                available = books.length > 0 || isIntrinsicCaster || ((r === 'nethack' || r === 'dcss' || r === 'ryod') && maxSp > 0) || (maxSp > 0 && books.length > 0);
                 itemSample = books[0] || null;
                 break;
             }
             case 'song': {
-                available = r === 'silq';
+                available = r === 'silq' || r === 'ryod';
                 break;
             }
             case 'smithing': {

@@ -1099,6 +1099,8 @@ const {
     readSaveMetadataAsync,
     readSaveMetadata
 } = saveVault;
+const { createRyodRoutes } = require('./ryod-routes');
+const ryodRoutes = createRyodRoutes({ getSaveDirsForRealm, ryodLimiter, clientIp, sanitizeFilename, geminiHttpsAgent, hasVertexCandidate, getGcpAuthContext });
 
 function verifyOwnerToken(savePath, requestToken, expectedHashBuf = null) {
     if (expectedHashBuf && Buffer.isBuffer(expectedHashBuf) && requestToken) {
@@ -1390,6 +1392,7 @@ const server = http.createServer((req, res) => {
 
     // REST: Async Write-Through Dual-Vault Save Endpoints (/api/saves, /api/saves/sync, /api/saves/upload, /api/saves/latest, /api/saves/restore-checkpoint, /api/saves/:name)
     if (saveVault.handleSaveVaultRoute(req, res, urlObj, pathname)) return;
+    if (ryodRoutes.handleRyodRoute(req, res, urlObj, pathname)) return;
 
     // REST: Multi-Realm Registry & Capabilities (memoized; CORS varies by Origin via res.setHeader('Vary','Origin'))
     if (pathname === '/api/realms' && (req.method === 'GET' || req.method === 'HEAD')) {

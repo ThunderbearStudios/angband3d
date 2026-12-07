@@ -290,6 +290,19 @@ class RyodEngine extends UniversalCartridgeEngine {
             isBoss: Boolean(m.isBoss),
             isNemesis: Boolean(m.isNemesis),
             townRole: m.townRole || null,
+            sleeping: Boolean(m.asleep || (m.energy != null && m.energy < -50)),
+            confused: Boolean(m.confused > 0),
+            fleeing: Boolean(m.fleeing || m.afraid),
+            poisoned: Boolean(m.poisoned > 0),
+            paralyzed: Boolean(m.paralyzed > 0),
+            hasted: Boolean(m.hasted > 0 || (m.speed != null && m.speed > 120)),
+            telegraph: Boolean(m.bossTelegraph || m.petrifyTelegraph || m.telegraph),
+            burning: Boolean(m.burning > 0),
+            chilled: Boolean(m.chilled > 0),
+            silenced: Boolean(m.silenced > 0),
+            isRival: Boolean(m.isRival),
+            isBonesGhost: Boolean(m.isBonesGhost),
+            bossPhase: m.bossPhase || 1,
             esp: Boolean(espFlag),
             sensed: Boolean(sensedFlag)
         });
@@ -335,6 +348,9 @@ class RyodEngine extends UniversalCartridgeEngine {
                     frame.monsters.push(serializeMon(m, true, true));
                 }
             }
+        }
+        if (p && (p.dead || p.winner) && RyodSystems && typeof RyodSystems.computeRunSummary === 'function') {
+            frame.ryodSummary = RyodSystems.computeRunSummary(this);
         }
         return frame;
     }

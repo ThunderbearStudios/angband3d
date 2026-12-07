@@ -638,22 +638,6 @@ dialog.yasd-modal-dialog,
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    #char-panel.low-hp-warning::after,
-    .dpad-center.smart-stairs::after,
-    .dpad-center.smart-attack::after,
-    .action-btn.stair-btn::after,
-    #hp-fill,
-    #sp-fill,
-    #exp-fill,
-    #hp-ghost-fill,
-    dialog.yasd-modal-dialog,
-    [popover] {
-        animation:none;
-        transition:none;
-    }
-}
-
 /* 8. Phase 4: Rich Spellbook, Desktop Merchant Affordability, Settings Dialog & Reticle Upgrade */
 .grimoire-spell-school-icon {
     display: inline-flex;

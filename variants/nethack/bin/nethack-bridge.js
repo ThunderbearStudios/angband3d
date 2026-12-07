@@ -41,6 +41,9 @@ const FEAT = {
     ALTAR: 43,
     WALL: 21,
     PERM_WALL: 22,
+    LAVA: 23,
+    WATER: 28,
+    DEEP_WATER: 29,
     FOUNTAIN: 44,
     TRAP: 45
 };
@@ -835,6 +838,38 @@ class NetHackEngine {
             grid[altarRoom.cy][altarRoom.cx - 1].attr = 14;
         }
 
+        // Authentic NetHack Hazards: subterranean pools (DL 2+), moats (DL 4+), Gehennom lava (DL 6+ or Gehennom), and floor traps (DL 2+)
+        const hazardRoom = shuffledRooms[Math.min(3, shuffledRooms.length - 1)] || midRoom;
+        if (depth >= 2 && hazardRoom && hazardRoom !== startRoom && hazardRoom !== endRoom) {
+            const isLavaFloor = depth >= 6 || /gehennom|molten|hell/i.test(String(this.state.branchName || ''));
+            const fType = isLavaFloor ? FEAT.LAVA : (depth >= 4 ? FEAT.DEEP_WATER : FEAT.WATER);
+            const fAttr = isLavaFloor ? 4 : (fType === FEAT.DEEP_WATER ? 3 : 11);
+            for (let hx = hazardRoom.x0 + 1; hx <= Math.min(hazardRoom.x1 - 1, hazardRoom.x0 + 3); hx++) {
+                const hy = hazardRoom.y0 + 1;
+                if (grid[hy] && grid[hy][hx] && grid[hy][hx].feat === FEAT.FLOOR && !(hx === hazardRoom.cx && hy === hazardRoom.cy)) {
+                    grid[hy][hx].feat = fType;
+                    grid[hy][hx].glyph = '~';
+                    grid[hy][hx].attr = fAttr;
+                }
+            }
+        }
+        if (depth >= 2) {
+            const trapKinds = ['dart', 'pit', 'bear', 'teleport', 'sleep', 'arrow'];
+            let placed = 0;
+            for (let ri = 1; ri < shuffledRooms.length && placed < 2; ri++) {
+                const rT = shuffledRooms[ri];
+                const tx = rT.x0 + 1 + this.rand(Math.max(1, rT.x1 - rT.x0));
+                const ty = rT.y0 + 1 + this.rand(Math.max(1, rT.y1 - rT.y0));
+                if (grid[ty] && grid[ty][tx] && grid[ty][tx].feat === FEAT.FLOOR && !(tx === rT.cx && ty === rT.cy)) {
+                    grid[ty][tx].feat = FEAT.TRAP;
+                    grid[ty][tx].glyph = '^';
+                    grid[ty][tx].attr = 12;
+                    grid[ty][tx].trapType = trapKinds[(depth + ri + this.rand(trapKinds.length)) % trapKinds.length];
+                    placed++;
+                }
+            }
+        }
+
         this.state.player.x = startRoom.cx;
         this.state.player.y = startRoom.cy;
         this.state.map = grid;
@@ -1311,6 +1346,19 @@ class NetHackEngine {
 
         // 3. Active Menu / Sub-Prompt Modes
         if (this.state.menuMode !== 'none') {
+            if (this.state.menuMode === 'confirm' && this.state.pendingConfirm) {
+                const cfg = this.state.pendingConfirm;
+                this.state.menuMode = 'none';
+                this.state.pendingVerb = '';
+                this.state.pendingPrompt = '';
+                this.state.pendingConfirm = null;
+                if (k.toLowerCase() === 'y' && cfg.hazardKind === 'lava') {
+                    this._nhStepOntoTile(cfg.tx, cfg.ty, true);
+                } else {
+                    this.addMessage('You stop safely short of the molten lava.', 11);
+                }
+                return;
+            }
             if (k.toLowerCase() === 'escape' || k.toLowerCase() === 'esc' || (k === ' ' && (this.state.menuMode === 'char' || this.state.menuMode === 'help' || this.state.menuMode === 'knowledge'))) {
                 this.state.menuMode = 'none';
                 this.state.pendingVerb = '';
@@ -1926,6 +1974,9 @@ class NetHackEngine {
                     p.hp = p.hpMax;
                     this.addMessage('You feel more experienced!', 14);
                 }
+            } else if (item.name.includes('levitation')) {
+                p.levitating = Math.max(p.levitating || 0, 35);
+                this.addMessage('You start to float in the air!', 14);
             } else if (item.name.includes('speed')) {
                 p.speedBoost = 30;
                 this.addMessage('You suddenly seem to move much faster!', 10);
@@ -2337,6 +2388,12 @@ class NetHackEngine {
             const thrown = isThrow ? this.state.thrownItem : null;
             if (isThrow) this.state.thrownItem = null;
             const wandName = pendingVerb.startsWith('zap:') ? pendingVerb.slice(4) : '';
+            const vfxElem = isSpell ? 'mana'
+                : (isThrow ? 'missile'
+                : (/fire/i.test(wandName) ? 'fire'
+                : (/cold|frost/i.test(wandName) ? 'cold'
+                : (/lightn/i.test(wandName) ? 'elec'
+                : (/teleport/i.test(wandName) ? 'nexus' : 'mana')))));
             let rx = p.x, ry = p.y;
             let hitAny = false;
             for (let step = 1; step <= 8; step++) {
@@ -2359,6 +2416,10 @@ class NetHackEngine {
                     }
                     break;
                 }
+            }
+            if (!Array.isArray(this._vfxEvents)) this._vfxEvents = [];
+            if (this._vfxEvents.length < 32) {
+                this._vfxEvents.push({ kind: isThrow ? 'missile' : 'bolt', elem: vfxElem, ox: p.x, oy: p.y, x: rx, y: ry, r: 0 });
             }
             if (!hitAny) {
                 this.addMessage(isThrow ? `Your ${(thrown && thrown.name) || 'missile'} clatters harmlessly into the shadows.` : 'The bolt dissipates into the darkness.', 1);
@@ -2388,6 +2449,7 @@ class NetHackEngine {
                 return;
             }
             p.lastPrayTurn = this.state.turn;
+            this._pushVfxEvent('invocation', 'holy_orb', p.x, p.y, p.x, p.y, 0);
             const wasBlind = p.blind > 0;
             p.hp = p.hpMax;
             p.hunger = Math.max(p.hunger, 900);
@@ -2631,6 +2693,7 @@ class NetHackEngine {
     }
 
     teleportPlayer() {
+        const ox = this.state.player.x, oy = this.state.player.y;
         for (let attempt = 0; attempt < 40; attempt++) {
             const rx = 2 + this.rand(MAP_W - 4);
             const ry = 2 + this.rand(MAP_H - 4);
@@ -2638,6 +2701,7 @@ class NetHackEngine {
                 this.state.player.x = rx;
                 this.state.player.y = ry;
                 this.updateVisibility();
+                this._pushVfxEvent('teleport', 'nexus', ox, oy, rx, ry, 0);
                 this.addMessage('You wrench through the astral ether and reappear elsewhere!', 13);
                 return;
             }
@@ -2725,10 +2789,93 @@ class NetHackEngine {
             this.addMessage('It is solid dungeon rock.', 1);
             return;
         }
+        this._nhStepOntoTile(nx, ny, false);
+    }
+
+    _pushVfxEvent(kind, elem, ox, oy, x, y, r = 0) {
+        if (!Array.isArray(this._vfxEvents)) this._vfxEvents = [];
+        if (this._vfxEvents.length >= 32) return;
+        this._vfxEvents.push({
+            kind: String(kind || 'bolt'),
+            elem: String(elem || 'mana').toLowerCase(),
+            ox: ox | 0, oy: oy | 0, x: x | 0, y: y | 0, r: r | 0
+        });
+    }
+
+    _nhHasWaterWalking(p) {
+        return Boolean(p && (p.waterWalking || (Array.isArray(p.inventory) && p.inventory.some(it => it.equipped && /water walking/i.test(it.name || '')))));
+    }
+
+    _nhStepOntoTile(nx, ny, confirmed) {
+        const p = this.state.player;
+        const cell = this.state.map[ny][nx];
+        const canLev = Boolean(p.levitating > 0 || (Array.isArray(p.inventory) && p.inventory.some(it => it.equipped && /levitation/i.test(it.name || ''))));
+        const hasWW = this._nhHasWaterWalking(p);
+        if (cell.feat === FEAT.DEEP_WATER && !canLev && !hasWW) {
+            this.addMessage('You cannot enter deep water without levitation or water-walking boots!', 11);
+            return;
+        }
+        if (cell.feat === FEAT.LAVA && !canLev && !confirmed) {
+            this.state.menuMode = 'confirm';
+            this.state.pendingConfirm = { tx: nx, ty: ny, hazardKind: 'lava' };
+            this.state.pendingPrompt = 'Are you sure you want to step into molten lava? [y/n]';
+            return;
+        }
 
         p.x = nx;
         p.y = ny;
         this.updateVisibility();
+
+        if (cell.feat === FEAT.WATER) {
+            if (canLev || hasWW) {
+                this.addMessage('You pass effortlessly above the cool subterranean water.', 11);
+            } else {
+                this.addMessage('You splash through shallow dungeon water.', 11);
+                for (const it of p.inventory) {
+                    if (it.equipped && /sword|katana|mail|plate|helmet|shield/i.test(it.name || '') && !it.rustproof && it.buc !== 'blessed' && this.rand(10) === 0) {
+                        it.rust = (it.rust || 0) + 1;
+                        this.addMessage(`Your ${it.name} rusts slightly in the water!`, 4);
+                        break;
+                    }
+                }
+            }
+        } else if (cell.feat === FEAT.DEEP_WATER) {
+            this.addMessage(canLev ? 'You float above the deep dark pool.' : 'Your water-walking boots glide over the pool.', 11);
+        } else if (cell.feat === FEAT.LAVA) {
+            if (canLev) {
+                this.addMessage('Heat shimmers intensely beneath your levitating feet.', 12);
+            } else {
+                const dmg = p.fireRes ? 5 : (10 + this.rand(8));
+                p.hp = Math.max(0, p.hp - dmg);
+                this._pushVfxEvent('impact', 'fire', nx, ny, nx, ny, 1);
+                this.addMessage(`The molten lava burns you terribly! (-${dmg} HP)`, 4);
+                if (p.hp <= 0) {
+                    p.dead = true;
+                    p.diedFrom = 'molten lava';
+                    this.addMessage(`You were burned to a crisp in lava on Dlvl ${this.state.depth}... Press [R] or [Enter] to start anew.`, 4);
+                    return;
+                }
+            }
+        } else if (cell.feat === FEAT.TRAP && !canLev) {
+            cell.glyph = '^';
+            cell.attr = 12;
+            const tk = cell.trapType || 'pit';
+            if (tk === 'teleport') {
+                this._pushVfxEvent('teleport', 'nexus', nx, ny, nx, ny, 0);
+                this.addMessage('A teleportation trap springs beneath you!', 14);
+                this.teleportPlayer();
+            } else if (tk === 'dart' || tk === 'arrow') {
+                const td = 2 + this.rand(5);
+                p.hp = Math.max(1, p.hp - td);
+                this._pushVfxEvent('missile', 'arrow', nx, ny, nx, ny, 0);
+                this.addMessage(`A hidden ${tk} trap grazes you! (-${td} HP)`, 4);
+            } else {
+                const pd = 3 + this.rand(6);
+                p.hp = Math.max(1, p.hp - pd);
+                this._pushVfxEvent('impact', 'force', nx, ny, nx, ny, 0);
+                this.addMessage(`You fall into a ${tk} trap! (-${pd} HP)`, 4);
+            }
+        }
 
         const floorObj = this.state.objects.find(o => o.x === nx && o.y === ny);
         if (floorObj) {
@@ -2842,6 +2989,7 @@ class NetHackEngine {
             p.inventory.push({
                 kind: 'jewelry',
                 name: 'Amulet of Yendor',
+                isGoalArtifact: true,
                 buc: 'blessed',
                 weight: 20,
                 tval: 40,
@@ -2870,6 +3018,10 @@ class NetHackEngine {
             if (p.confused === 0) {
                 this.addMessage('You feel less confused now.', 11);
             }
+        }
+        if (p.levitating > 0) {
+            p.levitating--;
+            if (p.levitating === 0) this.addMessage('You float gently back down to the floor.', 11);
         }
         if (p.poisoned > 0) {
             p.poisoned--;
@@ -3336,6 +3488,7 @@ class NetHackEngine {
         }
 
         const mapRows = [];
+        const discoveredTraps = [];
         for (let y = 0; y < MAP_H; y++) {
             let g = '', a = '', f = '', l = '';
             for (let x = 0; x < MAP_W; x++) {
@@ -3358,6 +3511,13 @@ class NetHackEngine {
                     if (sm) { ch = sm.glyph; at = sm.attr || 1; }
                 }
                 const featCode = cell.known ? cell.feat : FEAT.NONE;
+                if (cell.known && !cell.hiddenTrap && (featCode === FEAT.TRAP || cell.glyph === '^')) {
+                    discoveredTraps.push({
+                        x, y,
+                        kind: cell.trapType || 'trap',
+                        name: cell.trapType || 'dungeon trap'
+                    });
+                }
                 const cellInView = isBlind ? isSelf : Boolean(cell.inView);
                 const lighting = isBlind ? (isSelf ? 1 : 3) : (cell.roomLit ? 2 : (cell.inView ? 1 : 3));
                 const flag = (cell.known ? 1 : 0) | (cellInView ? 2 : 0) | ((lighting & 3) << 2);
@@ -3386,6 +3546,7 @@ class NetHackEngine {
         if (p.confused > 0) statuses.push({ name: 'Confused', attr: 6, val: p.confused });
         if (p.poisoned > 0) statuses.push({ name: 'Poisoned', attr: 4, val: p.poisoned });
         if (p.speedBoost > 0) statuses.push({ name: 'Fast', attr: 10, val: p.speedBoost });
+        if (p.levitating > 0) statuses.push({ name: 'Levitate', attr: 11, val: p.levitating });
         if (hungerState !== 'Normal') {
             const hAttr = hungerState === 'Fainting' ? 4 : (hungerState === 'Satiated' ? 10 : 6);
             statuses.push({ name: hungerState, attr: hAttr, val: p.hunger });
@@ -3444,7 +3605,8 @@ class NetHackEngine {
             buc: it.buc || 'uncursed',
             inscription: it.inscription || '',
             vm: computeVerbMask(it),
-            attr: 1
+            attr: 1,
+            ...(it.isGoalArtifact || /amulet of yendor/i.test(it.name || '') ? { artifact: true } : {})
         }));
         const floorList = this.state.objects.filter(o => o.x === p.x && o.y === p.y).map((o, idx) => ({
             slot: idx,
@@ -3580,6 +3742,15 @@ class NetHackEngine {
                 shield_item: curShieldItem,
                 bow_item: curBowItem,
                 speed: p.speedBoost > 0 ? 120 : 110,
+                confused: Boolean(p.confused > 0),
+                levitating: Boolean(p.levitating > 0),
+                water_walking: this._nhHasWaterWalking(p),
+                can_swim: false,
+                paralyzed: Boolean(p.paralyzed > 0),
+                hallucinating: Boolean(p.hallucinating > 0),
+                poisoned: Boolean(p.poisoned > 0),
+                hasted: Boolean(p.speedBoost > 0),
+                slowed: Boolean(p.slowed > 0),
                 dead: p.dead,
                 winner: Boolean(p.winner || p.ascended),
                 victory: Boolean(p.winner || p.ascended),
@@ -3631,10 +3802,17 @@ class NetHackEngine {
                     friendly: Boolean(m.isPet || m.peaceful),
                     peaceful: Boolean(m.peaceful || m.isPet),
                     asleep: Boolean(m.asleep),
+                    sleeping: Boolean(m.asleep || (m.energy != null && m.energy < -50)),
+                    confused: Boolean(m.confused > 0),
+                    fleeing: Boolean(m.fleeing || m.afraid),
+                    poisoned: Boolean(m.poisoned > 0),
+                    paralyzed: Boolean(m.paralyzed > 0),
+                    hasted: Boolean(m.hasted > 0 || (m.speed != null && m.speed > 120)),
                     esp: Boolean(espFlag),
                     sensed: Boolean(sensedFlag),
                     telepathy: Boolean(telepathyFlag || espFlag)
                 })),
+            traps: discoveredTraps,
             objects: this.state.objects
                 .filter(o => this.state.map[o.y] && this.state.map[o.y][o.x] && this.state.map[o.y][o.x].known)
                 .map(o => ({
@@ -3645,7 +3823,8 @@ class NetHackEngine {
                     name: formatItemDesc(o),
                     tval: o.tval || 70,
                     sval: o.sval || 1,
-                    number: o.count || 1
+                    number: o.count || 1,
+                    ...(o.isGoalArtifact || /amulet of yendor/i.test(o.name || '') ? { artifact: true } : {})
                 })),
             messages: this.state.messages.slice(-8),
             term: {
@@ -3658,6 +3837,9 @@ class NetHackEngine {
             }
         };
         if (hasNewLore) outFrame.lore = frameLore;
+        if (Array.isArray(this._vfxEvents) && this._vfxEvents.length > 0) {
+            outFrame.events = this._vfxEvents.splice(0);
+        }
         return outFrame;
     }
 }

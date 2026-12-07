@@ -172,6 +172,56 @@ class RogueEngine extends UniversalCartridgeEngine {
                 o.identified = false;
             }
         }
+        if (depth >= 2 && Array.isArray(this.state.map)) {
+            const trapKinds = ['dart', 'pit', 'bear', 'teleport', 'sleep', 'arrow'];
+            let placedTraps = 0;
+            for (let attempts = 0; attempts < 60 && placedTraps < 3; attempts++) {
+                const tx = 2 + this.rand(Math.max(1, (this.state.map[0] ? this.state.map[0].length : 66) - 4));
+                const ty = 2 + this.rand(Math.max(1, this.state.map.length - 4));
+                const cell = this.state.map[ty] && this.state.map[ty][tx];
+                if (cell && cell.feat === 1 && !(p && p.x === tx && p.y === ty)) {
+                    cell.feat = 45;
+                    cell.glyph = '^';
+                    cell.attr = 12;
+                    cell.trapType = trapKinds[(depth + attempts) % trapKinds.length];
+                    placedTraps++;
+                }
+            }
+        }
+    }
+
+    moveOrAttack(dx, dy) {
+        const p = this.state && this.state.player;
+        const px0 = p ? p.x : -1, py0 = p ? p.y : -1;
+        super.moveOrAttack(dx, dy);
+        if (!p || p.dead || (p.x === px0 && p.y === py0)) return;
+        const cell = this.state.map && this.state.map[p.y] && this.state.map[p.y][p.x];
+        if (cell && cell.feat === 45 && !this._isLevitatingOrFlying(p)) {
+            const tk = cell.trapType || 'dart';
+            if (tk === 'bear') {
+                p.held = Math.max(p.held || 0, 2);
+                this._pushVfxEvent('impact', 'force', p.x, p.y, p.x, p.y, 0);
+                this.addMessage('SNAP! You tread into a bear trap and are held fast!', 12);
+            } else if (tk === 'sleep') {
+                p.frozen = Math.max(p.frozen || 0, 2);
+                this._pushVfxEvent('impact', 'sleep', p.x, p.y, p.x, p.y, 1);
+                this.addMessage('A billowing sleep gas trap engulfs you!', 11);
+            } else if (tk === 'teleport') {
+                this._pushVfxEvent('teleport', 'nexus', p.x, p.y, p.x, p.y, 0);
+                this.addMessage('You step on a shimmering teleport trap!', 14);
+                this.teleportPlayerRandomly();
+            } else if (tk === 'pit') {
+                const dmg = Math.min(Math.max(1, (p.hp || 5) - 1), 2 + this.rand(5));
+                p.hp -= dmg;
+                this._pushVfxEvent('impact', 'force', p.x, p.y, p.x, p.y, 0);
+                this.addMessage(`You tumble into a hidden pit trap! (-${dmg} HP)`, 12);
+            } else {
+                const dmg = Math.min(Math.max(1, (p.hp || 5) - 1), 1 + this.rand(4));
+                p.hp -= dmg;
+                this._pushVfxEvent('missile', 'arrow', p.x, p.y, p.x, p.y, 0);
+                this.addMessage(`A spring-loaded ${tk} trap strikes you! (-${dmg} HP)`, 12);
+            }
+        }
     }
 
     handleKey(rawKey) {

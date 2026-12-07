@@ -305,7 +305,6 @@
                 open: { id: 'open', key: 'o', label: '🚪 Open' },
                 close: { id: 'close', key: 'c', label: '🚪 Close' },
                 disarm: { id: 'disarm', key: 'D', label: '⚙️ Disarm' },
-                search: { id: 'search', key: 's', label: '👁️ Search' },
                 pickup: { id: 'pickup', key: 'g', label: '✋ Pick Up' },
                 rest: { id: 'rest', key: 'R', label: '⏳ Rest' },
                 explore: { id: 'explore', key: 'p', label: '🗺️ Auto-Explore' }
@@ -318,7 +317,7 @@
                 thangorodrim: { id: 'thangorodrim', name: 'Pits of Morgoth', minDepth: 66, maxDepth: 127, wallTint: 0x4d3438, floorTint: 0x2b1d20, fogColor: 0x180e12, ambientHex: 0x644048, torchHex: 0xff9e52 }
             },
             interactiveFeatures: {
-                door: [{ id: 'open', label: '🚪 Open Door', cmd: 'o' }, { id: 'close', label: '🔒 Close Door', cmd: 'c' }, { id: 'spike', label: '🔩 Jam Door', cmd: 'j' }],
+                door: [{ id: 'open', label: '🚪 Open Door', cmd: 'o' }, { id: 'close', label: '🔒 Close Door', cmd: 'c' }],
                 stairs: [{ id: 'ascend', label: '⬆️ Ascend (<)', cmd: '<' }, { id: 'descend', label: '⬇️ Descend (>)', cmd: '>' }],
                 chest: [{ id: 'open', label: '🗝️ Open Chest', cmd: 'o' }, { id: 'disarm', label: '⚙️ Disarm Chest', cmd: 'D' }]
             },
@@ -636,7 +635,7 @@
             capabilities: {
                 inventorySlots: 'a-zA-Z$',
                 maxInventoryVisible: 52,
-                hasQuiver: true,
+                hasQuiver: false,
                 beatitudeBUC: true,
                 diagonalDoorwayBlocked: true,
                 extendedHashCommands: true,
@@ -826,7 +825,7 @@
                 throw: { id: 'throw', key: 'f', label: '🎯 Throw' },
                 drop: { id: 'drop', key: 'd', label: '⬇️ Drop' },
                 inspect: { id: 'inspect', key: 'v', label: '🔍 Examine' },
-                open: { id: 'open', key: 'o', label: '🚪 Open' },
+                open: { id: 'open', key: 'O', label: '🚪 Open' },
                 close: { id: 'close', key: 'c', label: '🚪 Close' },
                 search: { id: 'search', key: 's', label: '👁️ Wait / Search' },
                 pickup: { id: 'pickup', key: 'g', label: '✋ Pick Up' }
@@ -987,7 +986,6 @@
                 inspect: { id: 'inspect', key: 'I', label: '🔍 Inspect' },
                 open: { id: 'open', key: 'o', label: '🚪 Open' },
                 close: { id: 'close', key: 'c', label: '🚪 Close' },
-                disarm: { id: 'disarm', key: 'D', label: '⚙️ Disarm' },
                 discoveries: { id: 'discoveries', key: 'D', label: '📖 Discoveries' },
                 search: { id: 'search', key: 's', label: '👁️ Search' },
                 id_trap: { id: 'id_trap', key: '^', label: '🪤 Identify Trap' },
@@ -1060,7 +1058,7 @@
                 equip: { id: 'equip', key: 'e', label: '🛡️ Equipment' },
                 quaff: { id: 'quaff', key: 'q', label: '🧪 Quaff' },
                 read: { id: 'read', key: 'r', label: '📜 Read' },
-                eat: { id: 'eat', key: 'e', label: '🍞 Eat' },
+                eat: { id: 'eat', key: 'E', label: '🍞 Eat' },
                 aim: { id: 'aim', key: 'a', label: '🪄 Evoke / Use' },
                 zap: { id: 'zap', key: 'a', label: '⚡ Zap' },
                 use_staff: { id: 'use_staff', key: 'a', label: '🪄 Use Staff' },

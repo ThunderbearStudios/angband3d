@@ -40,7 +40,8 @@
         run: '🏃', compass: '🧭', path: '🛤️', 'stairs-up': '⬆️', 'stairs-down': '⬇️',
         repeat: '🔁', counter: '🔢', pack: '🎒', quiver: '🏹', eye: '👁️', target: '🎯',
         map: '🗺️', locate: '📍', character: '👤', 'scroll-knowledge': '📚', chat: '💬',
-        save: '💾', gear: '⚙️', question: '❓', menu: '📖', 'world-map': '🗺️', quest: '📜'
+        save: '💾', gear: '⚙️', question: '❓', menu: '📖', 'world-map': '🗺️', quest: '📜',
+        pray: '🙏', altar: '⛩️', chest: '📦', lock: '🗝️', kick: '🥾'
     });
 
     const SVG_GLYPHS = Object.freeze({
@@ -69,6 +70,14 @@
         return lower;
     }
 
+    const REALM_EXCL = Object.freeze({
+        angband: ['quiver', 'steal', 'knowledge', 'ignore'], silq: ['song', 'abilities', 'smithing', 'search_mode', 'play_horn', 'exchange'],
+        frogcomposband: ['power', 'pet', 'quests', 'overland', 'mutations', 'char_sheet', 'search_mode'], hengband: ['power', 'pet', 'quests', 'overland', 'search_mode'],
+        nethack: ['pray', 'offer', 'dip', 'engrave', 'kick', 'disarm', 'loot', 'abilities'], dcss: ['autofight', 'power', 'aim', 'god', 'abilities', 'travel'],
+        brogue: ['rest', 'use', 'search', 'discoveries'], rogue: ['id_trap', 'search', 'discoveries', 'eat'], ryod: ['pray', 'smith', 'cast', 'exchange']
+    });
+    const CHIP_ALIAS = Object.freeze({ skills: 'abilities', stealth: 'search_mode', religion: 'god', ability: 'power', untrap: 'disarm', enhance: 'abilities', evoke: 'aim', apply: 'use' });
+    const REALM_BADGES = Object.freeze({ angband: '⚔ Angband', silq: '👑 Sil-Q', frogcomposband: '◈ FCB', hengband: '⛩ Hengband', nethack: '🏺 NetHack', dcss: '🐙 DCSS', brogue: '🔥 Brogue', rogue: '🗝 Rogue', ryod: '🩸 RYOD' });
     const _recentIds = [];
 
     function recordRecent(id) {
@@ -90,12 +99,18 @@
         const isJp = (r === 'hengband') && (lang === 'jp' || (typeof window !== 'undefined' && window.__langMode === 'jp'));
         const rawList = catalog.listForRealm(r);
 
+        const rub = typeof window !== 'undefined' ? window.RealmUniqueBar : null;
+        const rubChips = (rub && typeof rub.buildSpec === 'function') ? (rub.buildSpec(frame, r)?.chips || []) : [];
+        const exclSet = new Set(rubChips.length ? rubChips.map((c) => CHIP_ALIAS[c.id] || c.id) : (REALM_EXCL[r] || []));
+        if (rubChips.length && r === 'frogcomposband' && exclSet.has('mutations')) exclSet.add('char_sheet');
+
         return rawList.map((entry) => {
             const key = (entry.keys && entry.keys[r] !== undefined && entry.keys[r] !== null) ? entry.keys[r] : entry.key;
             const keyDisplay = (key === ' ' || key === 'space') ? 'Space' : (key === 'tab' ? 'Tab' : String(key || ''));
             const name = (isJp && entry.labels && entry.labels.jp) ? entry.labels.jp : ((entry.labels && entry.labels.en) || entry.name || entry.id);
             const descRaw = (isJp && entry.labels && entry.labels.jp && entry.labels.en) ? `${entry.labels.jp} (${entry.labels.en})` : (entry.desc || '');
             const desc = (descRaw && descRaw !== name) ? descRaw : '';
+            const isRealmExclusive = exclSet.has(entry.id);
             let available = (catalog && typeof catalog.isAvailable === 'function') ? catalog.isAvailable(entry.id) : true;
             let suggested = false;
             let badge = (r !== 'angband' && entry.badge) ? entry.badge : '';
@@ -107,19 +122,20 @@
                 if (evalRes.badge) badge = evalRes.badge;
                 itemSample = evalRes.itemSample || null;
             }
+            if (!badge && isRealmExclusive) badge = `${REALM_BADGES[r] || r} Unique`;
             const normalizedGroup = entry.group || 'action';
             return {
                 id: entry.id, cat: normalizeCategory(normalizedGroup), group: normalizedGroup,
                 iconKey: entry.icon || 'sword', icon: (entry.icon && ICONS[entry.icon]) || '⚔️',
                 name, label: name, labels: entry.labels || { en: name }, desc, key, keyDisplay,
                 synonyms: Array.isArray(entry.synonyms) ? entry.synonyms : [],
-                badge, available, suggested, itemSample,
+                badge, available, suggested, isRealmExclusive, itemSample,
                 atomic: Boolean(entry.atomic), needsIdle: entry.needsIdle !== false
             };
         });
     }
 
-    let activeCmdCategory = 'all', cmdPaletteFilter = '', selectedCmdIndex = 0, cmdPalettePreviousState = 'game', keyEchoTimer = null;
+    let activeCmdCategory = 'all', cmdPaletteFilter = '', selectedCmdIndex = 0, cmdPalettePreviousState = 'game', keyEchoTimer = null, _renderedItems = [];
 
     function showKeyEchoChip(key) {
         if (typeof document === 'undefined') return;
@@ -144,7 +160,8 @@
         const matches = commands.filter((cmd) => {
             const cmdCat = normalizeCategory(cmd.cat || cmd.group);
             let matchesCat = normCat === 'all' || cmdCat === normCat;
-            if (matchesCat && rawCat === 'tactical') matchesCat = TACTICAL_IDS.has(cmd.id);
+            if (rawCat === 'realm') matchesCat = Boolean(cmd.isRealmExclusive);
+            else if (matchesCat && rawCat === 'tactical') matchesCat = TACTICAL_IDS.has(cmd.id);
             else if (matchesCat && rawCat === 'exploration') matchesCat = !TACTICAL_IDS.has(cmd.id);
             if (!matchesCat) return false;
             if (!filter) return true;
@@ -185,7 +202,11 @@
         const liveFrame = (app && app.lastFrame && app.lastFrame.phase === 'play') ? app.lastFrame : null;
         const rawCommands = listForRealm(curRealm, curLang, liveFrame);
         const availCommands = liveFrame ? rawCommands.filter((c) => c.available !== false) : rawCommands;
-        const items = filterCommands(availCommands, activeCmdCategory, cmdPaletteFilter, _recentIds);
+        const rawItems = filterCommands(availCommands, activeCmdCategory, cmdPaletteFilter, _recentIds);
+        const isGrouped = activeCmdCategory === 'all' && !cmdPaletteFilter;
+        const realmItems = isGrouped ? rawItems.filter((c) => c.isRealmExclusive) : [];
+        const items = (isGrouped && realmItems.length > 0) ? [...realmItems, ...rawItems.filter((c) => !c.isRealmExclusive)] : rawItems;
+        _renderedItems = items;
         if (selectedCmdIndex >= items.length) selectedCmdIndex = Math.max(0, items.length - 1);
         list.innerHTML = '';
         if (items.length === 0) {
@@ -193,14 +214,17 @@
             return;
         }
         const frag = document.createDocumentFragment();
+        const addHead = (txt, isRealm) => { const h = document.createElement('div'); h.className = isRealm ? 'cmd-section-head cmd-section-realm' : 'cmd-section-head'; h.textContent = txt; frag.appendChild(h); };
         items.forEach((cmd, idx) => {
+            if (isGrouped && realmItems.length > 0 && idx === 0) addHead(`✦ ${REALM_BADGES[curRealm.toLowerCase()] || curRealm} Unique Actions`, true);
+            if (isGrouped && realmItems.length > 0 && idx === realmItems.length) addHead('Standard Actions', false);
             const row = document.createElement('div');
-            const isAvail = cmd.available !== false, isSuggested = Boolean(cmd.suggested);
+            const isAvail = cmd.available !== false, isSuggested = Boolean(cmd.suggested), isExcl = Boolean(cmd.isRealmExclusive);
             const isWasdKey = wasdOn && (cmd.key === 'w' || cmd.key === 'a' || cmd.key === 's' || cmd.key === 'd');
-            row.className = `cmd-row ${idx === selectedCmdIndex ? 'selected' : ''} ${!isAvail ? 'cmd-unavailable' : ''} ${isSuggested ? 'is-suggested' : ''}`.trim();
+            row.className = `cmd-row ${idx === selectedCmdIndex ? 'selected' : ''} ${!isAvail ? 'cmd-unavailable' : ''} ${isSuggested ? 'is-suggested' : ''} ${isExcl ? 'is-realm-exclusive' : ''}`.trim();
             row.style.minHeight = '44px';
             if (!isAvail) row.style.opacity = '0.45';
-            const badgeHtml = (cmd.badge ? `<span class="cmd-badge ${isSuggested ? 'cmd-badge-suggested' : ''}">${escapeHtml(cmd.badge)}</span>` : '') + (isWasdKey ? `<span class="cmd-badge cmd-badge-wasd">Shift+${escapeHtml(cmd.key.toUpperCase())}</span>` : '');
+            const badgeHtml = (cmd.badge ? `<span class="cmd-badge ${isSuggested ? 'cmd-badge-suggested' : (isExcl ? 'cmd-badge-realm' : '')}">${escapeHtml(cmd.badge)}</span>` : '') + (isWasdKey ? `<span class="cmd-badge cmd-badge-wasd">Shift+${escapeHtml(cmd.key.toUpperCase())}</span>` : '');
             let iconHtml = SVG_GLYPHS[cmd.iconKey] || escapeHtml(cmd.icon);
             const hasAtlas = Boolean(typeof window !== 'undefined' && window.__itemAtlasLoaded);
             if (hasAtlas && cmd.itemSample && app && typeof app.getShockboltSpriteStyle === 'function') {
@@ -266,14 +290,7 @@
                 if (e.key === 'Escape') { e.preventDefault(); hideCommandPalette(); }
                 else if (e.key === 'Enter') {
                     e.preventDefault();
-                    const app = (typeof window !== 'undefined' && window.__app) ? window.__app : null;
-                    const curRealm = (app && typeof app.getActiveRealm === 'function' ? app.getActiveRealm() : (window.activeRealm || 'angband'));
-                    const curLang = (typeof window !== 'undefined' && window.__langMode) || 'en';
-                    const liveFrame = (app && app.lastFrame && app.lastFrame.phase === 'play') ? app.lastFrame : null;
-                    const rawCommands = listForRealm(curRealm, curLang, liveFrame);
-                    const availCommands = liveFrame ? rawCommands.filter((c) => c.available !== false) : rawCommands;
-                    const items = filterCommands(availCommands, activeCmdCategory, cmdPaletteFilter, _recentIds);
-                    if (items.length > 0) executePaletteCommand(items[selectedCmdIndex] || items[0]);
+                    if (_renderedItems.length > 0) executePaletteCommand(_renderedItems[selectedCmdIndex] || _renderedItems[0]);
                 } else if (e.key === 'ArrowDown') { e.preventDefault(); selectedCmdIndex++; renderCommandPalette(); }
                 else if (e.key === 'ArrowUp') { e.preventDefault(); if (selectedCmdIndex > 0) selectedCmdIndex--; renderCommandPalette(); }
             });

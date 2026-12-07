@@ -449,7 +449,7 @@
 				line = trimLeft ? line.trimLeft() : line.trim();
 				lineLength = line.length;
 				if ( lineLength === 0 ) continue;
-				lineFirstChar = line.charAt( 0 ); // @todo invoke passed in handler if any
+				lineFirstChar = line.charAt( 0 ); // note: invoke passed in handler if any
 
 				if ( lineFirstChar === '#' ) continue;
 
@@ -574,7 +574,7 @@
 				} else if ( lineFirstChar === 's' ) {
 
 					result = line.split( ' ' ); // smooth shading
-					// @todo Handle files that have varying smooth values for a set of faces inside one geometry,
+					// note: handle files that have varying smooth values for a set of faces inside one geometry,
 					// but does not define a usemtl for each face set.
 					// This should be detected and a dummy material created (later MultiMaterial and geometry groups).
 					// This requires some care to not create extra material on each smooth value for "normal" obj files.

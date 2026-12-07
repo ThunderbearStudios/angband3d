@@ -9,7 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn, execSync } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const FFMPEG_PATH = 'C:\\msys64\\mingw64\\bin\\ffmpeg.exe';
@@ -208,19 +208,19 @@ async function main() {
         { file: 'v3_clip_17_grand_finale_open_source.wav', delayMs: 245220 }
     ];
 
-    let ffmpegInputs = ['-y', '-i', RAW_VIDEO_PATH];
+    let ffmpegInputs = ['-y', '-i', path.resolve(RAW_VIDEO_PATH)];
     let filterDelays = [];
     let mixInputs = [];
 
     clips.forEach((clip, idx) => {
-        const clipPath = path.join(AUDIO_DIR, clip.file);
+        const clipPath = path.resolve(AUDIO_DIR, clip.file);
         ffmpegInputs.push('-i', clipPath);
         const streamIdx = idx + 1;
-        filterDelays.push(`[${streamIdx}:a]adelay=${clip.delayMs}|${clip.delayMs}[a${streamIdx}]`);
+        filterDelays.push(`[${streamIdx}:a]adelay=${String(clip.delayMs)}|${String(clip.delayMs)}[a${streamIdx}]`);
         mixInputs.push(`[a${streamIdx}]`);
     });
 
-    const filterComplex = `${filterDelays.join(';')};${mixInputs.join('')}amix=inputs=${clips.length}:dropout_transition=0:normalize=0[voice];[voice]volume=1.35[outa]`;
+    const filterComplex = `${filterDelays.join(';')};${mixInputs.join('')}amix=inputs=${String(clips.length)}:dropout_transition=0:normalize=0[voice];[voice]volume=1.35[outa]`;
 
     // 1. Generate MP4 (H.264 / AAC for universal compatibility)
     console.log(`[FFmpeg] Rendering 1080p MP4 master -> ${OUT_MP4_PATH}...`);
@@ -236,11 +236,11 @@ async function main() {
         '-movflags', '+faststart',
         '-c:a', 'aac',
         '-b:a', '192k',
-        OUT_MP4_PATH
+        path.resolve(OUT_MP4_PATH)
     ];
 
     try {
-        execSync(`"${FFMPEG_PATH}" ${mp4Args.map(a => `"${a}"`).join(' ')}`, { stdio: 'inherit' });
+        execFileSync(FFMPEG_PATH, mp4Args, { stdio: 'inherit', shell: false });
         console.log(`[FFmpeg] ✓ Successfully created MP4: ${(fs.statSync(OUT_MP4_PATH).size / (1024 * 1024)).toFixed(2)} MB`);
     } catch (err) {
         console.error('[FFmpeg] Error creating MP4:', err.message);
@@ -256,11 +256,11 @@ async function main() {
         '-c:v', 'copy',
         '-c:a', 'libopus',
         '-b:a', '128k',
-        OUT_WEBM_PATH
+        path.resolve(OUT_WEBM_PATH)
     ];
 
     try {
-        execSync(`"${FFMPEG_PATH}" ${webmArgs.map(a => `"${a}"`).join(' ')}`, { stdio: 'inherit' });
+        execFileSync(FFMPEG_PATH, webmArgs, { stdio: 'inherit', shell: false });
         console.log(`[FFmpeg] ✓ Successfully created WebM: ${(fs.statSync(OUT_WEBM_PATH).size / (1024 * 1024)).toFixed(2)} MB`);
     } catch (err) {
         console.error('[FFmpeg] Error creating WebM:', err.message);

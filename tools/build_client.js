@@ -28,11 +28,14 @@ const ENGINE3D_APP_FILES = [
     'js/dungeon3d-environment.js',
     'js/dungeon3d-vfx.js',
     'js/dungeon3d-atmosphere.js',
+    'js/monster-atlas-resolver.js',
     'js/dungeon3d.js',
     'js/dungeon3d-fow-tex.js',
     'js/dungeon3d-chunks.js',
     'js/dungeon3d-lights.js',
     'js/dungeon3d-decals.js',
+    'js/dungeon3d-mechanisms.js',
+    'js/dungeon3d-realm-kits.js',
     'js/dungeon3d-tactical.js',
     'js/dungeon3d-town.js'
 ];
@@ -80,11 +83,9 @@ const JS_BUNDLES = {
         'js/audio-director.js',
         'js/audio.js',
         'js/audio-ambience.js',
-        'js/audio-acoustics.js',
         'js/terminal-lexer.js',
         'js/terminal.js',
         'js/hud-telemetry.js',
-        'js/yasd-autopsy.js',
         'js/hud-layout.js',
         'js/hud.js',
         'js/network.js',
@@ -114,10 +115,12 @@ const JS_BUNDLES = {
         'js/adventurer-guide.js'
     ],
     'tactical-hud.min.js': [
+        'js/audio-acoustics.js',
+        'js/yasd-autopsy.js',
         'js/survival-strip-adapter.js',
         'js/threat-roster.js',
-        'js/tactical-peek.js',
-        'js/merchant-overlay.js'
+        'js/merchant-overlay.js',
+        'js/realm-unique-bar.js'
     ]
 };
 
@@ -132,7 +135,8 @@ const CSS_BUNDLES = {
         'css/hud-skin.css',
         'css/chronicle.css',
         'css/sightline-polish.css',
-        'css/wave6-tactical.css'
+        'css/wave6-tactical.css',
+        'css/wave7-ui-overhaul.css'
     ],
     'mobile-console.min.css': [
         'css/mobile-console.css'
@@ -145,7 +149,22 @@ function readConcat(files, sep) {
         if (!fs.existsSync(abs)) {
             throw new Error(`Missing source file for bundle: ${rel}`);
         }
-        return `/* === ${rel} === */\n${fs.readFileSync(abs, 'utf8')}`;
+        let src = fs.readFileSync(abs, 'utf8');
+        if (rel === 'js/splash-shader.js') {
+            src = src.replace(/`((?:(?!\$\{)[^`])*void main\(\)(?:(?!\$\{)[^`])*)`/g, (_, glsl) => {
+                const compact = glsl
+                    .replace(/\/\/[^\n]*/g, '')
+                    .split(/\r?\n/)
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .join('\n');
+                return '`' + compact + '`';
+            });
+            const hasWebm = fs.existsSync(path.join(PUB_DIR, 'assets', 'yasd3d_logo_loop.webm'));
+            const hasMp4 = fs.existsSync(path.join(PUB_DIR, 'assets', 'yasd3d_logo_loop.mp4'));
+            src = `if (typeof window !== 'undefined' && !window.__YASD_SPLASH_LOOP) { window.__YASD_SPLASH_LOOP = { webm: ${hasWebm}, mp4: ${hasMp4} }; }\n` + src;
+        }
+        return `/* === ${rel} === */\n${src}`;
     }).join(sep);
 }
 

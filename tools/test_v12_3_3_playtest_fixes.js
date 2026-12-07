@@ -305,11 +305,7 @@ function testRealisticBeastsAndRouting() {
         }
         if (file === 'Fox.glb') {
             const animNames = (j.animations || []).map(a => a.name);
-            assert(animNames.includes('Survey') && animNames.includes('Walk') && animNames.includes('Run'), 'Fox.glb must keep Survey/Walk/Run anims');
-        }
-        if (file === 'frog.glb') {
-            const animNames = (j.animations || []).map(a => a.name);
-            assert(animNames.includes('attack') && animNames.includes('idle') && animNames.includes('jump'), 'frog.glb must keep attack/idle/jump anims');
+            assert(animNames.includes('Idle') && animNames.includes('Walk') && animNames.includes('Attack') && animNames.includes('Death'), 'Fox.glb must keep Wave 2 Idle/Walk/Attack/Death anims');
         }
     }
 

@@ -327,6 +327,9 @@ function applyCeilingVertexAO(geo, cellSize) {
 
 // Canonical item paths live in window.MASTER_ITEM_REGISTRY.POLYHAVEN_ITEM_GLTF_PATHS; keep minimal contract aliases merged
 const POLYHAVEN_ITEM_GLTF_PATHS = Object.assign({
+    // # ROOT-CAUSE: Wire new Meshy-7.1+7 dark-fantasy PBR dagger & battleaxe GLBs + viewmodel slash/cast VFX.
+    'ph_dagger': '/assets/models/items/dagger_pbr.glb',
+    'ph_axe': '/assets/models/items/axe_pbr.glb',
     'ph_sledgehammer': '/assets/polyhaven/models/sledgehammer_01/sledgehammer_01.gltf',
     'ph_potion_bottle': '/assets/models/items/healing_potion.glb',
     'ph_potion_urn': '/assets/models/items/supreme_healing_potion.glb',
@@ -535,8 +538,13 @@ class Dungeon3D {
         this._prevTurn = 0;
         this.lastPlayerHp = null;
         this.lastPlayerSp = null;
+        // # ROOT-CAUSE: Reset theme, outdoors, and anchor cache flags on realm or depth transition so environment textures resync cleanly
         this.lastPlayerLevel = null;
         this.lastDepth = null;
+        this._currentThemeId = null;
+        this._currentTexturesAreOutdoors = null;
+        this._lastOutdoors = null;
+        this._terrainAnchorOutdoors = null;
         this.trauma = 0.0;
         this.hurtAnimationTime = 0.0;
         this.attackAnimationTime = 0.0;
@@ -633,6 +641,34 @@ class Dungeon3D {
         if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.dispose === 'function') {
             window.Dungeon3DV2Pipeline.dispose(this);
         }
+        if (window.Dungeon3DDecals && typeof window.Dungeon3DDecals.dispose === 'function') {
+            window.Dungeon3DDecals.dispose(this);
+        }
+        if (window.Dungeon3DMechanisms && typeof window.Dungeon3DMechanisms.dispose === 'function') {
+            window.Dungeon3DMechanisms.dispose(this);
+        }
+        if (window.Dungeon3DRealmKits && typeof window.Dungeon3DRealmKits.dispose === 'function') {
+            window.Dungeon3DRealmKits.dispose(this);
+        }
+        // # ROOT-CAUSE: Close ResizeObserver, FoW GPU texture, lazy cageMesh, and pending timer leaks on dispose while protecting _shared* resources
+        if (this._stageResizeObserver && typeof this._stageResizeObserver.disconnect === 'function') {
+            this._stageResizeObserver.disconnect();
+            this._stageResizeObserver = null;
+        }
+        if (this._pendingVfxTimers && this._pendingVfxTimers.size > 0) {
+            for (const tid of this._pendingVfxTimers) clearTimeout(tid);
+            this._pendingVfxTimers.clear();
+        }
+        if (this._fowGpuTex && !this._fowGpuTex._sharedTexture && typeof this._fowGpuTex.dispose === 'function') {
+            this._fowGpuTex.dispose();
+            this._fowGpuTex = null;
+        }
+        if (this.cageMesh) {
+            if (this.scene) this.scene.remove(this.cageMesh);
+            if (this.cageMesh.geometry && !this.cageMesh.geometry._sharedGeometry) this.cageMesh.geometry.dispose();
+            if (this.cageMesh.material && !this.cageMesh.material._sharedMaterial) this.cageMesh.material.dispose();
+            this.cageMesh = null;
+        }
         if (this.renderer && typeof this.renderer.dispose === 'function') {
             this.renderer.dispose();
         }
@@ -695,7 +731,10 @@ class Dungeon3D {
         const { w, h, handheld } = this._getViewportStageMetrics();
         const aspect = w / Math.max(1, h);
         this.camera.aspect = aspect;
-        this.camera.fov = this._resolveVerticalFov(this._baseVerticalFov || 82.0, aspect, handheld);
+        // # ROOT-CAUSE: Persist _resolvedBaseFov on resize so animate() status-FOV lerp never fights stature/aspect FOV
+        const effFov = this._resolveVerticalFov(this._baseVerticalFov || 82.0, aspect, handheld);
+        this._resolvedBaseFov = effFov;
+        this.camera.fov = effFov + (this._statusFovBias || 0);
         this.camera.far = Math.max(110, nextBudget.farDistance || 110);
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(w, h, !handheld);
@@ -775,8 +814,9 @@ class Dungeon3D {
 
         const stage = this._getViewportStageMetrics();
         const initAspect = stage.w / Math.max(1, stage.h);
-        this._baseVerticalFov = 72;
+        this._baseVerticalFov = 82.0;
         const initFov = this._resolveVerticalFov(this._baseVerticalFov, initAspect, stage.handheld);
+        this._resolvedBaseFov = initFov;
         this.camera = new THREE.PerspectiveCamera(initFov, initAspect, 0.1, farDistance);
         this.camera.position.set(0, this.eyeHeight, 0);
         this.camera.rotation.order = 'YXZ'; // Critical: Yaw first, then Pitch, then Roll (eliminates room skew / Dutch tilt)
@@ -1008,10 +1048,10 @@ class Dungeon3D {
         this.stairsMaterial.normalScale.set(1.65, 1.65);
 
         if (this.mountainMaterial && !this._hasPolyHavenMountainTex) {
-            syncMatSlots(this.mountainMaterial, texSet.permWallTex, texSet.permWallNormal, undefined);
+            syncMatSlots(this.mountainMaterial, texSet.permWallTex, texSet.permWallNormal, texSet.permWallRoughness);
         }
         if (this.rubbleMaterial && !this._hasPolyHavenRubbleTex) {
-            syncMatSlots(this.rubbleMaterial, texSet.wallTex, texSet.wallNormal, undefined);
+            syncMatSlots(this.rubbleMaterial, texSet.permWallTex, texSet.permWallNormal, texSet.permWallRoughness);
         }
         if (this.chasmSideMaterial && !this._hasPolyHavenChasmTex) {
             syncMatSlots(this.chasmSideMaterial, texSet.permWallTex, texSet.permWallNormal, texSet.permWallRoughness);
@@ -1028,6 +1068,9 @@ class Dungeon3D {
         }
         if (typeof window !== 'undefined' && window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.syncBiomePmrem === 'function') {
             window.Dungeon3DV2Pipeline.syncBiomePmrem(this, biome, outdoors, realm, depth);
+        }
+        if (!outdoors && typeof window !== 'undefined' && window.Dungeon3DRealmKits && typeof window.Dungeon3DRealmKits.syncForRealm === 'function') {
+            window.Dungeon3DRealmKits.syncForRealm(this, realm, outdoors, (biome && biome.id) || (window.__activeRyodBlueprint && window.__activeRyodBlueprint.biome) || '');
         }
     }
 
@@ -1184,7 +1227,7 @@ class Dungeon3D {
 
         // 1b-1d. Disjoint Town Storefronts, Canopies, Doors & Threshold Cutaways (dungeon3d-environment.js)
         const {
-            shopStoneGeo, shopStoneOccupiedGeo, shopFrameGeo, shopAwningGeo, shopDoorGeo,
+            shopStoneGeo, shopStoneOccupiedGeo, shopFrameGeo, shopAwningGeo, shopDoorGeo, specialShopDoorGeo,
             townTimberGeo, townCornerPostGeo, stairsUpOccupiedGeo, altarOccupiedGeo, fountainOccupiedGeo
         } = this._buildThresholdAndStorefrontGeos(createMergedBoxGeometry);
         this._thresholdCutawayGeos = { stairsUpOccupiedGeo, altarOccupiedGeo, fountainOccupiedGeo };
@@ -1391,13 +1434,6 @@ class Dungeon3D {
         this.scene.add(this.doorLockMesh);
 
         // 6h. Special Building Guild/Inn Double Doors (feat 32..40 outdoors without 1..8 store numerals)
-        const specialShopDoorGeo = createMergedBoxGeometry([
-            { pos: [0, 1.16, 0], size: [1.44, 2.30, 0.14], color: [0.76, 0.56, 0.38] },
-            { pos: [0, 1.16, 0], size: [0.09, 2.28, 0.18], color: [0.28, 0.26, 0.24] },
-            { pos: [0, 2.38, 0], size: [1.62, 0.24, 0.22], color: [0.85, 0.72, 0.38] },
-            { pos: [-0.26, 1.12, 0], size: [0.10, 0.18, 0.20], color: [0.92, 0.78, 0.32] },
-            { pos: [0.26, 1.12, 0], size: [0.10, 0.18, 0.20], color: [0.92, 0.78, 0.32] }
-        ]);
         this.specialShopDoorMesh = new THREE.InstancedMesh(specialShopDoorGeo, this.doorMaterial, 64);
         this.specialShopDoorMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.scene.add(this.specialShopDoorMesh);
@@ -1648,54 +1684,66 @@ class Dungeon3D {
         this.bushMesh.receiveShadow = true;
         this.scene.add(this.bushMesh);
 
+        // Seamless flat-vertex-color plane for grass, dirt, water & swamp (eliminates 2m tile grid AO squares!)
+        const openTerrainGeo = new THREE.PlaneGeometry(this.cellSize, this.cellSize, 2, 2);
+        openTerrainGeo.rotateX(-Math.PI / 2);
+        if (openTerrainGeo.attributes && openTerrainGeo.attributes.position) {
+            const ovc = openTerrainGeo.attributes.position.count;
+            openTerrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ovc * 3).fill(1.0), 3));
+        }
+
         // Verdant Meadow Grass (feat 26: GRASS)
-        this.grassMesh = new THREE.InstancedMesh(floorGeo, this.grassMaterial, this.maxInstances);
+        this.grassMesh = new THREE.InstancedMesh(openTerrainGeo, this.grassMaterial, this.maxInstances);
         this.grassMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.grassMesh.castShadow = false;
         this.grassMesh.receiveShadow = true;
         this.scene.add(this.grassMesh);
 
         // Packed Dirt Road / Trail (feat 27: DIRT)
-        this.dirtMesh = new THREE.InstancedMesh(floorGeo, this.dirtMaterial, this.maxInstances);
+        this.dirtMesh = new THREE.InstancedMesh(openTerrainGeo, this.dirtMaterial, this.maxInstances);
         this.dirtMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.dirtMesh.castShadow = false;
         this.dirtMesh.receiveShadow = true;
         this.scene.add(this.dirtMesh);
 
         // Shallow Sparkling Water (feat 28: SHALLOW_WATER)
-        this.waterMesh = new THREE.InstancedMesh(floorGeo, this.waterMaterial, this.maxInstances);
+        this.waterMesh = new THREE.InstancedMesh(openTerrainGeo, this.waterMaterial, this.maxInstances);
         this.waterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.waterMesh.castShadow = false;
         this.waterMesh.receiveShadow = true;
         this.scene.add(this.waterMesh);
 
         // Deep Oceanic Water (feat 29: DEEP_WATER)
-        this.deepWaterMesh = new THREE.InstancedMesh(floorGeo, this.deepWaterMaterial, this.maxInstances);
+        this.deepWaterMesh = new THREE.InstancedMesh(openTerrainGeo, this.deepWaterMaterial, this.maxInstances);
         this.deepWaterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.deepWaterMesh.castShadow = false;
         this.deepWaterMesh.receiveShadow = true;
         this.scene.add(this.deepWaterMesh);
 
-        // Watertight Cut-Stone Shoreline Curbs along liquid tile borders
+        // Watertight Sculpted 3-Course Dressed-Stone Canal Embankment & Roadside Curbstone along liquid / road borders
         const waterBankGeo = createMergedBoxGeometry([
-            { pos: [0, 0, 0], size: [2.04, 0.16, 0.16], color: [0.68, 0.66, 0.62] }
+            { pos: [0, -0.10, 0.02], size: [2.04, 0.14, 0.22], color: [0.40, 0.40, 0.39] },
+            { pos: [0, 0.02, 0.0], size: [2.04, 0.11, 0.19], color: [0.58, 0.56, 0.52] },
+            { pos: [0, 0.11, -0.01], size: [2.04, 0.07, 0.23], color: [0.72, 0.70, 0.65] }
         ]);
-        this.waterBankMesh = new THREE.InstancedMesh(safeWallAttrs(waterBankGeo), this.wallMaterial, 1024);
+        this.waterBankMesh = new THREE.InstancedMesh(safeWallAttrs(waterBankGeo), this.shopStoneMaterial || this.wallMaterial, 2048);
         this.waterBankMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.scene.add(this.waterBankMesh);
 
-        // Alpine Mountain Crags (feat 30: MOUNTAIN)
+        // Alpine Mountain Crags (feat 30: MOUNTAIN) — rugged multi-ridge peak cluster fallback
         const mountainGeo = createMergedBoxGeometry([
-            { pos: [0, 1.5, 0], size: [2.0, 3.0, 2.0] },
-            { pos: [0, 3.5, 0], size: [1.4, 1.3, 1.4], rotY: 0.4 },
-            { pos: [0, 4.3, 0], size: [0.7, 0.8, 0.7], rotY: -0.3 }
+            { pos: [0, 1.85, 0], size: [1.82, 3.80, 1.76], rotY: 0.22, rotX: 0.08, color: [0.56, 0.58, 0.62] },
+            { pos: [-0.28, 1.35, 0.26], size: [1.34, 2.75, 1.30], rotY: 0.78, rotZ: -0.10, color: [0.48, 0.50, 0.54] },
+            { pos: [0.34, 1.10, -0.22], size: [1.26, 2.25, 1.18], rotY: -0.46, rotZ: 0.12, color: [0.52, 0.54, 0.58] },
+            { pos: [-0.04, 3.65, 0.04], size: [0.96, 1.35, 0.92], rotY: 0.62, rotX: -0.12, color: [0.78, 0.80, 0.85] },
+            { pos: [0.02, 4.35, 0.0], size: [0.52, 0.85, 0.50], rotY: -0.35, color: [0.90, 0.93, 0.98] }
         ]);
         this.mountainMesh = new THREE.InstancedMesh(mountainGeo, this.mountainMaterial, this.maxInstances);
         this.mountainMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.scene.add(this.mountainMesh);
 
         // Swamp & Wetland Marsh (feat 31: SWAMP)
-        this.swampMesh = new THREE.InstancedMesh(floorGeo, this.swampMaterial, this.maxInstances);
+        this.swampMesh = new THREE.InstancedMesh(openTerrainGeo, this.swampMaterial, this.maxInstances);
         this.swampMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.swampMesh.castShadow = false;
         this.swampMesh.receiveShadow = true;
@@ -2473,7 +2521,7 @@ class Dungeon3D {
         this.skyDomeMaterial = new THREE.ShaderMaterial({
             side: THREE.BackSide,
             depthWrite: false,
-            depthTest: false,
+            depthTest: true,
             transparent: false,
             fog: false,
             uniforms: {
@@ -2487,13 +2535,16 @@ class Dungeon3D {
                 uNebulaColorA: { value: new THREE.Color(0xffd188) },
                 uNebulaColorB: { value: new THREE.Color(0x3855a2) },
                 uAuroraColor: { value: new THREE.Color(0x1be896) },
-                uMoonDir: { value: new THREE.Vector3(0.42, 0.58, -0.69).normalize() }
+                uMoonDir: { value: new THREE.Vector3(0.42, 0.58, -0.69).normalize() },
+                uRealmSkyId: { value: 0.0 }
             },
             vertexShader: `
                 varying vec3 vWorldDir;
                 void main() {
                     vWorldDir = position;
-                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    clipPos.z = clipPos.w * 0.99995;
+                    gl_Position = clipPos;
                 }
             `,
             fragmentShader: (skyCompat ? skyCompat.patchSkyDomeFragment : (s) => s)(`
@@ -2508,6 +2559,7 @@ class Dungeon3D {
                 uniform vec3 uNebulaColorB;
                 uniform vec3 uAuroraColor;
                 uniform vec3 uMoonDir;
+                uniform float uRealmSkyId;
                 varying vec3 vWorldDir;
 
                 float hash(vec3 p) {
@@ -2547,65 +2599,122 @@ class Dungeon3D {
 
                     vec3 sky = mix(uHorizonColor, uZenithColor, pow(elev, 0.42));
 
-                    // 2. Smooth Rotated Multi-Octave Milky Way Veil (no coarse cubic lattice)
-                    vec3 g = vec3(d.x * 0.82 - d.y * 0.57, d.x * 0.57 + d.y * 0.82, d.z);
-                    float fbm = fbm4(g * 7.5);
-                    float dustFbm = fbm4(g * 11.0 + vec3(1.2, 3.4, 5.6));
-                    float mwBand = exp(-pow(g.x * 2.8 + (fbm - 0.5) * 0.35, 2.0));
-                    float dustRift = smoothstep(0.44, 0.72, dustFbm) * exp(-pow(g.x * 3.4, 2.0)) * 0.55;
-                    float mwIntensity = clamp((mwBand * 0.78 - dustRift) * smoothstep(0.04, 0.24, elev), 0.0, 1.0);
-                    vec3 mwColor = mix(uNebulaColorB, uNebulaColorA, smoothstep(0.32, 0.78, fbm));
-                    sky += mwColor * mwIntensity * 0.18;
+                    if (uDayFactor < 0.98) {
+                        // 2. Smooth Rotated Multi-Octave Milky Way Veil (no coarse cubic lattice)
+                        vec3 g = vec3(d.x * 0.82 - d.y * 0.57, d.x * 0.57 + d.y * 0.82, d.z);
+                        float fbm = fbm4(g * 7.5);
+                        float dustFbm = fbm4(g * 11.0 + vec3(1.2, 3.4, 5.6));
+                        float mwBand = exp(-pow(g.x * 2.8 + (fbm - 0.5) * 0.35, 2.0));
+                        float dustRift = smoothstep(0.44, 0.72, dustFbm) * exp(-pow(g.x * 3.4, 2.0)) * 0.55;
+                        float mwIntensity = clamp((mwBand * 0.78 - dustRift) * smoothstep(0.04, 0.24, elev), 0.0, 1.0);
+                        vec3 mwColor = mix(uNebulaColorB, uNebulaColorA, smoothstep(0.32, 0.78, fbm));
+                        sky += mwColor * mwIntensity * 0.18;
 
-                    // 3. Subtle Atmospheric Aurora Curtains
-                    float auroraElev = smoothstep(0.08, 0.28, elev) * smoothstep(0.66, 0.35, elev);
-                    float ribbon = sin(d.x * 11.0 + uTime * 0.32 + fbm * 3.2);
-                    ribbon = smoothstep(0.28, 0.94, ribbon * 0.5 + 0.5);
-                    float aurora = ribbon * auroraElev * (0.45 + 0.55 * sin(uTime * 0.55 + d.z * 4.5));
-                    sky += uAuroraColor * (aurora * 0.28);
+                        // 3. Subtle Atmospheric Aurora Curtains
+                        float auroraElev = smoothstep(0.08, 0.28, elev) * (1.0 - smoothstep(0.35, 0.66, elev));
+                        float ribbon = sin(d.x * 11.0 + uTime * 0.32 + fbm * 3.2);
+                        ribbon = smoothstep(0.28, 0.94, ribbon * 0.5 + 0.5);
+                        float aurora = ribbon * auroraElev * (0.45 + 0.55 * sin(uTime * 0.55 + d.z * 4.5));
+                        sky += uAuroraColor * (aurora * 0.28);
 
-                    // 4. Crisp Celestial Crescent Moon & Silver Corona
-                    vec3 mDir = normalize(uMoonDir);
-                    float cosA = dot(d, mDir);
-                    float corona = pow(max(cosA, 0.0), 48.0) * 0.35 + pow(max(cosA, 0.0), 6.0) * 0.08;
-                    sky += vec3(0.78, 0.88, 1.0) * corona;
+                        // 4. Crisp Celestial Crescent Moon & Silver Corona
+                        vec3 mDir = normalize(uMoonDir);
+                        float cosA = dot(d, mDir);
+                        float corona = pow(max(cosA, 0.0), 48.0) * 0.35 + pow(max(cosA, 0.0), 6.0) * 0.08;
+                        sky += vec3(0.78, 0.88, 1.0) * corona;
 
-                    if (cosA > 0.9988) {
-                        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), mDir));
-                        vec3 up = cross(mDir, right);
-                        vec2 moonCoord = vec2(dot(d, right), dot(d, up)) * 40.0;
-                        float r = length(moonCoord);
-                        if (r < 1.0) {
-                            vec2 shadowCenter = vec2(0.42, 0.15);
-                            float shadowR = length(moonCoord - shadowCenter);
-                            float crescent = smoothstep(0.95, 1.0, shadowR / 0.96);
-                            float crater = 0.88 + 0.12 * noise(vec3(moonCoord * 5.0, 2.0));
-                            vec3 moonSurface = vec3(0.96, 0.95, 0.92) * crater * crescent;
-                            float limb = sqrt(max(0.0, 1.0 - r * r));
-                            moonSurface *= (0.75 + 0.25 * limb);
-                            sky += moonSurface * 1.5;
+                        if (cosA > 0.9988) {
+                            vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), mDir));
+                            vec3 up = cross(mDir, right);
+                            vec2 moonCoord = vec2(dot(d, right), dot(d, up)) * 40.0;
+                            float r = length(moonCoord);
+                            if (r < 1.0) {
+                                vec2 shadowCenter = vec2(0.42, 0.15);
+                                float shadowR = length(moonCoord - shadowCenter);
+                                float crescent = smoothstep(0.95, 1.0, shadowR / 0.96);
+                                float crater = 0.88 + 0.12 * noise(vec3(moonCoord * 5.0, 2.0));
+                                vec3 moonSurface = vec3(0.96, 0.95, 0.92) * crater * crescent;
+                                float limb = sqrt(max(0.0, 1.0 - r * r));
+                                moonSurface *= (0.75 + 0.25 * limb);
+                                sky += moonSurface * 1.5;
+                            }
                         }
                     }
 
-                    // 5. Crisp Outdoor Daylight Atmospheric Sky + Soft Clouds + Sun Halo
-                    vec3 skyDay = mix(uDayHorizonColor, uDayZenithColor, pow(elev, 0.48));
-                    float horizonMist = pow(max(0.0, 1.0 - elev), 4.0);
-                    skyDay = mix(skyDay, uDayHorizonColor * 1.08 + vec3(0.05, 0.04, 0.02), horizonMist * 0.35);
-                    float cloudFbm = fbm4(vec3(d.x * 3.8 + uTime * 0.008, d.y * 5.2, d.z * 3.8));
-                    float cloudMask = smoothstep(0.50, 0.78, cloudFbm) * smoothstep(0.06, 0.28, elev) * smoothstep(0.92, 0.38, elev);
-                    skyDay = mix(skyDay, vec3(0.96, 0.97, 0.98), cloudMask * 0.42);
+                    // 5. Outdoor Atmospheric Sky + Two-Layer Sunlit Clouds + 360° Realm Mountain Panorama
                     vec3 sDir = normalize(uSunDir);
-                    float sunDot = max(dot(d, sDir), 0.0);
-                    skyDay += vec3(1.0, 0.92, 0.74) * (pow(sunDot, 10.0) * 0.16 + pow(sunDot, 180.0) * 0.85);
+                    vec3 skyDay = sky;
+                    if (uDayFactor > 0.02) {
+                        float sunDot = max(dot(d, sDir), 0.0);
+                        float mieGlow = pow(sunDot, 5.0) * 0.16 + pow(sunDot, 24.0) * 0.24;
+                        skyDay = mix(uDayHorizonColor, uDayZenithColor, pow(elev, 0.44));
+                        skyDay += vec3(1.0, 0.84, 0.60) * mieGlow * smoothstep(0.0, 0.45, elev + 0.12);
+                        float horizonMist = pow(max(0.0, 1.0 - elev), 3.6);
+                        skyDay = mix(skyDay, uDayHorizonColor * 1.08 + vec3(0.06, 0.06, 0.04), horizonMist * 0.36);
+                        float dElev = max(elev, 0.035);
+                        vec3 cDir = vec3(d.x / (0.28 + dElev), d.y, d.z / (0.28 + dElev));
+                        float cloudFbm = fbm4(vec3(cDir.x * 1.45 + uTime * 0.006, d.y * 3.8, cDir.z * 1.45 - uTime * 0.004));
+                        float cloudLitSample = fbm4(vec3((cDir.x + sDir.x * 0.18) * 1.45 + uTime * 0.006, (d.y + sDir.y * 0.10) * 3.8, (cDir.z + sDir.z * 0.18) * 1.45 - uTime * 0.004));
+                        vec3 cp = vec3(cDir.x * 2.9 - uTime * 0.009, d.y * 7.0, cDir.z * 2.9);
+                        float cirrusFbm = 0.65 * noise(cp) + 0.35 * noise(cp * 2.1 + vec3(9.3, 4.1, 13.7));
+                        float cloudBand = smoothstep(0.05, 0.24, elev) * (1.0 - smoothstep(0.34, 0.95, elev));
+                        float cloudMask = smoothstep(0.49, 0.76, cloudFbm) * cloudBand;
+                        float cloudSelfShadow = clamp((cloudFbm - cloudLitSample) * 2.6 + 0.54, 0.0, 1.0);
+                        vec3 cloudShadowCol = mix(uDayZenithColor * 0.88, uDayHorizonColor * 0.92, 0.50);
+                        vec3 cloudHighlightCol = mix(vec3(1.0, 0.97, 0.92), uDayHorizonColor * 1.15 + vec3(0.14, 0.13, 0.10), 0.24) + vec3(0.20, 0.16, 0.08) * pow(sunDot, 4.0);
+                        vec3 warmCloudCol = mix(cloudShadowCol, cloudHighlightCol, cloudSelfShadow);
+                        skyDay = mix(skyDay, warmCloudCol, cloudMask * 0.64);
+                        float cirrusMask = smoothstep(0.56, 0.82, cirrusFbm) * smoothstep(0.16, 0.55, elev) * 0.22;
+                        skyDay = mix(skyDay, cloudHighlightCol, cirrusMask);
+                        float sunDisc = smoothstep(0.9986, 0.9996, sunDot);
+                        skyDay += vec3(1.0, 0.92, 0.72) * (pow(sunDot, 12.0) * 0.18 + pow(sunDot, 140.0) * 0.65 + sunDisc * 1.35);
+                    }
 
                     vec3 finalSky = mix(sky, skyDay, clamp(uDayFactor, 0.0, 1.0));
+
+                    // 6. 3-Layer 360° Atmospheric-Perspective Mountain & Realm Landmark Panorama (visible above Town roofs!)
+                    float az = atan(d.z, d.x);
+                    vec3 horizCol = mix(uHorizonColor, uDayHorizonColor, clamp(uDayFactor, 0.0, 1.0));
+                    vec3 peakBaseDay = mix(uDayZenithColor * 0.42, horizCol * 0.54, 0.34);
+                    vec3 peakBaseCol = mix(uHorizonColor * 0.46, peakBaseDay, clamp(uDayFactor, 0.0, 1.0));
+                    float ridgeFar = 0.145 + 0.055 * (0.5 + 0.5 * (0.52 * sin(az * 3.0 + 1.1) + 0.28 * cos(az * 7.0 - 0.8) + 0.20 * sin(az * 13.0 + 2.4)));
+                    float ridgeMid = 0.098 + 0.046 * (0.5 + 0.5 * (0.48 * sin(az * 5.0 - 1.7) + 0.32 * cos(az * 11.0 + 0.9) + 0.20 * sin(az * 19.0 - 0.5)));
+                    float ridgeNear = 0.060 + 0.032 * (0.5 + 0.5 * (0.50 * sin(az * 8.0 + 0.6) + 0.30 * cos(az * 17.0 - 1.3) + 0.20 * sin(az * 27.0 + 1.9)));
+                    float isThang = (uRealmSkyId < 1.5) ? 1.0 : 0.0;
+                    float isSilq = (uRealmSkyId > 0.5 && uRealmSkyId < 1.5) ? 1.0 : 0.0;
+                    float isFuji = (uRealmSkyId > 1.5 && uRealmSkyId < 2.5) ? 1.0 : 0.0;
+                    float thangPeak1 = exp(-pow((az + 1.57) / 0.22, 2.0)) * 0.155;
+                    float thangPeak2 = exp(-pow((az + 1.16) / 0.16, 2.0)) * 0.115;
+                    float thangPeak3 = exp(-pow((az + 1.98) / 0.17, 2.0)) * 0.108;
+                    ridgeFar += isThang * (thangPeak1 + thangPeak2 + thangPeak3);
+                    float fujiCone = (exp(-pow((az + 2.35) / 0.28, 2.0)) + exp(-pow((az + 1.15) / 0.24, 2.0)) * 0.65) * 0.165 * isFuji;
+                    ridgeMid += fujiCone;
+                    float mFarMask = (1.0 - smoothstep(ridgeFar - 0.006, ridgeFar + 0.008, d.y)) * smoothstep(-0.18, -0.01, d.y);
+                    float mMidMask = (1.0 - smoothstep(ridgeMid - 0.005, ridgeMid + 0.007, d.y)) * smoothstep(-0.18, -0.01, d.y);
+                    float mNearMask = (1.0 - smoothstep(ridgeNear - 0.004, ridgeNear + 0.006, d.y)) * smoothstep(-0.18, -0.01, d.y);
+                    float sunRim = 0.78 + 0.36 * max(0.0, dot(normalize(vec3(cos(az), 0.35, sin(az))), sDir));
+                    vec3 farCol = mix(horizCol, peakBaseCol * sunRim, 0.48);
+                    vec3 midCol = mix(horizCol, peakBaseCol * 0.76 * sunRim, 0.72);
+                    vec3 nearCol = mix(horizCol, peakBaseCol * 0.54 * sunRim, 0.90);
+                    float snowCap = isFuji * smoothstep(ridgeMid - 0.055, ridgeMid - 0.008, d.y) * smoothstep(0.15, 0.21, d.y) * mMidMask;
+                    float frostRidge = isSilq * smoothstep(ridgeFar - 0.044, ridgeFar - 0.004, d.y) * smoothstep(0.14, 0.21, d.y) * mFarMask;
+                    farCol = mix(farCol, vec3(0.88, 0.93, 0.99), frostRidge * 0.68);
+                    midCol = mix(midCol, vec3(0.98, 0.97, 1.00), snowCap * 0.90);
+                    finalSky = mix(finalSky, farCol, mFarMask * 0.86);
+                    finalSky = mix(finalSky, midCol, mMidMask * 0.92);
+                    finalSky = mix(finalSky, nearCol, mNearMask * 0.96);
+                    if (d.y < 0.0) {
+                        vec3 groundBelow = peakBaseCol * 0.42;
+                        finalSky = mix(finalSky, groundBelow, 1.0 - smoothstep(-0.14, -0.005, d.y));
+                    }
                     gl_FragColor = vec4(finalSky, 1.0);
                 }
             `)
         });
         this.skyDomeMesh = new THREE.Mesh(skyDomeGeo, this.skyDomeMaterial);
         this.skyDomeMesh.frustumCulled = false;
-        this.skyDomeMesh.renderOrder = -10;
+        this.skyDomeMesh.renderOrder = 998;
+        this.starPoints.renderOrder = 999;
 
         this.starGroup = new THREE.Group();
         this.starGroup.name = "StarCanopy";
@@ -2656,6 +2765,7 @@ class Dungeon3D {
         this.attackAnimationTime = 0;
         this.hurtAnimationTime = 0;
         this.castAnimationTime = 0;
+        if (typeof this.initViewmodelFx === 'function') this.initViewmodelFx();
         this._tagViewmodelLayer(this.viewmodelGroup);
     }
 
@@ -2672,6 +2782,7 @@ class Dungeon3D {
 
     _clearViewmodelSlot(slotGroup) {
         if (!slotGroup) return;
+        if (slotGroup === this.rightItemSlot) this._viewmodelBrandMats = [];
         while (slotGroup.children.length > 0) {
             const oldChild = slotGroup.children[0];
             slotGroup.remove(oldChild);
@@ -3229,15 +3340,20 @@ class Dungeon3D {
         this.basePitch = basePitchDeg * (Math.PI / 180.0);
         this.targetPitch = this.basePitch + (this.userPitchOffset || 0.0);
 
-        // Subtle FOV adjustment gated to avoid redundant projection matrix math per turn
+        // # ROOT-CAUSE: Only update camera FOV when base stature/aspect FOV changes; never fight animate() _statusFovBias smoothing
         if (this.camera) {
             const nextFov = Math.max(78.0, Math.min(88.0, 86.0 - (this.heightRatio - 0.60) * (6.0 / 0.85)));
             this._baseVerticalFov = nextFov;
             const handheld = Boolean(typeof window !== 'undefined' && window.DeviceProfile && typeof window.DeviceProfile.isHandheld === 'function' && window.DeviceProfile.isHandheld());
             const effFov = this._resolveVerticalFov(nextFov, this.camera.aspect || 1, handheld);
-            if (Math.abs(this.camera.fov - effFov) > 0.01) {
-                this.camera.fov = effFov;
-                this.camera.updateProjectionMatrix();
+            const prevBaseFov = this._resolvedBaseFov;
+            this._resolvedBaseFov = effFov;
+            if (prevBaseFov === undefined || Math.abs(prevBaseFov - effFov) > 0.01) {
+                const targetFov = effFov + (this._statusFovBias || 0);
+                if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+                    this.camera.fov = targetFov;
+                    this.camera.updateProjectionMatrix();
+                }
             }
         }
 
@@ -3335,6 +3451,9 @@ class Dungeon3D {
                                 mClone.emissive.copy(bCol);
                                 mClone.emissiveIntensity = 0.28;
                             }
+                            mClone._yasdBrandBaseEmissive = 0.28;
+                            if (!Array.isArray(this._viewmodelBrandMats)) this._viewmodelBrandMats = [];
+                            this._viewmodelBrandMats.push(mClone);
                             c.material = mClone;
                         }
                     });
@@ -3695,15 +3814,18 @@ class Dungeon3D {
             const visibleItemKeys = new Set();
             for (const m of (frame.monsters || [])) {
                 const cfg = typeof this.resolveMonster3DConfig === 'function' ? this.resolveMonster3DConfig(m, m.glyph) : null;
-                if (cfg && cfg.templateKey) {
-                    visibleMonsterKeys.add(cfg.templateKey);
+                // # ROOT-CAUSE: Resolve effective modelTemplateKey before templateKey when preloading visible room monsters.
+                const effTmplKey = cfg && (cfg.modelTemplateKey || cfg.templateKey);
+                if (effTmplKey) {
+                    visibleMonsterKeys.add(effTmplKey);
                     if (cfg.weaponKey) visibleItemKeys.add(cfg.weaponKey);
                     if (cfg.shieldKey) visibleItemKeys.add(cfg.shieldKey);
                 }
             }
-            for (const it of (frame.items || [])) {
+            // # ROOT-CAUSE: Preload visible floor items from frame.objects (bridge payload) as well as legacy frame.items
+            for (const it of (frame.objects || frame.items || [])) {
                 const phKey = typeof this.getItemObjKey === 'function' ? this.getItemObjKey(it.name || '', it.glyph || '') : null;
-                if (phKey) visibleItemKeys.add(phKey);
+                if (phKey && (!this._shouldUse3DItemModel || this._shouldUse3DItemModel(phKey))) visibleItemKeys.add(phKey);
             }
             for (const tKey of visibleMonsterKeys) addTier1(this._ensureMonster3DTemplate(tKey));
             for (const hKey of visibleItemKeys) addTier1(this._ensurePolyHavenFloorItem(hKey));
@@ -3878,14 +4000,21 @@ class Dungeon3D {
         this.castAnimationTime = 0.32; // 320ms magical raise
     }
 
-    triggerActionAnimation(actionKind = 'cast', duration = 0.36) {
+    triggerActionAnimation(actionKind = 'cast', duration = 0.35) {
         this.actionAnimationKind = actionKind;
-        this.actionAnimationDuration = Math.max(0.12, Number(duration) || 0.36);
+        this.actionAnimationDuration = Math.max(0.12, Number(duration) || 0.35);
         this.actionAnimationTime = this.actionAnimationDuration;
         if (actionKind === 'attack' || actionKind === 'dig' || actionKind === 'shoot' || actionKind === 'throw') {
             this.attackAnimationTime = Math.max(this.attackAnimationTime || 0, 0.24);
         } else if (actionKind === 'cast' || actionKind === 'study' || actionKind === 'read' || actionKind === 'aim' || actionKind === 'quaff' || actionKind === 'eat' || actionKind === 'horn') {
             this.castAnimationTime = Math.max(this.castAnimationTime || 0, this.actionAnimationDuration);
+        }
+    }
+
+    // # ROOT-CAUSE: Structured C/JS bridge frame.events provide exact coordinates and all 19+ projection elements without text-parsing drift
+    _processVfxEvents(frame) {
+        if (typeof this._dispatchStructuredVfxEvents === 'function') {
+            this._dispatchStructuredVfxEvents(frame);
         }
     }
 
@@ -3923,6 +4052,9 @@ class Dungeon3D {
 
     triggerMessageVfx(msgText) {
         if (!msgText) return;
+        if (window.Dungeon3DMechanisms && typeof window.Dungeon3DMechanisms.triggerMessageMechanism === 'function') {
+            window.Dungeon3DMechanisms.triggerMessageMechanism(this, msgText);
+        }
         const clauses = String(msgText).split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
         if (clauses.length > 1) {
             let vfxCount = 0;
@@ -3977,13 +4109,28 @@ class Dungeon3D {
             lower.includes('you read') || lower.includes('you tunnel') || lower.includes('you dig') ||
             lower.includes('you pray') || lower.includes('you recite') || lower.includes('you use a staff');
 
-        const isRangedOrSpell = /\b(lightning|elec|shock|thunder|spark|breathes|fireball|frost|cold|ice bolt|ice storm|blizzard|acid|poison|venom|missile|mana bolt|mana storm|mana burst|chaos|nether|you cast|you zap|you aim|mumbles|invokes|you shoot|you fire|shoots|fires|arrow|bolt|you throw|you hurl|flask)\b/.test(lower);
+        // # ROOT-CAUSE: Prevent Wand of Fire / elemental bolt messages from misclassifying as arrows; deduplicate when structured frame.events already fired
+        const isRangedOrSpell = /\b(lightning|elec|shock|thunder|spark|breathes|breath of|fireball|bolt of fire|fire bolt|jet of fire|wand of|freezing frost|frost|cold|ice bolt|ice storm|blizzard|acid|poison|venom|missile|mana bolt|mana storm|mana burst|chaos|nether|you cast|you zap|you aim|mumbles|invokes|you shoot|you fire|shoots|fires|arrow|bolt|you throw|you hurl|flask)\b/.test(lower);
         const ep = this._resolveCombatEndpoints(lower, isPlayerSource, isRangedOrSpell);
         const sPan = ep.spatialAudio || ep.pan;
         const mGlyph = (ep.monsterEntity && ep.monsterEntity.monsterData && ep.monsterEntity.monsterData.char) || (ep.monsterEntity && ep.monsterEntity.glyph) || 'm';
+        const curEvKey = this.lastFrame && this.lastFrame.seq != null ? this.lastFrame.seq : (this._prevTurn || 0);
+        const hasStructuredTurnEvents = (this._vfxEventsHandledKey !== undefined && this._vfxEventsHandledKey === curEvKey);
+        const hasCatEvent = (cat) => hasStructuredTurnEvents && (!this._vfxEventsHandledCats || this._vfxEventsHandledCats.has(cat));
+
+        // 0. Teleport & Blink Spells
+        if (/\b(teleport|blink|phase door)\b/.test(lower) && !lower.includes('scroll of') && !lower.includes('rod of')) {
+            if (!hasCatEvent('teleport')) {
+                this.spawnProjectileOrSpellVfx('teleport', ep.startPos, ep.startPos, 0xa78bfa);
+                if (this.audio && typeof this.audio.playSpell === 'function') this.audio.playSpell('magic', sPan);
+            }
+            if (isPlayerSource) this.spawnFloatingText('TELEPORT', ep.startPos, '#c4b5fd', 1.15);
+            return true;
+        }
 
         // 1. Lightning Spells & Attacks
-        if (/\b(lightning|elec|shock|thunder|spark)\b/.test(lower)) {
+        if (/\b(lightning|elec|shock|thunder|spark)\b/.test(lower) || /電撃|稲妻|雷撃/.test(msgText)) {
+            if (hasCatEvent('lightning')) return true;
             this.spawnProjectileOrSpellVfx('lightning', ep.startPos, ep.endPos, 0x66f0ff);
             if (this.audio && typeof this.audio.playLightningCrack === 'function') {
                 this.audio.playLightningCrack(sPan);
@@ -4000,9 +4147,38 @@ class Dungeon3D {
             return true;
         }
 
+        // 1b. Sil-Q Songs of Power & Realm Deity/Trump Invocations
+        if (/\b(you sing|song of|your voice echoes)\b/.test(lower)) {
+            const rProf = typeof this.getRealmVfxProfile === 'function' ? this.getRealmVfxProfile(this.realm) : null;
+            const sCol = rProf ? rProf.auraColor : 0x93c5fd;
+            this.spawnProjectileOrSpellVfx('song', ep.startPos, ep.startPos, sCol);
+            if (this.audio && typeof this.audio.playRunicAura === 'function') {
+                this.audio.playRunicAura('song', 0);
+            }
+            if (isPlayerSource) {
+                this.triggerCastAnimation();
+                this.spawnFloatingText('SONG', ep.startPos, '#bae6fd', 1.10);
+            }
+            return true;
+        }
+        if (/\b(you invoke|shines upon|trump card|ofuda|you pray|deity answers)\b/.test(lower)) {
+            const rProf = typeof this.getRealmVfxProfile === 'function' ? this.getRealmVfxProfile(this.realm) : null;
+            const iCol = rProf ? rProf.castColor : 0xfbbf24;
+            this.spawnProjectileOrSpellVfx('invocation', ep.startPos, ep.endPos || ep.startPos, iCol);
+            if (this.audio && typeof this.audio.playRunicAura === 'function') {
+                this.audio.playRunicAura('bless', isPlayerSource ? 0 : sPan);
+            }
+            if (isPlayerSource) {
+                this.triggerCastAnimation();
+                this.spawnFloatingText('INVOKE', ep.startPos, '#fde68a', 1.12);
+            }
+            return true;
+        }
+
         // 2. Fire / Frost / Acid / Poison / Nether / Chaos / Mana Spells & Breaths
-        if (/\b(breathes|fireball|frost|cold|ice bolt|ice storm|blizzard|acid|poison|venom|missile|mana bolt|mana storm|mana burst|chaos|nether|you cast|you zap|you aim|mumbles|invokes)\b/.test(lower)) {
-            const isBreath = lower.includes('breathe') || lower.includes('breath');
+        if (/\b(breathes|breath of|fireball|bolt of fire|fire bolt|jet of fire|wand of|freezing frost|frost|cold|ice bolt|ice storm|blizzard|acid|poison|venom|missile|mana bolt|mana storm|mana burst|chaos|nether|you cast|you zap|you aim|mumbles|invokes)\b/.test(lower)) {
+            if (hasStructuredTurnEvents) return true;
+            const isBreath = /\b(breathes|breath of)\b/.test(lower);
             if (/\b(heal|cure|restore|satisfy|bless|sanctuary|prayer)\b/.test(lower) && !isBreath) {
                 this.spawnProjectileOrSpellVfx('aura', ep.startPos, ep.startPos, 0x33ff88);
                 if (this.audio && typeof this.audio.playHeal === 'function') {
@@ -4044,13 +4220,14 @@ class Dungeon3D {
                 vfxKind = 'nether';
                 vfxElem = 'nether';
                 labelHex = '#d946ef';
-            } else if (/\b(chaos|mana bolt|mana storm|mana burst|missile)\b/.test(lower)) {
+            } else if (/\b(chaos|mana bolt|mana storm|mana burst|missile)\b/.test(lower) || /魔力|カオス/.test(msgText)) {
                 elemColor = 0xc026d3;
                 elemType = 'magic';
-                vfxKind = 'chaos';
-                vfxElem = 'chaos';
+                vfxKind = 'magic';
+                vfxElem = 'mana';
                 labelHex = '#e879f9';
             }
+            if (hasCatEvent('spell')) return true;
             this.spawnProjectileOrSpellVfx(isBreath ? 'breath' : vfxKind, ep.startPos, ep.endPos, elemColor, { element: vfxElem });
             if ((isBreath || elemType === 'fire') && this.audio && typeof this.audio.playFireballDetonation === 'function') {
                 this.audio.playFireballDetonation(isBreath, sPan);
@@ -4067,9 +4244,11 @@ class Dungeon3D {
             return true;
         }
 
-        // 3. Arrows / Bolts / Slings
+        // 3. Arrows / Bolts / Slings (exclude magical/elemental bolts and wands)
+        const isElementalDevice = /\b(wand|staff|rod|fire|flame|frost|cold|lightning|acid|poison|chaos|nether|mana|disintegration)\b/.test(lower);
         if (/\b(you shoot|you fire|shoots an arrow|fires a bolt|shoots a|fires a)\b/.test(lower) ||
-            ((lower.includes('arrow') || lower.includes('bolt')) && (lower.includes('shoot') || lower.includes('fire')))) {
+            (!isElementalDevice && (lower.includes('arrow') || lower.includes('bolt')) && (lower.includes('shoot') || lower.includes('fire')))) {
+            if (hasCatEvent('arrow')) return true;
             this.spawnProjectileOrSpellVfx('arrow', ep.startPos, ep.endPos, 0xdbeafe);
             if (this.audio && typeof this.audio.playArrowLooseAndImpact === 'function') {
                 this.audio.playArrowLooseAndImpact('loose', sPan);
@@ -4183,6 +4362,7 @@ class Dungeon3D {
         }
 
         // 7. Critical Melee Strikes
+        // # ROOT-CAUSE: Record blood decals on critical and normal melee strikes via Dungeon3DDecals
         if (lower.includes('critical hit') || lower.includes('was a good hit') || lower.includes('was a great hit') || lower.includes('was a superb hit') || lower.includes('great force') || lower.includes('superb') || lower.includes('痛恨')) {
             const style = this._resolveEquippedMeleeStyle(lower);
             this.addTrauma(0.25);
@@ -4190,6 +4370,11 @@ class Dungeon3D {
             const critKind = style.vfxKind === 'whip_lash' ? 'whip_lash' : (style.vfxKind === 'axe_cleave' ? 'axe_cleave' : 'crit_slash');
             this.spawnProjectileOrSpellVfx(critKind, ep.startPos, ep.endPos, 0xffd700);
             this.triggerMonsterHitReaction(ep.monsterEntity);
+            if (window.Dungeon3DDecals && ep.monsterEntity) {
+                const dxG = ep.monsterEntity.gridX != null ? ep.monsterEntity.gridX : Math.round(ep.endPos.x / (this.cellSize || 2));
+                const dyG = ep.monsterEntity.gridY != null ? ep.monsterEntity.gridY : Math.round(ep.endPos.z / (this.cellSize || 2));
+                window.Dungeon3DDecals.recordCombatDecal(this, dxG, dyG, 'blood');
+            }
             if (this.audio && typeof this.audio.playWeaponImpact === 'function') {
                 this.audio.playWeaponImpact(style.weaponCat === 'whip' || style.weaponCat === 'axe' ? 'blade' : style.weaponCat, true, sPan);
             } else if (this.audio && typeof this.audio.playCrit === 'function') {
@@ -4203,14 +4388,21 @@ class Dungeon3D {
         // 8. Normal Melee Strikes (Weapon-Matched to 1st-Person Equipped Rig + Verb across all 8 realms)
         if (lower.includes('you hit') || lower.includes('you strike') || lower.includes('you slash') || lower.includes('you slice') || lower.includes('you cleave') || lower.includes('you hack') || lower.includes('you lash') || lower.includes('you whip') || lower.includes('you crush') || lower.includes('you bash') || lower.includes('you kick') || lower.includes('you claw') || lower.includes('you smite') || lower.includes('you stab') || lower.includes('you pierce') || lower.includes('you gouge') || lower.includes('you thrust') || lower.includes('を攻撃した') || lower.includes('切りつけた') || lower.includes('突き刺した') || lower.includes('殴った')) {
             const style = this._resolveEquippedMeleeStyle(lower);
+            this.addTrauma(0.08);
             this.spawnProjectileOrSpellVfx(style.vfxKind, ep.startPos, ep.endPos, style.vfxColor);
             this.triggerMonsterHitReaction(ep.monsterEntity);
+            if (window.Dungeon3DDecals && ep.monsterEntity) {
+                const dxG = ep.monsterEntity.gridX != null ? ep.monsterEntity.gridX : Math.round(ep.endPos.x / (this.cellSize || 2));
+                const dyG = ep.monsterEntity.gridY != null ? ep.monsterEntity.gridY : Math.round(ep.endPos.z / (this.cellSize || 2));
+                window.Dungeon3DDecals.recordCombatDecal(this, dxG, dyG, 'blood');
+            }
             if (this.audio && typeof this.audio.playWeaponImpact === 'function') {
                 const audioCat = (style.weaponCat === 'whip' || style.weaponCat === 'axe') ? 'blade' : style.weaponCat;
                 this.audio.playWeaponImpact(audioCat, false, sPan);
             } else if (this.audio && typeof this.audio.playHit === 'function') {
                 this.audio.playHit(false, sPan);
             }
+            this._hitstopTime = Math.max(this._hitstopTime || 0, 0.020);
             this.triggerAttackAnimation(true);
             if (!ep.monsterEntity || ep.monsterEntity._lastDamageFrame !== this._frameCounter) {
                 this.spawnFloatingText(style.label, ep.endPos, '#ffaa33', 1.05);
@@ -4254,9 +4446,13 @@ class Dungeon3D {
 
         // 12. Monster Slain (All 8 Realms: Angband 'You have slain', NetHack/DCSS 'You kill/destroy', Brogue/Rogue 'You defeat')
         if (lower.includes('you have slain') || lower.includes('you kill ') || lower.includes('you destroy ') || lower.includes('you defeat ') || lower.includes('you have defeated') || lower.includes('is destroyed') || lower.includes('is killed') || lower.includes('dies.') || lower.includes('is slain') || lower.includes('倒した') || lower.includes('葬り去った')) {
-            this.spawnFloatingText('SLAIN!', ep.endPos.clone().add(new THREE.Vector3(0, 0.25, 0)), '#ff44aa', 1.30);
-            this.spawnDetonationDome(ep.endPos, 0xff44aa, 0.75);
-            this.spawnHitSparks(ep.endPos, '#ff44aa', 24);
+            this.spawnFloatingText('SLAIN!', ep.endPos.clone().add(new THREE.Vector3(0, 0.25, 0)), '#fbbf24', 1.30);
+            if (typeof this.spawnMonsterDeathVfx === 'function') {
+                this.spawnMonsterDeathVfx(ep.endPos, ep.monsterEntity && ep.monsterEntity.monsterData);
+            } else {
+                this.spawnDetonationDome(ep.endPos, 0xfbbf24, 0.72);
+                this.spawnHitSparks(ep.endPos, '#fbbf24', 22);
+            }
             this.triggerMonsterHitReaction(ep.monsterEntity, true);
             if (this.audio && typeof this.audio.playMonsterDeath === 'function') {
                 this.audio.playMonsterDeath(mGlyph, sPan);
@@ -4576,8 +4772,9 @@ class Dungeon3D {
         return (feat >= 7 && feat <= 14) || (feat >= 32 && feat <= 40);
     }
 
+    // # ROOT-CAUSE: Include trap, web, rune, forge, and fissure terrain feature IDs in isWalkableOrPortal
     isWalkableOrPortal(feat) {
-        return feat === 1 || feat === 2 || feat === 3 || feat === 4 || feat === 5 || feat === 6 || feat === 16 || feat === 23 || feat === 24 || feat === 25 || feat === 26 || feat === 27 || feat === 28 || feat === 29 || feat === 31 || feat === 37 || feat === 41 || feat === 42 || feat === 43 || feat === 44 || this.isStoreKind(feat);
+        return feat === 1 || feat === 2 || feat === 3 || feat === 4 || feat === 5 || feat === 6 || feat === 16 || feat === 23 || feat === 24 || feat === 25 || feat === 26 || feat === 27 || feat === 28 || feat === 29 || feat === 31 || feat === 37 || feat === 41 || feat === 42 || feat === 43 || feat === 44 || (feat >= 45 && feat <= 57) || feat === 60 || (feat >= 80 && feat <= 84) || this.isStoreKind(feat);
     }
 
     /**
@@ -4606,27 +4803,27 @@ class Dungeon3D {
             case 26: // Feat.Grass
                 switch (r) {
                     case 'silq':
-                        return new THREE.Color(0.60, 0.68, 0.55); // Ash-dusted withered heath of Anfauglith
+                        return new THREE.Color(0.50, 0.56, 0.44); // Ash-dusted withered heath of Anfauglith
                     case 'hengband':
-                        return new THREE.Color(0.88, 1.05, 0.88); // Vibrant bamboo & moss green
+                        return new THREE.Color(0.60, 0.82, 0.56); // Natural moss & bamboo glade green
                     case 'frogcomposband':
-                        return new THREE.Color(0.95, 1.12, 0.90); // Lush high-fantasy rolling meadow
+                        return new THREE.Color(0.64, 0.86, 0.56); // Rich rolling meadow green
                     default:
-                        return new THREE.Color(0.90, 1.05, 0.88); // Bree woodland grass
+                        return new THREE.Color(0.62, 0.84, 0.56); // Bree woodland grass
                 }
             case 42: // Feat.Bush (feat 42: BUSH, BRAKE, FLOWER)
                 switch (r) {
                     case 'silq':
                         return new THREE.Color(0.50, 0.58, 0.45);
                     case 'hengband':
-                        return new THREE.Color(0.68, 0.95, 0.65);
+                        return new THREE.Color(0.64, 0.88, 0.60);
                     case 'frogcomposband':
-                        return new THREE.Color(0.78, 1.08, 0.70);
+                        return new THREE.Color(0.68, 0.92, 0.62);
                     default:
-                        return new THREE.Color(0.75, 1.02, 0.72);
+                        return new THREE.Color(0.66, 0.90, 0.62);
                 }
             case 27: // Feat.Dirt
-                return new THREE.Color(1.0, 0.96, 0.90); // Warm packed earth loam trail
+                return new THREE.Color(0.68, 0.64, 0.60); // Crisp pebbled earth trail
             case 28: // Feat.ShallowWater
                 return new THREE.Color(1.0, 1.0, 1.0); // Pure translucent azure caustic ripples
             case 29: // Feat.DeepWater
@@ -4734,7 +4931,9 @@ class Dungeon3D {
                 horizonFade = ht * ht * (3.0 - 2.0 * ht);
             }
             if ((inView || this._rawLitShadeMode) && (lighting === 2 || lighting === 0 || lighting === 1)) {
-                if (inView && lighting === 1 && this.vertexLighter && this.renderBudget && !this.renderBudget.enableFillLight) {
+                // # ROOT-CAUSE: Skip legacy CPU vertexLighter darkening on integrated GPUs when GPU dynamic lights are active to prevent double lighting
+                const gpuLightsOn = Boolean(this._ws81PbrMaterials && this._ws81PbrMaterials.length > 0 && window.Dungeon3DLights && window.Dungeon3DLights.isEnabled && window.Dungeon3DLights.isEnabled());
+                if (!gpuLightsOn && inView && lighting === 1 && this.vertexLighter && this.renderBudget && !this.renderBudget.enableFillLight) {
                     const lit = this.vertexLighter.computeTileColor(x, y, 2, this.playerGridX || 0, this.playerGridY || 0, null, targetColor);
                     targetColor.setRGB(lit.r, lit.g, lit.b);
                 }
@@ -4761,6 +4960,9 @@ class Dungeon3D {
         }
 
         if (inView && outdoors) {
+            if (surfaceKind === 'floor' && adjWalls > 0) {
+                targetColor.multiplyScalar(Math.max(0.76, 1.0 - Math.min(4, adjWalls) * 0.06));
+            }
             return targetColor;
         } else if (inView && lighting === 3) {
             return targetColor.multiply(this._tintDark).multiplyScalar(horizonFade);
@@ -4851,6 +5053,25 @@ class Dungeon3D {
         } else {
             vignetteEl.classList.remove('danger-pulse');
         }
+        // # ROOT-CAUSE: Pure visual/audio status atmosphere cues (no rule change)
+        if (window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.applyStatusAtmosphere === 'function' && frame.player) {
+            window.Dungeon3DAtmosphere.applyStatusAtmosphere(this, frame.player);
+        }
+        // # ROOT-CAUSE: Edge-gate boolean status SFX so ongoing ailments do not replay on every step
+        if (this.audio && frame.player) {
+            const prevFlags = this._prevStatusAudioFlags || { blind: false, confused: false, poisoned: false, paralyzed: false };
+            const curFlags = {
+                blind: Boolean(frame.player.blind),
+                confused: Boolean(frame.player.confused),
+                poisoned: Boolean(frame.player.poisoned),
+                paralyzed: Boolean(frame.player.paralyzed)
+            };
+            if (curFlags.blind && !prevFlags.blind) this.audio.playBlind();
+            else if (curFlags.confused && !prevFlags.confused) this.audio.playConfused();
+            else if (curFlags.poisoned && !prevFlags.poisoned) this.audio.playPoison();
+            else if (curFlags.paralyzed && !prevFlags.paralyzed) this.audio.playParalyzed();
+            this._prevStatusAudioFlags = curFlags;
+        }
     }
 
     applyGraphicsConfig() {
@@ -4885,7 +5106,18 @@ class Dungeon3D {
         h = Math.imul(h ^ ((this._lastCamProxMask || 0) & 0xffff), 16777619) >>> 0;
         const blindBit = (this.isPlayerBlind && this.isPlayerBlind(this.lastFrame && this.lastFrame.player)) ? 0x9e37 : 0;
         h = Math.imul(h ^ blindBit, 16777619) >>> 0;
+        // # ROOT-CAUSE: Hash active hazards (gas clouds/wildfire/miasma) into terrain sig so dynamic Brogue/DCSS hazards re-sync
         if (this._visibilityOverlayEnabled) h = Math.imul(h ^ 0x517c, 16777619) >>> 0;
+        const hzList = this.lastFrame && Array.isArray(this.lastFrame.hazards) ? this.lastFrame.hazards : null;
+        if (hzList && hzList.length > 0) {
+            for (let hi = 0; hi < hzList.length; hi++) {
+                const hz = hzList[hi];
+                if (!hz) continue;
+                h = Math.imul(h ^ ((hz.x & 0xff) | ((hz.y & 0xff) << 8)), 16777619) >>> 0;
+                const ht = String(hz.type || '');
+                if (ht.length > 0) h = Math.imul(h ^ ht.charCodeAt(0), 16777619) >>> 0;
+            }
+        }
         const rStr = `${realm || ''}|${(this.lastFrame && (this.lastFrame.biomeTheme || (this.lastFrame.map && this.lastFrame.map.biomeTheme))) || (typeof window !== 'undefined' && window.__activeRyodBlueprint && window.__activeRyodBlueprint.biome) || ''}`;
         for (let ri = 0; ri < rStr.length; ri++) {
             h = Math.imul(h ^ rStr.charCodeAt(ri), 16777619) >>> 0;
@@ -4937,10 +5169,10 @@ class Dungeon3D {
                 for (let i = minX; i <= endIdx; i += 1) {
                     const fc = (featArr && i < featArr.length) ? featArr[i] : 0;
                     const ch = gStr.charCodeAt(i);
-                    // Only hash static terrain characters (# . , ' + : _ { ^ < > 0-9 ~ %) when unambiguous from entities
-                    if (fc === 0 || ch === 35 || ch === 46 || ch === 44 || ch === 39 || ch === 43 || ch === 58 || ch === 95 || ch === 123 || ch === 94 || ch === 60 || ch === 62 || ch === 126 || ch === 37 || (ch >= 48 && ch <= 57)) {
-                        h = Math.imul(h ^ ch, 16777619) >>> 0;
-                    }
+                    const hashSpecial = (fc === 0)
+                        ? (ch === 35 || ch === 46 || ch === 44 || ch === 39 || ch === 43 || ch === 58 || ch === 59 || ch === 95 || ch === 123 || ch === 94 || ch === 60 || ch === 62 || ch === 126 || ch === 37 || (ch >= 48 && ch <= 57))
+                        : (ch === 94 || ch === 59 || ch === 95 || ch === 123 || ch === 58 || ch === 60 || ch === 62 || (ch === 48 && this.realm === 'silq') || ((ch === 43 || ch === 39) && fc >= 2 && fc <= 4) || ((ch >= 49 && ch <= 57) && ((fc >= 7 && fc <= 14) || (fc >= 32 && fc <= 40))));
+                    if (hashSpecial) h = Math.imul(h ^ ((ch << 8) | (i & 255)), 16777619) >>> 0;
                 }
             }
         }
@@ -4988,6 +5220,9 @@ class Dungeon3D {
 
         // Environmental Adaptive Vignette (updates based on depth, room lighting, and health)
         this.updateAdaptiveVignette(frame);
+        if (!isMenuDiorama && Array.isArray(frame.events) && frame.events.length > 0) {
+            this._processVfxEvents(frame);
+        }
 
         const px = frame.player ? frame.player.x : Math.floor(w / 2);
         const py = frame.player ? frame.player.y : Math.floor(h / 2);
@@ -5076,10 +5311,12 @@ class Dungeon3D {
         if (this.skyDomeMaterial && this.skyDomeMaterial.uniforms && this.skyDomeMaterial.uniforms.uDayFactor) {
             this.skyDomeMaterial.uniforms.uDayFactor.value = isDaylight ? 1.0 : 0.0;
             if (isDaylight) {
-                const isHengSky = this.realm === 'hengband';
-                const isSilqSky = this.realm === 'silq';
-                this.skyDomeMaterial.uniforms.uDayHorizonColor.value.setHex(isSilqSky ? 0x8698b0 : (isHengSky ? 0xd4ddec : 0xc6daf0));
-                this.skyDomeMaterial.uniforms.uDayZenithColor.value.setHex(isSilqSky ? 0x324666 : (isHengSky ? 0x4a7ec0 : 0x3a70b8));
+                const townSkies = window.Dungeon3DAtmosphere && window.Dungeon3DAtmosphere.REALM_TOWN_SKIES;
+                const skyProf = (townSkies && townSkies[this.realm]) || null;
+                const horHex = skyProf ? skyProf.horizon : (this.realm === 'silq' ? 0x9cb4cc : (this.realm === 'hengband' ? 0xdec4c2 : 0xcbd8e6));
+                const zenHex = skyProf ? skyProf.zenith : (this.realm === 'silq' ? 0x183054 : (this.realm === 'hengband' ? 0x1e3f7a : 0x1d4a88));
+                this.skyDomeMaterial.uniforms.uDayHorizonColor.value.setHex(horHex);
+                this.skyDomeMaterial.uniforms.uDayZenithColor.value.setHex(zenHex);
             }
         }
 
@@ -5087,7 +5324,9 @@ class Dungeon3D {
         this.sunLight.visible = biome.sunLight;
         this.sunLight.intensity = biomeCompat ? biomeCompat.scaleIntensity('directional', biome.sunEnergy) : biome.sunEnergy;
         if (biome.sunColor !== undefined) {
-            this.sunLight.color.setHex(biome.sunColor);
+            const townSkies = window.Dungeon3DAtmosphere && window.Dungeon3DAtmosphere.REALM_TOWN_SKIES;
+            const skyProf = (outdoors && isDaylight && townSkies && townSkies[this.realm]) || null;
+            this.sunLight.color.setHex(skyProf && skyProf.sun ? skyProf.sun : biome.sunColor);
         }
         const canSunShadow = Boolean(outdoors && this._enableDynamicShadows);
         this.sunLight.castShadow = canSunShadow;
@@ -5310,9 +5549,19 @@ class Dungeon3D {
 
         const playerFeat = this.getFeatAt(map, px, py);
         const playerGlyph = this.getGlyphAt(map, px, py);
+        const isLavaTile = playerFeat === 23 || (playerFeat === 24 && playerGlyph === '~');
+        const isWaterTile = playerFeat === 28 || playerFeat === 29 || playerFeat === 31;
+        const canFly = Boolean(this._statusLevitating || (frame.player && (frame.player.levitating || frame.player.flying)));
+        const hasWaterWalk = Boolean(frame.player && frame.player.water_walking);
         let waterYOffset = 0;
         let footstepSurface = null;
-        if (playerFeat === 28) {
+        if (canFly) {
+            waterYOffset = (isWaterTile || isLavaTile || playerFeat === 41) ? 0.14 : 0.06;
+            footstepSurface = isLavaTile ? 'lava_hover' : 'levitate';
+        } else if (isWaterTile && hasWaterWalk) {
+            waterYOffset = 0.02;
+            footstepSurface = 'water';
+        } else if (playerFeat === 28) {
             waterYOffset = -0.08;
             footstepSurface = 'water';
         } else if (playerFeat === 29) {
@@ -5321,10 +5570,19 @@ class Dungeon3D {
         } else if (playerFeat === 31) {
             waterYOffset = -0.10;
             footstepSurface = 'swamp';
+        } else if (isLavaTile) {
+            waterYOffset = -0.06;
+            footstepSurface = 'lava';
+        } else if (playerFeat === 24) {
+            footstepSurface = 'rubble';
+        } else if (playerFeat === 56 || (this.realm === 'silq' && playerFeat === 55)) {
+            footstepSurface = 'web';
         } else if (playerFeat === 27) {
             footstepSurface = 'dirt';
         } else if (playerFeat === 26 || playerFeat === 42) {
             footstepSurface = 'grass';
+        } else if (frame.player && frame.player.stealth > 0) {
+            footstepSurface = 'stealth';
         }
         const thresholdYOffset = this._computeThresholdYOffset ? this._computeThresholdYOffset(playerFeat, playerGlyph, outdoors) : 0;
         this.playerWaterYOffset = waterYOffset;
@@ -5376,8 +5634,9 @@ class Dungeon3D {
                 this.stepPlayedThisMove = false;
                 this._strideChain = false;
             } else if (dist > 0.05) {
+                // # ROOT-CAUSE: Detect mid-stride and held-key step chains (was false whenever isStepping was still true or RTT/repeat > 85ms)
                 const now = performance.now();
-                this._strideChain = (now - (this._lastStepEndMs || 0)) < 85;
+                this._strideChain = Boolean(this.isStepping || (now - (this._lastStepEndMs || 0)) < 240);
                 this.currentCamPos.copy(this._logicalCamPos);
                 this.isStepping = true;
                 this.stepTime = 0;
@@ -5387,6 +5646,9 @@ class Dungeon3D {
                     this.lastStepSoundTime = now;
                     if (this.audio) {
                         this.audio.playFootstep(outdoors, this.heightRatio || 1.0, footstepSurface);
+                    }
+                    if (typeof this.spawnSurfaceStepVfx === 'function') {
+                        this.spawnSurfaceStepVfx(footstepSurface, targetX, targetZ, frame.player);
                     }
                 }
             } else {
@@ -5433,10 +5695,24 @@ class Dungeon3D {
         let mountainCount = 0;
         let swampCount = 0;
         let rubbleCount = 0;
+        let hasNearbyLiquid = false;
+        // # ROOT-CAUSE: Reuse map lookup for frame.traps to disambiguate trap types and cage meshes without per-frame allocation
         let trapCount = 0;
         let trapPitCount = 0;
         let trapRuneCount = 0;
+        let cageCount = 0;
         let webCount = 0;
+        if (!this._frameTrapByCoord) this._frameTrapByCoord = new Map();
+        this._frameTrapByCoord.clear();
+        const frameTraps = this.lastFrame && Array.isArray(this.lastFrame.traps) ? this.lastFrame.traps : null;
+        if (frameTraps) {
+            for (let ti = 0; ti < frameTraps.length; ti++) {
+                const tr = frameTraps[ti];
+                if (tr && Number.isFinite(tr.x) && Number.isFinite(tr.y)) {
+                    this._frameTrapByCoord.set(tr.y * w + tr.x, tr);
+                }
+            }
+        }
         let runeCount = 0;
         let doorLockCount = 0;
         let specialShopDoorCount = 0;
@@ -5463,13 +5739,14 @@ class Dungeon3D {
             this._syncLevelVisibilityAndRooms(map, w, h, depth, this.realm, outdoors, px, py);
         }
 
+        const anchorPad = (outdoors && depth === 0) ? 12 : 6;
         if (this._terrainAnchorDepth !== depth ||
             this._terrainAnchorRealm !== this.realm ||
             this._terrainAnchorOutdoors !== outdoors ||
             this._terrainAnchorX === undefined ||
             this._terrainAnchorY === undefined ||
-            Math.abs(px - this._terrainAnchorX) > 6 ||
-            Math.abs(py - this._terrainAnchorY) > 6) {
+            Math.abs(px - this._terrainAnchorX) > anchorPad ||
+            Math.abs(py - this._terrainAnchorY) > anchorPad) {
             this._terrainAnchorX = px;
             this._terrainAnchorY = py;
             this._terrainAnchorDepth = depth;
@@ -5495,6 +5772,16 @@ class Dungeon3D {
             this.updateTacticalCursor(frame, 0.016);
         }
 
+        // # ROOT-CAUSE: Update _lastOutdoors when returning outdoors so realm kit fixtures never read stale underground state
+        if (outdoors) {
+            this._lastOutdoors = true;
+        } else if (window.Dungeon3DRealmKits && typeof window.Dungeon3DRealmKits.syncForRealm === 'function') {
+            const rb = (frame && (frame.biomeTheme || (map && map.biomeTheme))) || (window.__activeRyodBlueprint && window.__activeRyodBlueprint.biome) || '';
+            window.Dungeon3DRealmKits.syncForRealm(this, this.realm, outdoors, rb);
+        }
+        if (window.Dungeon3DMechanisms && typeof window.Dungeon3DMechanisms.syncTransitions === 'function') {
+            window.Dungeon3DMechanisms.syncTransitions(this, map, w, h, frame, outdoors);
+        }
         const doorStatesList = (map && Array.isArray(map.door_states)) ? map.door_states : null;
         const doorStateSig = doorStatesList ? doorStatesList.map(d => `${d.x},${d.y}:${d.s}`).join('|') : '';
         if (this._lastTerrainSig === sig && this._lastDoorStateSig === doorStateSig) {
@@ -5521,6 +5808,7 @@ class Dungeon3D {
 
         const isLiquidFeat = (f, g) => (f === 28 || f === 84 || f === 29 || f === 80 || f === 31);
         const normalizeCartridgeFeat = (f, g) => {
+            if (outdoors && g === '^' && (f === 21 || f === 22 || f === 30)) return 30;
             if (!outdoors) {
                 if (g === '~' && f === 31) return 28;
                 if (g === '~' && f === 30) return 23;
@@ -5538,6 +5826,7 @@ class Dungeon3D {
         };
         const isBldgTile = (tx, ty) => {
             if (tx <= 1 || tx >= w - 2 || ty <= 1 || ty >= h - 2) return false;
+            if (this.getGlyphAt(map, tx, ty) === '^') return false;
             const f = this.getFeatAt(map, tx, ty);
             return f === 21 || f === 22 || this.isStoreKind(f);
         };
@@ -5570,12 +5859,16 @@ class Dungeon3D {
             if (visList && mesh._visSlot !== undefined) this._bindVisColor(mesh._visSlot, mesh, idx, tileIdx, col, outdoors);
             else mesh.setColorAt(idx, col);
         };
+        // # ROOT-CAUSE: Disambiguate traps via frame.traps metadata first instead of conflating ANVIL feat 46 with pits
         const emitTrapInstance = (tFeat, tAttr, twx, twz, tRot, tInView, tOutdoors, tLight, tx, ty, tIsRoom, tDepth) => {
             if (!this._scratchTrapColor) this._scratchTrapColor = new THREE.Color();
             this._scratchTrapColor.setHex(getAngbandHex(tAttr));
             const trapShade = this.computeTileShade(this._scratchTrapShade || (this._scratchTrapShade = new THREE.Color()), this._scratchTrapColor, tInView, tOutdoors, tLight, tx, ty, tIsRoom, tDepth);
-            const isPitTrap = (tFeat === 45 || tFeat === 46 || tAttr === 2 || tAttr === 7 || tAttr === 8);
-            const isRuneTrap = (tFeat === 48 || tFeat === 49 || tFeat === 52 || tFeat === 53 || tAttr === 6 || tAttr === 10 || tAttr === 14 || tAttr === 16 || tAttr === 17);
+            // # ROOT-CAUSE: Preserve pit fallback on non-RYOD feat 46 while prioritizing frame.traps metadata and RYOD anvil disambiguation
+            const trMeta = this._frameTrapByCoord ? this._frameTrapByCoord.get(ty * w + tx) : null;
+            const trKind = trMeta ? String(trMeta.kind || trMeta.name || '').toLowerCase() : '';
+            const isPitTrap = trKind ? /pit|trapdoor|chasm|hole/.test(trKind) : (tFeat === 45 || (tFeat === 46 && this.realm !== 'ryod') || tAttr === 2 || tAttr === 7 || tAttr === 8);
+            const isRuneTrap = trKind ? /gas|tele|summon|rune|fire|acid|alarm|aggravate|confusion/.test(trKind) : (tFeat === 48 || tFeat === 49 || tFeat === 52 || tFeat === 53 || tAttr === 6 || tAttr === 10 || tAttr === 14 || tAttr === 16 || tAttr === 17);
             if (isPitTrap && this.trapPitMesh && trapPitCount < 128) {
                 this.dummy.position.set(twx, 0.008, twz);
                 this.dummy.rotation.set(0, tRot, 0);
@@ -5608,6 +5901,9 @@ class Dungeon3D {
         if (this._collectActiveWallSconces) {
             this._collectActiveWallSconces(map, w, h, minX, maxX, minY, maxY, px, py, depth, outdoors, biome);
         }
+        if (outdoors && depth === 0 && typeof window !== 'undefined' && window.Dungeon3DTown && typeof window.Dungeon3DTown.prepareTownFacadeCache === 'function') {
+            window.Dungeon3DTown.prepareTownFacadeCache(this, map, w, h, depth, this.realm);
+        }
 
         for (let y = minY; y <= maxY; y++) {
             for (let x = minX; x <= maxX; x++) {
@@ -5635,7 +5931,7 @@ class Dungeon3D {
                     }
                 }
 
-                if (this.realm === 'frogcomposband' && glyph === '#' && (tileAttr === 2 || tileAttr === 8 || tileAttr === 9 || feat === 41)) {
+                if (this.realm === 'frogcomposband' && feat !== 21 && feat !== 22 && glyph === '#' && (tileAttr === 2 || tileAttr === 8 || tileAttr === 9 || feat === 41)) {
                     feat = 41;
                 }
                 feat = normalizeCartridgeFeat(feat, glyph);
@@ -5692,6 +5988,15 @@ class Dungeon3D {
                                 const nc = this._evalIndoorCeilH(map, w, h, nx, ny, depth);
                                 if (nc > maxNeighborCeil) maxNeighborCeil = nc;
                             }
+                        }
+                    }
+                } else if (!isWall) {
+                    const card = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+                    for (let ci = 0; ci < 4; ci++) {
+                        const nx = x + card[ci][0], ny = y + card[ci][1];
+                        if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
+                            const nf = effFeat(nx, ny);
+                            if (nf === 21 || nf === 22 || (nf >= 7 && nf <= 14) || (nf >= 32 && nf <= 40)) adjWalls++;
                         }
                     }
                 }
@@ -5775,14 +6080,14 @@ class Dungeon3D {
                         const bankCol = isLava
                             ? (this._scratchLavaBankCol || (this._scratchLavaBankCol = new THREE.Color())).setRGB(wallShade.r * 0.28, wallShade.g * 0.24, wallShade.b * 0.23)
                             : wallShade;
-                        for (let ei = 0; ei < 4 && waterBankCount < 1024; ei++) {
+                        for (let ei = 0; ei < 4 && waterBankCount < 2048; ei++) {
                             const ed = edges[ei];
                             const nx = x + ed.dx, ny = y + ed.dy;
                             if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
                             const nf = effFeat(nx, ny);
                             const sameLiquid = isLava ? (nf === 23 || nf === 82 || nf === 83) : isLiquidFeat(nf);
                             if (!sameLiquid) {
-                                this.dummy.position.set(wx + ed.ox, -0.09, wz + ed.oz);
+                                this.dummy.position.set(wx + ed.ox, 0.0, wz + ed.oz);
                                 this.dummy.rotation.set(0, ed.yaw, 0);
                                 this.dummy.updateMatrix();
                                 this.waterBankMesh.setMatrixAt(waterBankCount, this.dummy.matrix);
@@ -5897,7 +6202,7 @@ class Dungeon3D {
                         floorCount++;
                     }
 
-                    const isTownBuilding = outdoors && (feat === 22 || feat === 21) && x > 1 && x < (w - 2) && y > 1 && y < (h - 2);
+                    const isTownBuilding = outdoors && (feat === 22 || feat === 21) && glyph !== '^' && x > 1 && x < (w - 2) && y > 1 && y < (h - 2);
                     const yBot = -0.05;
                     const yTop = outdoors ? (this.wallHeight + 0.05) : Math.max(this.wallHeight + 0.05, maxNeighborCeil + 0.03);
                     const monoPosY = isTownBuilding ? wallYCenter : ((yBot + yTop) * 0.5);
@@ -5920,21 +6225,30 @@ class Dungeon3D {
                         }
                     } else {
                         if (wallCount < wallCap) {
+                            const fStyle = (isTownBuilding && typeof window !== 'undefined' && window.Dungeon3DTown && typeof window.Dungeon3DTown.getTileFacadeStyle === 'function')
+                                ? window.Dungeon3DTown.getTileFacadeStyle(this, x, y) : null;
                             this.dummy.position.set(wx, monoPosY, wz);
                             this.dummy.rotation.set(0, 0, 0);
                             this.dummy.scale.set(monoSclXZ, monoSclY, monoSclXZ);
                             this.dummy.updateMatrix();
                             this.wallMesh.setMatrixAt(wallCount, this.dummy.matrix);
                             if (tac) tac.setCornerBevelAt(this.wallMesh, wallCount, wBev[0], wBev[1], wBev[2], wBev[3]);
-                            setCol(this.wallMesh, wallCount, wallShade);
+                            if (fStyle && fStyle.tintHex !== 0xffffff) {
+                                this._tmpFacadeCol = (this._tmpFacadeCol || new THREE.Color()).copy(wallShade).multiply(this._tmpTintCol = (this._tmpTintCol || new THREE.Color()).setHex(fStyle.tintHex));
+                                setCol(this.wallMesh, wallCount, this._tmpFacadeCol);
+                            } else {
+                                setCol(this.wallMesh, wallCount, wallShade);
+                            }
                             wallCount++;
                             this.dummy.scale.set(1, 1, 1);
                         }
                         if (isTownBuilding) {
+                            const fStyle = (typeof window !== 'undefined' && window.Dungeon3DTown && typeof window.Dungeon3DTown.getTileFacadeStyle === 'function')
+                                ? window.Dungeon3DTown.getTileFacadeStyle(this, x, y) : null;
                             this.dummy.position.set(wx, 0, wz);
                             this.dummy.rotation.set(0, 0, 0);
                             this.dummy.updateMatrix();
-                            if (this.townTimberMesh && townTimberCount < this.maxInstances) {
+                            if (this.townTimberMesh && (!fStyle || fStyle.halfTimbered) && townTimberCount < this.maxInstances) {
                                 this.townTimberMesh.setMatrixAt(townTimberCount, this.dummy.matrix);
                                 setCol(this.townTimberMesh, townTimberCount, wallShade);
                                 townTimberCount++;
@@ -5944,7 +6258,7 @@ class Dungeon3D {
                                 setCol(this.townRoofMesh, townRoofCount, wallShade);
                                 townRoofCount++;
                             }
-                            if (this.townTimberPostMesh) {
+                            if (this.townTimberPostMesh && (!fStyle || fStyle.halfTimbered)) {
                                 for (let sy = -1; sy <= 1; sy += 2) {
                                     for (let sx = -1; sx <= 1; sx += 2) {
                                         if (townTimberPostCount >= this.maxInstances) break;
@@ -6122,9 +6436,11 @@ class Dungeon3D {
                     setCol(this.doorFrameMesh, doorFrameCount, wallShade);
                     doorFrameCount++;
 
-                    this.doorMesh.setMatrixAt(doorCount, this.dummy.matrix);
-                    setCol(this.doorMesh, doorCount, wallShade);
-                    doorCount++;
+                    if (!window.Dungeon3DMechanisms || !window.Dungeon3DMechanisms.isDoorAnimating(this, x, y)) {
+                        this.doorMesh.setMatrixAt(doorCount, this.dummy.matrix);
+                        setCol(this.doorMesh, doorCount, wallShade);
+                        doorCount++;
+                    }
 
                     if (doorStateMap && this.doorLockMesh && doorLockCount < 128) {
                         const dState = doorStateMap.get(`${x},${y}`);
@@ -6160,9 +6476,11 @@ class Dungeon3D {
                     setCol(this.doorFrameMesh, doorFrameCount, wallShade);
                     doorFrameCount++;
 
-                    this.doorOpenMesh.setMatrixAt(doorOpenCount, this.dummy.matrix);
-                    setCol(this.doorOpenMesh, doorOpenCount, wallShade);
-                    doorOpenCount++;
+                    if (!window.Dungeon3DMechanisms || !window.Dungeon3DMechanisms.isDoorAnimating(this, x, y)) {
+                        this.doorOpenMesh.setMatrixAt(doorOpenCount, this.dummy.matrix);
+                        setCol(this.doorOpenMesh, doorOpenCount, wallShade);
+                        doorOpenCount++;
+                    }
 
                     emitIndoorCeiling(this.wallHeight);
                     continue;
@@ -6289,7 +6607,8 @@ class Dungeon3D {
                 }
 
                 // Floor / Walkable corridor / Passable rubble / Sunlight (Sil-Q) / Wire Traps (45..55; note 43=Altar, 44=Fountain handled first below!)
-                const isSilQForge = (feat === 60 || (this.realm === 'silq' && glyph === '0'));
+                // # ROOT-CAUSE: Disambiguate Sil-Q/RYOD Forge/Anvil (46/60), Cage (47), Gas (48/49), Web (55/56), Altars (43), and row.t static traps
+                const isSilQForge = (feat === 60 || (this.realm === 'silq' && glyph === '0') || (this.realm === 'ryod' && feat === 46));
                 if (((feat === 43 || feat === 44) && glyph !== '^') || isSilQForge) {
                     this.dummy.position.set(wx, -0.05, wz);
                     this.dummy.rotation.set(0, 0, 0);
@@ -6322,20 +6641,29 @@ class Dungeon3D {
                             forgeCount++;
                         }
                     } else if (feat === 43) {
-                        if (monOccupied && this.altarOccupiedMesh && altarOccCount < 32) {
+                        const altarCol = this._altarTintColor || (this._altarTintColor = new THREE.Color());
+                        const plAlign = String((frame.player && (frame.player.align || frame.player.god || frame.player.deity)) || '').toLowerCase();
+                        if (tileAttr === 4 || tileAttr === 12 || /chaotic|trog|makhleb|lugonu|yred/.test(plAlign)) {
+                            altarCol.setRGB(sanctuaryStone.r * 1.05, sanctuaryStone.g * 0.44, sanctuaryStone.b * 0.40);
+                        } else if (tileAttr === 11 || tileAttr === 14 || /lawful|zin|shining|elyvilon/.test(plAlign)) {
+                            altarCol.setRGB(sanctuaryStone.r * 1.08, sanctuaryStone.g * 0.94, sanctuaryStone.b * 0.54);
+                        } else {
+                            altarCol.setRGB(sanctuaryStone.r * 0.80, sanctuaryStone.g * 0.94, sanctuaryStone.b * 1.08);
+                        }
+                        if (monOccupied && this.altarOccupiedMesh && altarOccCount < 16) {
                             this.altarOccupiedMesh.setMatrixAt(altarOccCount, this.dummy.matrix);
-                            setCol(this.altarOccupiedMesh, altarOccCount, sanctuaryStone);
+                            setCol(this.altarOccupiedMesh, altarOccCount, altarCol);
                             altarOccCount++;
                         } else if (altarCount < 64) {
                             this.altarMesh.setMatrixAt(altarCount, this.dummy.matrix);
-                            setCol(this.altarMesh, altarCount, sanctuaryStone);
+                            setCol(this.altarMesh, altarCount, altarCol);
                             if (this.altarBrassMesh) {
                                 this.altarBrassMesh.setMatrixAt(altarCount, this.dummy.matrix);
-                                this.altarBrassMesh.setColorAt(altarCount, pureWhite);
+                                this.altarBrassMesh.setColorAt(altarCount, altarCol);
                             }
                             if (this.altarFlameMesh) {
                                 this.altarFlameMesh.setMatrixAt(altarCount, this.dummy.matrix);
-                                this.altarFlameMesh.setColorAt(altarCount, pureWhite);
+                                this.altarFlameMesh.setColorAt(altarCount, altarCol);
                             }
                             altarCount++;
                         }
@@ -6354,6 +6682,7 @@ class Dungeon3D {
                             if (this.fountainWaterMesh) {
                                 this.fountainWaterMesh.setMatrixAt(fountainCount, this.dummy.matrix);
                                 this.fountainWaterMesh.setColorAt(fountainCount, pureWhite);
+                                if (distSq <= 576) hasNearbyLiquid = true;
                             }
                             fountainCount++;
                         }
@@ -6364,20 +6693,75 @@ class Dungeon3D {
                 }
 
                 const isSunlightTile = (this.realm === 'silq' && feat === 25);
+                const staticTrapTok = (map.rows[y] && map.rows[y].t && map.rows[y].t[x]) || '';
                 const isWireTrapFeat = (feat >= 45 && feat <= 55);
-                const isWebFeat = (feat === 56);
+                const isWebFeat = (feat === 56) || (this.realm === 'silq' && feat === 55);
                 const isRuneFeat = (feat === 57);
-                if (feat === 1 || feat === 24 || isSunlightTile || isWireTrapFeat || isWebFeat || isRuneFeat) {
+                if (feat === 1 || feat === 24 || isSunlightTile || isWireTrapFeat || isWebFeat || isRuneFeat || staticTrapTok === '^') {
                     this.dummy.position.set(wx, -0.05, wz);
                     this.dummy.rotation.set(0, floorRot, 0);
                     this.dummy.updateMatrix();
                     this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
                     setCol(this.floorMesh, floorCount, isSunlightTile ? this._sunlightFloorColor : floorShade);
                     floorCount++;
+                    if (feat === 24 && glyph !== '~' && this.rubbleMesh && rubbleCount < 256) {
+                        this.dummy.position.set(wx, 0.02, wz);
+                        this.dummy.rotation.set(0, ((x * 37 + y * 59) % 4) * (Math.PI * 0.5), 0);
+                        this.dummy.scale.set(0.85, 0.24, 0.85);
+                        this.dummy.updateMatrix();
+                        this.rubbleMesh.setMatrixAt(rubbleCount, this.dummy.matrix);
+                        setCol(this.rubbleMesh, rubbleCount, wallShade);
+                        rubbleCount++;
+                        this.dummy.scale.set(1, 1, 1);
+                    }
+
+                    if (outdoors && feat === 1 && this.waterBankMesh) {
+                        const curbEdges = [
+                            [0, -1, 0, -0.94, 0],
+                            [0, 1, 0, 0.94, 0],
+                            [1, 0, 0.94, 0, Math.PI / 2],
+                            [-1, 0, -0.94, 0, Math.PI / 2]
+                        ];
+                        for (let ci = 0; ci < 4 && waterBankCount < 2048; ci++) {
+                            const ce = curbEdges[ci];
+                            const nx = x + ce[0], ny = y + ce[1];
+                            if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+                            const nf = effFeat(nx, ny);
+                            const isWaterEdge = (nf === 28 || nf === 29 || nf === 80 || nf === 84);
+                            const isWideGrassEdge = (nf === 25 || nf === 26) && (() => {
+                                const nnf = effFeat(nx + ce[0], ny + ce[1]);
+                                return nnf === 25 || nnf === 26 || nnf === 27 || nnf === 42;
+                            })();
+                            if (isWaterEdge || isWideGrassEdge) {
+                                this.dummy.position.set(wx + ce[2], -0.095, wz + ce[3]);
+                                this.dummy.rotation.set(0, ce[4], 0);
+                                this.dummy.updateMatrix();
+                                this.waterBankMesh.setMatrixAt(waterBankCount, this.dummy.matrix);
+                                setCol(this.waterBankMesh, waterBankCount, wallShade);
+                                waterBankCount++;
+                            }
+                        }
+                    }
 
                     const isWebTile = isWebFeat || (glyph === ';' && (tileAttr === 2 || tileAttr === 8 || tileAttr === 9));
-                    const isRuneTile = !isWebTile && (isRuneFeat || feat === 49 || glyph === ';');
-                    if (isWebTile && this.webMesh && webCount < 128) {
+                    const isRuneTile = !isWebTile && (isRuneFeat || glyph === ';');
+                    const isCageTile = (this.realm === 'ryod' && feat === 47);
+                    if (isCageTile) {
+                        if (!this.cageMesh && window.Dungeon3DRealmKits && typeof window.Dungeon3DRealmKits.ensureCageMesh === 'function') {
+                            window.Dungeon3DRealmKits.ensureCageMesh(this);
+                        }
+                        if (this.cageMesh && cageCount < 16) {
+                            this.dummy.position.set(wx, 0.0, wz);
+                            this.dummy.rotation.set(0, floorRot, 0);
+                            this.dummy.scale.set(1, 1, 1);
+                            this.dummy.updateMatrix();
+                            this.cageMesh.setMatrixAt(cageCount, this.dummy.matrix);
+                            setCol(this.cageMesh, cageCount, floorShade);
+                            cageCount++;
+                        } else {
+                            emitTrapInstance(47, tileAttr, wx, wz, floorRot, inView, outdoors, lighting, x, y, isRoom, depth);
+                        }
+                    } else if (isWebTile && this.webMesh && webCount < 128) {
                         this.dummy.position.set(wx, 0.0, wz);
                         this.dummy.rotation.set(0, floorRot, 0);
                         this.dummy.scale.set(1, 1, 1);
@@ -6396,8 +6780,8 @@ class Dungeon3D {
                         const runeShade = this.computeTileShade(this._scratchTrapShade || (this._scratchTrapShade = new THREE.Color()), this._scratchTrapColor, inView, outdoors, lighting, x, y, isRoom, depth);
                         setCol(this.runeMesh, runeCount, runeShade);
                         runeCount++;
-                    } else if (glyph === '^' || isWireTrapFeat) {
-                        emitTrapInstance(feat, tileAttr, wx, wz, floorRot, inView, outdoors, lighting, x, y, isRoom, depth);
+                    } else if (glyph === '^' || staticTrapTok === '^' || isWireTrapFeat) {
+                        emitTrapInstance(feat, (feat === 48 || (this.realm === 'silq' && feat === 49)) ? 10 : tileAttr, wx, wz, floorRot, inView, outdoors, lighting, x, y, isRoom, depth);
                     }
 
                     if (!isSunlightTile) emitIndoorCeiling(tileCeilH);
@@ -6418,36 +6802,49 @@ class Dungeon3D {
                         grassCount++;
                     }
                     const isInteriorForest = (effFeat(x - 1, y) === 25 && effFeat(x + 1, y) === 25 && effFeat(x, y - 1) === 25 && effFeat(x, y + 1) === 25);
-                    if (!(isInteriorForest && distSq > 225 && ((x + y) & 1))) {
+                    const cullThinTree = (isInteriorForest && distSq > 324 && (((x & 1) !== 0) || ((y & 1) !== 0)))
+                        || (isInteriorForest && distSq > 144 && ((x + y) & 1))
+                        || (distSq > 784 && (((x & 1) !== 0) || ((y & 1) !== 0)));
+                    if (!cullThinTree) {
                         const tOffX = (((x * 37 + y * 53) % 7) - 3) * 0.095;
                         const tOffZ = (((x * 61 + y * 29) % 7) - 3) * 0.095;
                         this.dummy.position.set(wx + tOffX, 0, wz + tOffZ);
                         const treeYaw = ((x * 67 + y * 97) % 8) * (Math.PI / 4);
                         this.dummy.rotation.set(0, treeYaw, 0);
                         const s = 0.96 + ((x * 7 + y * 13) % 5) * 0.09;
-                        if (!(isInteriorForest && distSq > 100) && treeTrunkCount < this.maxInstances) {
+                        if (!(isInteriorForest && distSq > 100) && distSq <= 784 && treeTrunkCount < this.maxInstances) {
                             this.dummy.scale.set(s, s, s);
                             this.dummy.updateMatrix();
                             const trunkBase = (this.realm === 'silq')
-                                ? this._scratchTrunkBaseColor.setRGB(0.56, 0.52, 0.48)
-                                : this._scratchTrunkBaseColor.setRGB(0.64, 0.56, 0.48);
+                                ? this._scratchTrunkBaseColor.setRGB(0.46, 0.42, 0.40)
+                                : this._scratchTrunkBaseColor.setRGB(0.52, 0.45, 0.38);
                             const trunkShade = this.computeTileShade(this._scratchTreeTrunkColor, trunkBase, inView, outdoors, lighting, x, y, isRoom, depth);
                             this.treeTrunkMesh.setMatrixAt(treeTrunkCount, this.dummy.matrix);
                             setCol(this.treeTrunkMesh, treeTrunkCount, trunkShade);
                             treeTrunkCount++;
                         }
                         if (treeLeavesCount < this.maxInstances) {
-                            const canopyScale = (isInteriorForest && distSq > 225) ? s * 1.24 : s;
+                            const canopyScale = (distSq > 324) ? s * 1.44 : ((isInteriorForest && distSq > 144) ? s * 1.28 : s);
                             this.dummy.scale.set(canopyScale, canopyScale, canopyScale);
                             this.dummy.updateMatrix();
                             const tv = (((x * 19 + y * 41) % 7) - 3) * 0.025;
                             let leafBase;
                             if (this._hasPolyHavenTreeTex) {
                                 if (!this._treeTintColor) this._treeTintColor = new THREE.Color();
-                                if (this.isHengband()) leafBase = this._treeTintColor.setRGB(0.86 + tv * 0.4, 0.84, 0.86);
-                                else if (biome === 'swamp') leafBase = this._treeTintColor.setRGB(0.76 + tv * 0.3, 0.86, 0.72);
-                                else if (biome === 'desert' || biome === 'autumn') leafBase = this._treeTintColor.setRGB(0.92 + tv * 0.4, 0.88, 0.72);
-                                else leafBase = this._treeTintColor.setRGB(0.84 + tv, 0.90 + tv * 0.4, 0.76 - tv * 0.4);
+                                const sp = Math.abs(x * 73 + y * 137) % 100;
+                                if (this.isHengband()) {
+                                    leafBase = sp < 34 ? this._treeTintColor.setRGB(1.02 + tv, 0.72 + tv * 0.4, 0.84)
+                                        : (sp < 48 ? this._treeTintColor.setRGB(0.96 + tv, 0.50, 0.34)
+                                            : this._treeTintColor.setRGB(0.68 + tv, 0.88 + tv * 0.4, 0.72));
+                                } else if (this.realm === 'silq') {
+                                    leafBase = this._treeTintColor.setRGB(0.62 + tv, 0.72 + tv * 0.4, 0.76);
+                                } else if (this.realm === 'brogue' || biome === 'swamp') {
+                                    leafBase = this._treeTintColor.setRGB(0.66 + tv * 0.3, 0.92 + tv * 0.4, 0.78);
+                                } else if (biome === 'desert' || biome === 'autumn' || (this.realm === 'frogcomposband' && sp < 22)) {
+                                    leafBase = this._treeTintColor.setRGB(0.96 + tv * 0.4, 0.82, 0.54);
+                                } else {
+                                    leafBase = this._treeTintColor.setRGB(0.76 + tv, 0.94 + tv * 0.4, 0.68 - tv * 0.3);
+                                }
                             } else {
                                 leafBase = this.getBaseColour(25, biome);
                             }
@@ -6500,7 +6897,7 @@ class Dungeon3D {
                             }
                         }
                         this.dummy.scale.set(1, 1, 1);
-                    } else if (bushCount < this.maxInstances) {
+                    } else if (bushCount < this.maxInstances && distSq <= (outdoors ? 576 : 676) && !(distSq > 256 && ((x + y) & 1))) {
                         const bOffX = (((x * 41 + y * 19) % 7) - 3) * 0.085;
                         const bOffZ = (((x * 23 + y * 67) % 7) - 3) * 0.085;
                         this.dummy.position.set(wx + bOffX, 0, wz + bOffZ);
@@ -6518,20 +6915,13 @@ class Dungeon3D {
                     continue;
                 }
 
-                // Verdant Meadow Grass (feat 26: GRASS)
+                // Verdant Meadow Grass (feat 26: GRASS) - continuous shader variation, zero 2m tile seams!
                 if (feat === 26) {
                     if (grassCount < this.maxInstances) {
                         this.dummy.position.set(wx, -0.05, wz);
-                        this.dummy.rotation.set(0, floorRot, 0);
+                        this.dummy.rotation.set(0, 0, 0);
                         this.dummy.updateMatrix();
-                        const grassShade = this.computeTileShade(this._scratchGrassColor, this.getBaseColour(26, biome), inView, outdoors, lighting, x, y, isRoom, depth);
-                        const meadowDapple = 0.92 + 0.08 * Math.sin(x * 0.42 + y * 0.27);
-                        grassShade.multiplyScalar(meadowDapple);
-                        const nN = effFeat(x, y - 1), nS = effFeat(x, y + 1), nE = effFeat(x + 1, y), nW = effFeat(x - 1, y);
-                        const hasVerge = (nN === 1 || nS === 1 || nE === 1 || nW === 1 || nN === 27 || nS === 27 || nE === 27 || nW === 27);
-                        if (hasVerge) {
-                            grassShade.setRGB(grassShade.r * 1.07, grassShade.g * 0.91, grassShade.b * 0.82);
-                        }
+                        const grassShade = this.computeTileShade(this._scratchGrassColor, this.getBaseColour(26, biome), inView, outdoors, lighting, 0, 0, isRoom, depth);
                         this.grassMesh.setMatrixAt(grassCount, this.dummy.matrix);
                         setCol(this.grassMesh, grassCount, grassShade);
                         grassCount++;
@@ -6566,6 +6956,7 @@ class Dungeon3D {
                         this.waterMesh.setMatrixAt(waterCount, this.dummy.matrix);
                         setCol(this.waterMesh, waterCount, waterShade);
                         waterCount++;
+                        if (distSq <= 576) hasNearbyLiquid = true;
                     }
                     emitIndoorCeiling(tileCeilH);
                     continue;
@@ -6582,6 +6973,7 @@ class Dungeon3D {
                         this.deepWaterMesh.setMatrixAt(deepWaterCount, this.dummy.matrix);
                         setCol(this.deepWaterMesh, deepWaterCount, deepWaterShade);
                         deepWaterCount++;
+                        if (distSq <= 576) hasNearbyLiquid = true;
                     }
                     emitIndoorCeiling(tileCeilH);
                     continue;
@@ -6611,6 +7003,7 @@ class Dungeon3D {
                     this.dummy.updateMatrix();
                     if (inView && feat !== 83) {
                         this.lavaMesh.setMatrixAt(lavaCount++, this.dummy.matrix);
+                        if (distSq <= 576) hasNearbyLiquid = true;
                     } else {
                         this.lavaCooledMesh.setMatrixAt(lavaCooledCount++, this.dummy.matrix);
                     }
@@ -6633,8 +7026,9 @@ class Dungeon3D {
                         this.dummy.position.set(wx, 0, wz);
                         this.dummy.rotation.set(0, stairYaw, 0);
                         this.dummy.updateMatrix();
+                        // # ROOT-CAUSE: Clamp stairsUpOccCount to the 32-instance capacity of stairsUpOccupiedMesh
                         const stairOccupied = (px === x && py === y) || camDistSq < 1.1025;
-                        if (stairOccupied && this.stairsUpOccupiedMesh && stairsUpOccCount < 64) {
+                        if (stairOccupied && this.stairsUpOccupiedMesh && stairsUpOccCount < 32) {
                             this.stairsUpOccupiedMesh.setMatrixAt(stairsUpOccCount, this.dummy.matrix);
                             setCol(this.stairsUpOccupiedMesh, stairsUpOccCount, floorShade);
                             stairsUpOccCount++;
@@ -6780,6 +7174,7 @@ class Dungeon3D {
             window.Dungeon3DAtmosphere.syncSconceHalos(this, this._activeWallSconces, outdoors);
         }
         this._rawLitShadeMode = false;
+        this._hasNearbyAnimatedLiquid = hasNearbyLiquid;
 
         const rangeCompat = (typeof window !== 'undefined' && window.Dungeon3DCompat) || null;
         const setAttrRange = (attr, count) => {
@@ -6851,9 +7246,11 @@ class Dungeon3D {
         if (this.fountainOccupiedMesh) updateMesh(this.fountainOccupiedMesh, fountainOccCount);
         if (this.fountainBrassMesh) updateMesh(this.fountainBrassMesh, fountainCount);
         if (this.fountainWaterMesh) updateMesh(this.fountainWaterMesh, fountainCount);
+        // # ROOT-CAUSE: Flush lazy cageMesh instance buffer alongside traps and webs
         updateMesh(this.trapMesh, trapCount);
         if (this.trapPitMesh) updateMesh(this.trapPitMesh, trapPitCount);
         if (this.trapRuneMesh) updateMesh(this.trapRuneMesh, trapRuneCount);
+        if (this.cageMesh) updateMesh(this.cageMesh, cageCount);
         if (this.webMesh) updateMesh(this.webMesh, webCount);
         if (this.runeMesh) updateMesh(this.runeMesh, runeCount);
         if (this.wallTorchMesh) updateMesh(this.wallTorchMesh, wallTorchCount);
@@ -6896,8 +7293,34 @@ class Dungeon3D {
                     this.magmaMesh, this.quartzMesh, this.goldVeinMesh, this.gemVeinMesh
                 ]);
             }
+            // # ROOT-CAUSE: Supply live lava, altar, forge, and active spell light emitters as extras to Dungeon3DLights.syncFromScene
             if (window.Dungeon3DLights && window.Dungeon3DLights.syncFromScene) {
-                window.Dungeon3DLights.syncFromScene(this, frame.player, this._activeWallSconces);
+                const extras = this._sceneExtraLights || (this._sceneExtraLights = []);
+                extras.length = 0;
+                const pushInstLights = (mesh, cap, yOff, radius, r, g, b) => {
+                    if (!mesh || !mesh.count || !mesh.instanceMatrix || !mesh.instanceMatrix.array) return;
+                    const arr = mesh.instanceMatrix.array;
+                    const lim = Math.min(cap, mesh.count);
+                    for (let i = 0; i < lim && extras.length < 16; i++) {
+                        const base = i * 16;
+                        extras.push({ x: arr[base + 12], y: arr[base + 13] + yOff, z: arr[base + 14], radius, r, g, b });
+                    }
+                };
+                pushInstLights(this.lavaMesh, 8, 0.55, 4.8, 1.0, 0.36, 0.08);
+                pushInstLights(this.forgeMesh, 4, 0.90, 5.4, 1.0, 0.52, 0.14);
+                pushInstLights(this.altarMesh, 4, 1.05, 4.4, 0.85, 0.78, 0.42);
+                if (Array.isArray(this.activeProjectiles)) {
+                    for (let i = 0; i < this.activeProjectiles.length && extras.length < 20; i++) {
+                        const pr = this.activeProjectiles[i];
+                        if (!pr || !pr.group) continue;
+                        const c = pr.colorHex || 0xff9944;
+                        extras.push({
+                            x: pr.group.position.x, y: pr.group.position.y, z: pr.group.position.z,
+                            radius: 5.2, r: ((c >> 16) & 255) / 255, g: ((c >> 8) & 255) / 255, b: (c & 255) / 255
+                        });
+                    }
+                }
+                window.Dungeon3DLights.syncFromScene(this, frame.player, this._activeWallSconces, extras);
             }
             if (window.Dungeon3DDecals && window.Dungeon3DDecals.syncFromMapAndFrame) {
                 window.Dungeon3DDecals.syncFromMapAndFrame(this, map, w, h, frame, outdoors);
@@ -6912,6 +7335,14 @@ class Dungeon3D {
                 isSurfaceTown ? anchorY : undefined,
                 isSurfaceTown ? 55 : undefined
             );
+            if (outdoors && Array.isArray(this._townLanternSconces) && this._townLanternSconces.length > 0) {
+                if (window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.syncSconceHalos === 'function') {
+                    window.Dungeon3DAtmosphere.syncSconceHalos(this, this._townLanternSconces, true);
+                }
+                if (window.Dungeon3DLights && typeof window.Dungeon3DLights.syncFromScene === 'function') {
+                    window.Dungeon3DLights.syncFromScene(this, frame.player, this._townLanternSconces);
+                }
+            }
         }
         this.updateTerrainLabels(map, w, h, depth, px, py);
         if (!this._shadersPrewarmed && this.renderer && this.scene && this.camera) {
@@ -7018,7 +7449,7 @@ class Dungeon3D {
                 // STRICT FOG OF WAR: Never leak undiscovered space!
                 if ((!known && !inView && !mem) || feat === 0) continue;
 
-                if (this.realm === 'frogcomposband' && glyph === '#' && (tileAttr === 2 || tileAttr === 8 || tileAttr === 9 || feat === 41)) {
+                if (this.realm === 'frogcomposband' && feat !== 21 && feat !== 22 && glyph === '#' && (tileAttr === 2 || tileAttr === 8 || tileAttr === 9 || feat === 41)) {
                     feat = 41;
                 } else if (!outdoors && (glyph === ':' || glyph === ' ') && feat === 32) {
                     feat = 41;
@@ -7783,208 +8214,29 @@ class Dungeon3D {
             this.ensureMonsterAtlasReady();
             return null;
         }
+        const resolver = (typeof window !== 'undefined' && window.MonsterAtlasResolver)
+            || (typeof globalThis !== 'undefined' && globalThis.MonsterAtlasResolver);
+        if (resolver && typeof resolver.resolveMonsterAtlasEntry === 'function') {
+            if (!this._monsterAtlasCache) {
+                this._monsterAtlasCache = { lowerMap: this._monsterAtlasLowerMap || null };
+            }
+            const res = resolver.resolveMonsterAtlasEntry(this.monsterAtlasData, name, glyph, this._monsterAtlasCache);
+            if (this._monsterAtlasCache.lowerMap && !this._monsterAtlasLowerMap) {
+                this._monsterAtlasLowerMap = this._monsterAtlasCache.lowerMap;
+            }
+            return res;
+        }
+        // Safe minimal fallback when MonsterAtlasResolver is absent in VM mocks
         const monsters = this.monsterAtlasData.monsters;
         const glyphs = this.monsterAtlasData.glyphs;
         if (!monsters && !glyphs) return null;
-
         const rawName = (name || '').trim();
-        const lower = rawName.toLowerCase();
-
-        // 1. Direct exact name lookup
-        if (monsters && monsters[rawName]) {
-            return monsters[rawName];
-        }
-
-        // 2. Equines / Mounts (horses, steeds, ponies, unicorns, pegasi, rideable mounts)
-        // These are distinct 3D procedural quadrupeds and must NEVER resolve to
-        // Uvatha the Horseman (a Nazgul) or glyph 'q' (which in vanilla atlas is a wolf).
-        const isEquine = (/\b(horse|pony|steed|unicorn|pegasus|mare|stallion|mount)\b/i.test(lower) ||
-                         lower.includes('馬') || lower.includes('ポニー') || lower.includes('ユニコーン') || lower.includes('ペガサス') ||
-                         lower.includes('スレイプニル') || lower.includes('黒王号') || lower.includes('明の明星')) &&
-                         !lower.includes('uvatha');
-        if (isEquine) {
+        if (monsters && monsters[rawName]) return monsters[rawName];
+        if (/\b(horse|pony|steed|unicorn|pegasus|mare|stallion|mount)\b/i.test(rawName) && !/uvatha/i.test(rawName)) {
             return (monsters && (monsters['Wild horse'] || monsters['Horse'] || monsters['Pony'])) || null;
         }
-
-        // 3. Case-insensitive & partial lookup
-        if (monsters) {
-            if (!this._monsterAtlasLowerMap) {
-                this._monsterAtlasLowerMap = new Map();
-                for (const [k, v] of Object.entries(monsters)) {
-                    this._monsterAtlasLowerMap.set(k.toLowerCase(), v);
-                }
-            }
-            if (this._monsterAtlasLowerMap.has(lower)) {
-                return this._monsterAtlasLowerMap.get(lower);
-            }
-
-            for (const [k, v] of this._monsterAtlasLowerMap.entries()) {
-                if (k.length >= 4 && lower.includes(k)) {
-                    return v;
-                }
-            }
-        }
-
-        // 4. Variant creature taxonomy & archetypes (Hengband, FrogComposBand, Sil-Q, OAngband)
-        if (monsters) {
-            // Specific Eastern & Variant archetypes
-            if (lower.includes('samurai') || lower.includes('ninja') || lower.includes('ronin') || lower.includes('warrior') || lower.includes('guard')) {
-                if (monsters['Novice warrior']) return monsters['Novice warrior'];
-            }
-            if (lower.includes('miko') || lower.includes('priest') || lower.includes('shrine maiden') || lower.includes('geisha')) {
-                if (monsters['Novice priest']) return monsters['Novice priest'];
-            }
-            if (lower.includes('light') || lower.includes('sphere') || lower.includes('fireball') || lower.includes('orb')) {
-                if (monsters['Will o\' the wisp']) return monsters['Will o\' the wisp'];
-                if (monsters['Fire vortex']) return monsters['Fire vortex'];
-            }
-            if (lower.includes('sword') || lower.includes('blade') || lower.includes('axe') || lower.includes('polearm')) {
-                if (monsters['Death sword']) return monsters['Death sword'];
-                if (monsters['Novice warrior']) return monsters['Novice warrior'];
-            }
-            if (lower.includes('naga')) {
-                if (monsters['Red naga']) return monsters['Red naga'];
-                if (monsters['Spirit naga']) return monsters['Spirit naga'];
-            }
-            if (lower.includes('vortex')) {
-                if (monsters['Fire vortex']) return monsters['Fire vortex'];
-                if (monsters['Water vortex']) return monsters['Water vortex'];
-            }
-            if (lower.includes('coin') || lower.includes('copper') || lower.includes('silver') || lower.includes('gold')) {
-                if (monsters['Creeping copper coins']) return monsters['Creeping copper coins'];
-            }
-            if (lower.includes('mold') || lower.includes('fungus') || lower.includes('mushroom') || lower.includes('growth')) {
-                if (monsters['Hairy mold']) return monsters['Hairy mold'];
-            }
-            if (lower.includes('slime') || lower.includes('ooze') || lower.includes('jelly') || lower.includes('slug')) {
-                if (monsters['Giant clear slime']) return monsters['Giant clear slime'];
-            }
-            if (lower.includes('skirmisher') || (lower.includes('orc') && (lower.includes('soldier') || lower.includes('warrior')))) {
-                if (monsters['Cave orc']) return monsters['Cave orc'];
-            }
-            if (lower.includes('thrallmaster') || (lower.includes('orc') && (lower.includes('shaman') || lower.includes('curse')))) {
-                if (monsters['Orc shaman']) return monsters['Orc shaman'];
-            }
-            if (lower.includes('grimhawk') || lower.includes('war-raven') || lower.includes('hawk') || lower.includes('crow')) {
-                if (monsters['Crow']) return monsters['Crow'];
-                if (monsters['War-raven']) return monsters['War-raven'];
-            }
-            if (lower.includes('mewlip')) {
-                if (monsters['Ghost']) return monsters['Ghost'];
-            }
-            if (lower.includes('tanglethorn') || lower.includes('madthorn') || lower.includes('nightthorn') || lower.includes('thorn') || lower.includes('creeper')) {
-                if (monsters['Hairy mold']) return monsters['Hairy mold'];
-                if (monsters['Green mold']) return monsters['Green mold'];
-                if (glyphs && glyphs['m']) return glyphs['m'];
-            }
-            if (lower.includes('cold-drake') || lower.includes('cold drake')) {
-                if (monsters['Cold drake']) return monsters['Cold drake'];
-            }
-            if (lower.includes('fire-drake') || lower.includes('fire drake')) {
-                if (monsters['Fire drake']) return monsters['Fire drake'];
-            }
-            if (lower.includes('glaurung')) {
-                if (monsters['Glaurung, Father of the Dragons']) return monsters['Glaurung, Father of the Dragons'];
-            }
-            if (lower.includes('easterling') || lower.includes('thrall') || lower.includes('feanor') || lower.includes('luthien') || lower.includes('thingol') || lower.includes('beren') || lower.includes('maeglin') || lower.includes('turin')) {
-                if (monsters['Novice warrior']) return monsters['Novice warrior'];
-                if (monsters['<player>']) return monsters['<player>'];
-            }
-            if (lower.includes('nameless')) {
-                if (monsters['Mind flayer']) return monsters['Mind flayer'];
-                if (monsters['Red naga']) return monsters['Red naga'];
-            }
-            // General creature family keywords
-            if (lower.includes('orc')) {
-                if (lower.includes('archer') || lower.includes('scout') || lower.includes('sniper')) {
-                    if (monsters['orc archer']) return monsters['orc archer'];
-                }
-                if (monsters['Cave orc']) return monsters['Cave orc'];
-            }
-            // Equine & Mounts (Hengband / FrogComposBand / Variants)
-            if (isEquine) {
-                return null; // Route to procedural 3D equine mesh
-            }
-            if (lower.includes('wolf') || lower.includes('warg') || lower.includes('hound')) {
-                if (monsters['Wolf']) return monsters['Wolf'];
-                if (monsters['Warg']) return monsters['Warg'];
-            }
-            if (lower.includes('spider')) {
-                if (monsters['Giant spider']) return monsters['Giant spider'];
-            }
-            if (lower.includes('snake') || lower.includes('serpent') || lower.includes('viper')) {
-                if (monsters['Pit viper']) return monsters['Pit viper'];
-            }
-            if (lower.includes('skeleton')) {
-                if (monsters['Skeleton warrior']) return monsters['Skeleton warrior'];
-            }
-            if (lower.includes('zombie')) {
-                if (monsters['Zombified orc']) return monsters['Zombified orc'];
-            }
-            if (lower.includes('troll')) {
-                if (monsters['Cave troll']) return monsters['Cave troll'];
-            }
-            if (lower.includes('dragon') || lower.includes('drake')) {
-                if (monsters['Young red dragon']) return monsters['Young red dragon'];
-            }
-            if (lower.includes('vampire')) {
-                if (monsters['Vampire']) return monsters['Vampire'];
-            }
-            if (lower.includes('ghost') || lower.includes('wraith') || lower.includes('spectre')) {
-                if (monsters['Ghost']) return monsters['Ghost'];
-            }
-        }
-
-        // 4. Canonical Glyph fallback (100% coverage across all Angband & variant character symbols)
-        let effectiveGlyph = (glyph || '').trim();
-        if (!effectiveGlyph || effectiveGlyph === '?') {
-            // Deduce glyph from name if glyph was blank, uninitialized or '?'
-            if (lower.includes('orc') || lower.includes('snaga') || lower.includes('uruk') || lower.includes('goblin')) effectiveGlyph = 'o';
-            else if (lower.includes('horse') || lower.includes('pony') || lower.includes('steed') || lower.includes('unicorn') || lower.includes('pegasus') || lower.includes('馬') || lower.includes('ポニー')) effectiveGlyph = 'q';
-            else if (lower.includes('wolf') || lower.includes('hound') || lower.includes('warg')) effectiveGlyph = 'C';
-            else if (lower.includes('spider') || lower.includes('scorpion')) effectiveGlyph = 'S';
-            else if (lower.includes('snake') || lower.includes('serpent') || lower.includes('viper') || lower.includes('naga')) effectiveGlyph = 'J';
-            else if (lower.includes('troll') || lower.includes('ogre')) effectiveGlyph = 'T';
-            else if (lower.includes('dragon') || lower.includes('drake')) effectiveGlyph = 'd';
-            else if (lower.includes('hawk') || lower.includes('bird') || lower.includes('bat') || lower.includes('crow')) effectiveGlyph = 'b';
-            else if (lower.includes('skeleton')) effectiveGlyph = 's';
-            else if (lower.includes('zombie') || lower.includes('ghoul') || lower.includes('mummy')) effectiveGlyph = 'z';
-            else if (lower.includes('ghost') || lower.includes('wraith') || lower.includes('spectre')) effectiveGlyph = 'G';
-            else if (lower.includes('thrall') || lower.includes('easterling') || lower.includes('human') || lower.includes('elf')) effectiveGlyph = '@';
-        }
-
-        if (glyphs && effectiveGlyph && glyphs[effectiveGlyph]) {
-            return glyphs[effectiveGlyph];
-        }
-
-        // Expanded glyph aliases for symbols not directly present in atlas.glyphs
-        if (monsters && effectiveGlyph) {
-            const glyphAliases = {
-                '@': monsters['<player>'] || monsters['Novice warrior'],
-                'D': monsters['Ancient red dragon'] || monsters['Cold drake'],
-                'A': monsters['Angel'],
-                '&': monsters['Hairy mold'] || monsters['Green mold'] || (glyphs && glyphs['m']) || (glyphs && glyphs['u']),
-                'N': monsters['Red naga'] || monsters['Mind flayer'],
-                'n': monsters['Red naga'] || monsters['Mind flayer'],
-                '*': monsters['Fire vortex'] || monsters['Will o\' the wisp'] || (glyphs && glyphs['v']),
-                '|': monsters['Novice warrior'] || (glyphs && glyphs['p']),
-                '(': monsters['Novice rogue'] || (glyphs && glyphs['p']),
-                '[': monsters['Iron golem'] || (glyphs && glyphs['g']),
-                ']': monsters['Iron golem'] || (glyphs && glyphs['g']),
-                '?': monsters['Ghost'] || (glyphs && glyphs['G']),
-                '!': monsters['Giant clear slime'] || (glyphs && glyphs['j']),
-                '$': monsters['Creeping copper coins'] || (glyphs && glyphs['m']),
-                '#': monsters['Stone golem'] || (glyphs && glyphs['g']),
-                ',': monsters['Hairy mold'] || (glyphs && glyphs['m']),
-                '.': monsters['Giant clear slime'] || (glyphs && glyphs['j']),
-                '~': monsters['Giant salamander'] || (glyphs && glyphs['R'])
-            };
-            if (glyphAliases[effectiveGlyph]) {
-                return glyphAliases[effectiveGlyph];
-            }
-        }
-
-        // Absolute fallback: Generic creature glyph or novice adventurer (guarantees 100% bestiary coverage)
+        const g = (glyph || '').trim();
+        if (glyphs && g && glyphs[g]) return glyphs[g];
         return (glyphs && glyphs['o']) || (monsters && monsters['<player>']) || null;
     }
 
@@ -9162,10 +9414,10 @@ class Dungeon3D {
             || nonCrouchWalk.find(c => /jog|run|fly/i.test(c.name))
             || idleClip;
 
-        // Slice single-timeline multi-action GLB clips (e.g., wolf locomotion timelines) safely
+        // # ROOT-CAUSE: Only subclip wolf/multi-action timelines >= 2.0s; keep non-idle single-clip GLBs at rest when idle instead of stretching mid-stride
         if (animClips.length === 1 && typeof THREE !== 'undefined' && THREE.AnimationUtils && typeof THREE.AnimationUtils.subclip === 'function') {
             const dur = Number(animClips[0].duration || 0);
-            if (dur >= 2.0 && (tk === 'bestiary_wolf' || !/idle/i.test(animClips[0].name || ''))) {
+            if (dur >= 2.0 && /wolf|canine/i.test(tk)) {
                 const fps = 30;
                 const totalF = Math.floor(dur * fps);
                 const splitF = Math.floor(totalF * 0.45);
@@ -9173,10 +9425,12 @@ class Dungeon3D {
                     idleClip = THREE.AnimationUtils.subclip(animClips[0], `${animClips[0].name}_idle`, 0, splitF, fps);
                     walkClip = THREE.AnimationUtils.subclip(animClips[0], `${animClips[0].name}_walk`, splitF, totalF, fps);
                 }
+            } else if (idleClip === walkClip && !/idle|fly|survey/i.test(animClips[0].name || '')) {
+                walkClip = animClips[0];
+                idleClip = null;
             }
         }
-        if (tk === 'bestiary_wolf' && idleClip && walkClip === idleClip) {
-            // If wolf has only a locomotive clip with no separate rest clip, gate walk to movement and keep rest pose still
+        if (/wolf/i.test(tk) && idleClip && walkClip === idleClip) {
             walkClip = idleClip;
             idleClip = null;
         }
@@ -9551,15 +9805,19 @@ class Dungeon3D {
         let loadPromise = null;
 
         if (templateKey === 'char_male_peasant') {
-            loadPromise = loadGltf('/assets/models/characters/steward.glb').then(content => normalizeWrapper(content, 1.70, true));
+            loadPromise = loadGltf('/assets/models/characters/steward.glb').then(content => normalizeWrapper(content, 1.72, true, 0));
         } else if (templateKey === 'char_male_peasant_bearded') {
-            loadPromise = loadGltf('/assets/models/characters/steward.glb').then(content => normalizeWrapper(content, 1.70, true));
+            loadPromise = loadGltf('/assets/models/characters/steward.glb').then(content => normalizeWrapper(content, 1.72, true, 0));
         } else if (templateKey === 'char_female_peasant') {
-            loadPromise = loadGltf('/assets/models/characters/npc_woman.glb').then(content => normalizeWrapper(content, 1.64, true));
+            loadPromise = loadGltf('/assets/models/characters/npc_woman.glb').then(content => normalizeWrapper(content, 1.66, true, 0));
         } else if (templateKey === 'char_male_ranger') {
-            loadPromise = loadGltf('/assets/models/characters/ranger.glb').then(content => normalizeWrapper(content, 1.78, true));
+            loadPromise = loadGltf('/assets/models/characters/ranger.glb').then(content => normalizeWrapper(content, 1.78, true, 0));
         } else if (templateKey === 'char_female_ranger') {
-            loadPromise = loadGltf('/assets/models/characters/female_rogue.glb').then(content => normalizeWrapper(content, 1.72, true));
+            loadPromise = loadGltf('/assets/models/characters/female_rogue.glb').then(content => normalizeWrapper(content, 1.72, true, 0));
+        } else if (templateKey === 'char_town_beggar') {
+            loadPromise = loadGltf('/assets/models/characters/beggar.glb', () => this._ensureMonster3DTemplate('char_male_peasant')).then(content => normalizeWrapper(content, 1.66, true, 0));
+        } else if (templateKey === 'char_town_drunk') {
+            loadPromise = loadGltf('/assets/models/characters/drunk.glb', () => this._ensureMonster3DTemplate('char_male_peasant')).then(content => normalizeWrapper(content, 1.72, true, 0));
         } else if (templateKey === 'char_valkyrie') {
             loadPromise = loadGltf('/assets/models/characters/valkyrie.glb', () => this._ensureMonster3DTemplate('char_female_ranger')).then(content => {
                 return normalizeWrapper(content, 1.88, true);
@@ -9624,9 +9882,10 @@ class Dungeon3D {
                 return normalizeWrapper(scene, 1.50, true);
             });
         } else if (templateKey === 'bestiary_dragon') {
+            // # ROOT-CAUSE: Wave 2C Dragon.glb is ingested facing canonical +Z glTF forward, so remove the legacy -Math.PI / 2 yaw twist.
             loadPromise = this._loadSingleGltfScene('/assets/models/monsters/bestiary/Dragon.glb').then(scene => {
                 this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'scale', bumpScale: 0.42, roughness: 0.44 });
-                return normalizeWrapper(scene, 1.95, true, -Math.PI / 2, 2.20);
+                return normalizeWrapper(scene, 1.95, true, 0, 2.20);
             });
         } else if (templateKey === 'bestiary_fox') {
             loadPromise = this._loadSingleGltfScene('/assets/models/monsters/bestiary/Fox.glb').then(scene => {
@@ -9788,7 +10047,7 @@ class Dungeon3D {
                         }
                     }
                 });
-                return normalizeWrapper(scene, 1.68, true, -Math.PI / 2, 1.35);
+                return normalizeWrapper(scene, 1.68, true, 0, 1.35);
             });
         } else if (templateKey === 'bestiary_wraith') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/GhostArmature.glb', () => loadGltf('/assets/models/monsters/bestiary/skeleton_knight.glb', () => this._ensureMonster3DTemplate('char_male_ranger'))).then(scene => {
@@ -9849,11 +10108,12 @@ class Dungeon3D {
                 return normalizeWrapper(scene, 1.95, true, 0, 1.85);
             });
         } else if (templateKey === 'bestiary_cockatrice') {
+            // # ROOT-CAUSE: Wave 2C cockatrice.glb is ingested facing canonical +Z glTF forward; remove legacy -Math.PI / 2 twist.
             loadPromise = loadGltf(
                 '/assets/models/monsters/bestiary/cockatrice.glb',
                 () => loadGltf('/assets/models/monsters/bestiary/lizard.glb', () => loadGltf('/assets/models/monsters/bestiary/Owl.glb'))
             ).then(scene => {
-                return normalizeWrapper(scene, 0.92, true, -Math.PI / 2, 1.35);
+                return normalizeWrapper(scene, 0.92, true, 0, 1.35);
             });
         } else if (templateKey === 'bestiary_wolf') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/wolf.glb', () => this._ensureMonster3DTemplate('bestiary_fox')).then(scene => {
@@ -9863,22 +10123,22 @@ class Dungeon3D {
         } else if (templateKey === 'bestiary_werewolf') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/werewolf.glb', () => this._ensureMonster3DTemplate('bestiary_wolf')).then(scene => {
                 this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'fur', bumpScale: 0.38, roughness: 0.54 });
-                return normalizeWrapper(scene, 1.75, true, -Math.PI / 2, 1.55);
+                return normalizeWrapper(scene, 1.75, true, 0, 1.55);
             });
         } else if (templateKey === 'bestiary_hellhound') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/hellhound.glb', () => this._ensureMonster3DTemplate('bestiary_wolf')).then(scene => {
                 this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'fur', bumpScale: 0.36, roughness: 0.50 });
-                return normalizeWrapper(scene, 1.00, true, -Math.PI / 2, 2.65);
+                return normalizeWrapper(scene, 1.00, true, 0, 2.65);
             });
         } else if (templateKey === 'bestiary_husky') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/husky.glb', () => this._ensureMonster3DTemplate('bestiary_wolf')).then(scene => {
                 this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'fur', bumpScale: 0.34, roughness: 0.54 });
-                return normalizeWrapper(scene, 0.82, true, -Math.PI / 2, 1.38);
+                return normalizeWrapper(scene, 0.82, true, 0, 1.38);
             });
         } else if (templateKey === 'bestiary_shiba') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/shiba.glb', () => this._ensureMonster3DTemplate('bestiary_fox')).then(scene => {
                 this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'fur', bumpScale: 0.32, roughness: 0.52 });
-                return normalizeWrapper(scene, 0.66, true, -Math.PI / 2, 1.18);
+                return normalizeWrapper(scene, 0.66, true, 0, 1.18);
             });
         } else if (templateKey === 'bestiary_flamingo') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/Flamingo.glb', () => this._ensureMonster3DTemplate('bestiary_stork')).then(scene => {
@@ -9889,15 +10149,21 @@ class Dungeon3D {
             loadPromise = loadGltf('/assets/models/items/Anvil.gltf', '/assets/polyhaven/models/sledgehammer_01/sledgehammer_01.gltf').then(scene => {
                 return normalizeWrapper(scene, 0.92, true, 0, 1.20);
             });
+        } else if (templateKey === 'bestiary_town_cat') {
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/town_cat.glb', () => this._ensureMonster3DTemplate('bestiary_lion')).then(scene => {
+                this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'fur', bumpScale: 0.30, roughness: 0.54 });
+                return normalizeWrapper(scene, 0.44, true, 0, 0.90);
+            });
         } else if (templateKey === 'bestiary_lion') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/feline_predator.glb', () => loadGltf('/assets/models/monsters/bestiary/MountainLion.glb', () => this._ensureMonster3DTemplate('bestiary_fox'))).then(scene => {
                 this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'fur', bumpScale: 0.34, roughness: 0.56 });
                 return normalizeWrapper(scene, 0.95, true, 0, 1.45);
             });
         } else if (templateKey === 'bestiary_owl') {
+            // # ROOT-CAUSE: Wave 2C Owl.glb, Stork.glb, and centipede.glb are ingested facing canonical +Z glTF forward; remove legacy -Math.PI / 2 twists.
             loadPromise = loadGltf('/assets/models/monsters/bestiary/Owl.glb', '/assets/models/monsters/bestiary/Parrot.glb').then(scene => {
                 this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'fur' });
-                return normalizeWrapper(scene, 0.68, true, -Math.PI / 2, 0.95);
+                return normalizeWrapper(scene, 0.68, true, 0, 0.95);
             });
         } else if (templateKey === 'bestiary_stork') {
             loadPromise = this._loadSingleGltfScene('/assets/models/monsters/bestiary/Stork.glb').then(scene => {
@@ -9917,7 +10183,7 @@ class Dungeon3D {
                         c.receiveShadow = false;
                     }
                 });
-                return normalizeWrapper(scene, 0.78, true, -Math.PI / 2, 1.25);
+                return normalizeWrapper(scene, 0.78, true, 0, 1.25);
             });
         } else if (templateKey === 'obj_spider') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/giant_spider.glb').then(scene => {
@@ -9926,7 +10192,7 @@ class Dungeon3D {
             });
         } else if (templateKey === 'bestiary_centipede') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/centipede.glb', () => this._ensureMonster3DTemplate('obj_spider')).then(scene => {
-                return normalizeWrapper(scene, 0.38, true, -Math.PI / 2, 1.25);
+                return normalizeWrapper(scene, 0.38, true, 0, 1.25);
             });
         } else if (templateKey === 'bestiary_beetle') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/beetle.glb', () => this._ensureMonster3DTemplate('obj_spider')).then(scene => {
@@ -9960,8 +10226,9 @@ class Dungeon3D {
                 return normalizeWrapper(scene, 0.72, true, 0, 0.85);
             });
         } else if (templateKey === 'bestiary_worm_mass') {
+            // # ROOT-CAUSE: Wave 2C worm_mass.glb is ingested facing canonical +Z glTF forward; remove legacy -Math.PI / 2 twist.
             loadPromise = loadGltf('/assets/models/monsters/bestiary/worm_mass.glb', () => this._ensureMonster3DTemplate('obj_snake')).then(scene => {
-                return normalizeWrapper(scene, 0.42, true, -Math.PI / 2, 1.25);
+                return normalizeWrapper(scene, 0.42, true, 0, 1.25);
             });
         } else if (templateKey === 'env_fungi_cluster' || templateKey === 'env_mushroom_patch') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/mushroom_cluster.glb', () => loadGltf('/assets/polyhaven/models/crystalline_iceplant/crystalline_iceplant.gltf', () => loadGltf('/assets/polyhaven/models/moon_rock_02/moon_rock_02.gltf'))).then(scene => {
@@ -9973,8 +10240,9 @@ class Dungeon3D {
                 return (window.Dungeon3DTactical && window.Dungeon3DTactical.augmentOozeTemplate) ? window.Dungeon3DTactical.augmentOozeTemplate(this, wrap) : wrap;
             });
         } else if (templateKey === 'bestiary_balrog') {
-            loadPromise = loadGltf('/assets/models/monsters/bestiary/GodAnubis_Art.glb', () => this._ensureMonster3DTemplate('bestiary_golem')).then(scene => {
-                scene.traverse(c => {
+            // # ROOT-CAUSE: Replaced dark-tinted GodAnubis proxy with canonical volcanic Balrog Lord rigged PBR model while preserving GodAnubis fallback for resilience.
+            const applyFallbackBalrogTint = (sc) => {
+                sc.traverse(c => {
                     if ((c.isMesh || c.isSkinnedMesh) && c.material) {
                         const mats = Array.isArray(c.material) ? c.material : [c.material];
                         for (const m of mats) {
@@ -9987,22 +10255,24 @@ class Dungeon3D {
                         }
                     }
                 });
-                return normalizeWrapper(scene, 2.35, true, 0, 1.85);
+                return normalizeWrapper(sc, 2.35, true, 0, 1.85);
+            };
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/balrog_lord.glb', null).then((scene) => {
+                if (scene) return normalizeWrapper(scene, 2.65, true, 0, 1.95);
+                return loadGltf('/assets/models/monsters/bestiary/GodAnubis_Art.glb', () => this._ensureMonster3DTemplate('bestiary_golem')).then(applyFallbackBalrogTint);
             });
         } else if (templateKey === 'bestiary_minotaur') {
-            loadPromise = loadGltf('/assets/models/monsters/bestiary/ogre.glb', () => this._ensureMonster3DTemplate('bestiary_guardian')).then(scene => {
-                scene.traverse(c => {
-                    if ((c.isMesh || c.isSkinnedMesh) && c.material) {
-                        const mats = Array.isArray(c.material) ? c.material : [c.material];
-                        for (const m of mats) {
-                            if (m.color) m.color.multiplyScalar(0.86);
-                        }
-                    }
-                });
+            loadPromise = loadGltf(
+                '/assets/models/monsters/bestiary/minotaur_lord.glb',
+                () => loadGltf('/assets/models/monsters/bestiary/ogre.glb', () => this._ensureMonster3DTemplate('bestiary_guardian'))
+            ).then(scene => {
                 return normalizeWrapper(scene, 2.15, true, 0, 1.75);
             });
         } else if (templateKey === 'bestiary_centaur') {
-            loadPromise = loadGltf('/assets/models/monsters/bestiary/horse_mount.glb', () => this._ensureMonster3DTemplate('bestiary_guardian')).then(scene => {
+            loadPromise = loadGltf(
+                '/assets/models/monsters/bestiary/centaur.glb',
+                () => loadGltf('/assets/models/monsters/bestiary/horse_mount.glb', () => this._ensureMonster3DTemplate('bestiary_guardian'))
+            ).then(scene => {
                 return normalizeWrapper(scene, 1.85, true, 0, 1.80);
             });
         } else if (templateKey === 'bestiary_mumak') {
@@ -10010,68 +10280,9 @@ class Dungeon3D {
                 return normalizeWrapper(scene, 2.35, true, 0, 1.95);
             });
         } else if (templateKey === 'bestiary_mind_flayer') {
-            loadPromise = loadGltf('/assets/models/characters/priest.glb', () => this._ensureMonster3DTemplate('char_male_peasant')).then(scene => {
-                scene.traverse(c => {
-                    if ((c.isMesh || c.isSkinnedMesh) && c.material) {
-                        const mats = Array.isArray(c.material) ? c.material.map(m => m.clone()) : [c.material.clone()];
-                        for (const m of mats) {
-                            if (m.color) m.color.setHex(0x3b1d5e);
-                            m.roughness = 0.68;
-                            m._sharedMaterial = true;
-                        }
-                        c.material = Array.isArray(c.material) ? mats : mats[0];
-                    }
-                });
-                const clips = (scene._animations && scene._animations.length > 0) ? scene._animations.slice() : null;
-                const wrapper = normalizeWrapper(scene, 1.68, true);
-                if (clips) wrapper._animations = clips;
-                const fleshMat = new THREE.MeshStandardMaterial({
-                    color: 0x6d28d9,
-                    normalMap: this.organicNormal || null,
-                    roughness: 0.34,
-                    metalness: 0.06,
-                    emissive: new THREE.Color(0x1e0b36),
-                    emissiveIntensity: 0.25
-                });
-                const eyeMat = new THREE.MeshStandardMaterial({
-                    name: 'illithid_eye',
-                    color: 0xfef08a,
-                    emissive: new THREE.Color(0xf59e0b),
-                    emissiveIntensity: 1.65,
-                    roughness: 0.18
-                });
-                const craniumGeo = new THREE.SphereGeometry(0.145, 16, 12);
-                craniumGeo.scale(0.94, 1.24, 1.40);
-                const cranium = new THREE.Mesh(craniumGeo, fleshMat);
-                cranium.position.set(0, 1.63, -0.025);
-                cranium.rotation.x = -0.22;
-                wrapper.add(cranium);
-                const eyeGeo = new THREE.SphereGeometry(0.024, 10, 8);
-                for (const sx of [-1, 1]) {
-                    const eye = new THREE.Mesh(eyeGeo, eyeMat);
-                    eye.name = 'illithid_eye';
-                    eye.position.set(sx * 0.056, 1.585, 0.108);
-                    wrapper.add(eye);
-                }
-                const tentacleSpecs = [
-                    { x: -0.065, ox: -0.13, yEnd: 1.31, zEnd: 0.20 },
-                    { x: -0.022, ox: -0.045, yEnd: 1.27, zEnd: 0.25 },
-                    { x: 0.022, ox: 0.045, yEnd: 1.27, zEnd: 0.25 },
-                    { x: 0.065, ox: 0.13, yEnd: 1.31, zEnd: 0.20 }
-                ];
-                for (const ts of tentacleSpecs) {
-                    const curve = new THREE.CatmullRomCurve3([
-                        new THREE.Vector3(ts.x, 1.535, 0.095),
-                        new THREE.Vector3(ts.x * 1.35, 1.46, 0.165),
-                        new THREE.Vector3(ts.ox, 1.38, 0.225),
-                        new THREE.Vector3(ts.ox * 0.85, ts.yEnd, ts.zEnd)
-                    ]);
-                    const tGeo = new THREE.TubeGeometry(curve, 12, 0.021, 7, false);
-                    wrapper.add(new THREE.Mesh(tGeo, fleshMat));
-                }
-                wrapper.actualHeight = 1.76;
-                wrapper.baseHeight = 1.76;
-                return tagTemplate(wrapper);
+            // # ROOT-CAUSE: Wave 2D bespoke rigged mind_flayer.glb replaces procedural TubeGeometry/priest proxy while preserving fallback chain.
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/mind_flayer.glb', () => loadGltf('/assets/models/characters/priest.glb', () => this._ensureMonster3DTemplate('char_male_peasant'))).then(scene => {
+                return normalizeWrapper(scene, 1.76, true, 0, 1.45);
             });
         } else if (templateKey === 'env_gelatinous_cube') {
             const cubeGroup = new THREE.Group();
@@ -10180,14 +10391,15 @@ class Dungeon3D {
                 return normalizeWrapper(scene, 0.62, true, 0, 1.05);
             });
         } else if (templateKey === 'bestiary_hydra') {
+            // # ROOT-CAUSE: Wave 2C hydra/naga/kraken/aquatic face canonical +Z glTF forward; wire Wave 2D realm uniques and pin modelTemplateKey in LRU.
             loadPromise = loadGltf('/assets/models/monsters/bestiary/hydra.glb', () => this._ensureMonster3DTemplate('bestiary_dragon')).then(scene => {
                 this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'scale', bumpScale: 0.38, roughness: 0.46 });
-                return normalizeWrapper(scene, 1.45, true, -Math.PI / 2, 1.55);
+                return normalizeWrapper(scene, 1.45, true, 0, 1.55);
             });
         } else if (templateKey === 'bestiary_naga') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/naga.glb', () => this._ensureMonster3DTemplate('obj_snake')).then(scene => {
                 this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'scale', bumpScale: 0.36, roughness: 0.46 });
-                return normalizeWrapper(scene, 1.28, true, -Math.PI / 2, 1.35);
+                return normalizeWrapper(scene, 1.28, true, 0, 1.35);
             });
         } else if (templateKey === 'bestiary_bat') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/bat.glb', () => loadGltf('/assets/models/monsters/bestiary/Owl.glb', () => this._ensureMonster3DTemplate('bestiary_owl'))).then(scene => {
@@ -10196,7 +10408,7 @@ class Dungeon3D {
         } else if (templateKey === 'bestiary_bear') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/bear.glb', () => loadGltf('/assets/models/monsters/bestiary/wolf.glb', () => this._ensureMonster3DTemplate('bestiary_wolf'))).then(scene => {
                 this._enhanceBestiaryMeshQuality(scene, { smoothNormals: true, applyCreatureBump: true, bumpType: 'fur', bumpScale: 0.38, roughness: 0.58 });
-                return normalizeWrapper(scene, 1.08, true, -Math.PI / 2, 1.48);
+                return normalizeWrapper(scene, 1.08, true, 0, 1.48);
             });
         } else if (templateKey === 'bestiary_bear_armored') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/bear_armored.glb', () => this._ensureMonster3DTemplate('bestiary_bear')).then(scene => {
@@ -10204,15 +10416,47 @@ class Dungeon3D {
             });
         } else if (templateKey === 'bestiary_lizard') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/lizard.glb', () => this._ensureMonster3DTemplate('obj_frog')).then(scene => {
-                return normalizeWrapper(scene, 0.54, true, Math.PI / 2, 1.35);
+                return normalizeWrapper(scene, 0.54, true, 0, 1.35);
             });
         } else if (templateKey === 'bestiary_kraken') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/kraken.glb', () => this._ensureMonster3DTemplate('bestiary_aquatic')).then(scene => {
-                return normalizeWrapper(scene, 1.45, true, Math.PI / 2, 1.65);
+                return normalizeWrapper(scene, 1.45, true, 0, 1.65);
             });
         } else if (templateKey === 'bestiary_aquatic') {
             loadPromise = loadGltf('/assets/models/monsters/bestiary/aquatic.glb', () => loadGltf('/assets/models/monsters/bestiary/lizard.glb', () => this._ensureMonster3DTemplate('obj_frog'))).then(scene => {
-                return normalizeWrapper(scene, 0.68, true, Math.PI / 2, 1.30);
+                return normalizeWrapper(scene, 0.68, true, 0, 1.30);
+            });
+        } else if (templateKey === 'bestiary_morgoth') {
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/morgoth.glb', () => this._ensureMonster3DTemplate('char_male_ranger')).then(scene => {
+                return normalizeWrapper(scene, 2.45, true, 0, 2.05);
+            });
+        } else if (templateKey === 'bestiary_sauron') {
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/sauron.glb', () => this._ensureMonster3DTemplate('char_male_ranger')).then(scene => {
+                return normalizeWrapper(scene, 2.05, true, 0, 1.85);
+            });
+        } else if (templateKey === 'bestiary_witch_king') {
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/witch_king.glb', () => this._ensureMonster3DTemplate('bestiary_wraith')).then(scene => {
+                return normalizeWrapper(scene, 1.95, true, 0, 1.70);
+            });
+        } else if (templateKey === 'bestiary_tengu') {
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/tengu.glb', () => this._ensureMonster3DTemplate('bestiary_owl')).then(scene => {
+                return normalizeWrapper(scene, 1.80, true, 0, 1.65);
+            });
+        } else if (templateKey === 'bestiary_kitsune') {
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/kitsune.glb', () => this._ensureMonster3DTemplate('bestiary_fox')).then(scene => {
+                return normalizeWrapper(scene, 0.78, true, 0, 1.35);
+            });
+        } else if (templateKey === 'bestiary_pan_lord') {
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/pan_lord.glb', () => this._ensureMonster3DTemplate('bestiary_balrog')).then(scene => {
+                return normalizeWrapper(scene, 2.15, true, 0, 1.95);
+            });
+        } else if (templateKey === 'bestiary_orb_guardian') {
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/orb_guardian.glb', () => this._ensureMonster3DTemplate('bestiary_guardian')).then(scene => {
+                return normalizeWrapper(scene, 2.10, true, 0, 1.85);
+            });
+        } else if (templateKey === 'bestiary_tentacle_horror') {
+            loadPromise = loadGltf('/assets/models/monsters/bestiary/tentacle_horror.glb', () => this._ensureMonster3DTemplate('bestiary_horror')).then(scene => {
+                return normalizeWrapper(scene, 1.55, true, 0, 1.70);
             });
         } else {
             return Promise.reject(new Error(`Unknown 3D monster template key: ${templateKey}`));
@@ -10223,7 +10467,7 @@ class Dungeon3D {
                 if (k === 'char_male_guard') return true;
                 if (this.monsters) {
                     for (const ent of this.monsters.values()) {
-                        if (ent && (ent.templateKey === k || (ent.pending3DConfig && ent.pending3DConfig.templateKey === k))) {
+                        if (ent && (ent.templateKey === k || ent.modelTemplateKey === k || (ent.pending3DConfig && (ent.pending3DConfig.modelTemplateKey || ent.pending3DConfig.templateKey) === k))) {
                             return true;
                         }
                     }
@@ -10331,7 +10575,6 @@ class Dungeon3D {
 
         const openMmoXWeapons = {
             item_goblin_sword: 0.72,
-            item_longsword: 0.98,
             item_greatsword: 1.28,
             item_rune_blade: 1.22,
             item_morningstar: 0.82,
@@ -10342,9 +10585,10 @@ class Dungeon3D {
             item_torch: 0.58
         };
         const phYWeapons = {
-            ph_dagger: { span: 0.44, rotY: -Math.PI * 0.5, gripFrac: 0.20 },
+            ph_dagger: { span: 0.50, rotY: 0, gripFrac: 0.20 },
             ph_hatchet: { span: 0.52, rotY: 0, gripFrac: 0.22 },
-            ph_axe: { span: 0.74, rotY: 0, gripFrac: 0.22 },
+            ph_axe: { span: 0.78, rotY: 0, gripFrac: 0.22 },
+            item_longsword: { span: 0.96, rotY: 0, gripFrac: 0.18 },
             ph_mace: { span: 0.68, rotY: -Math.PI * 0.5, gripFrac: 0.20 },
             ph_hammer: { span: 0.74, rotY: -Math.PI * 0.5, gripFrac: 0.22 },
             ph_sledgehammer: { span: 1.02, rotY: -Math.PI * 0.5, gripFrac: 0.25 },
@@ -10536,8 +10780,10 @@ class Dungeon3D {
     }
 
     _instantiateMonster3DFromTemplate(cfg) {
-        if (!cfg || !cfg.templateKey) return null;
-        const tmpl = this._monster3DTemplates && this._monster3DTemplates.get(cfg.templateKey);
+        // # ROOT-CAUSE: Prefer cfg.modelTemplateKey over cfg.templateKey for bespoke realm uniques while preserving legacy templateKey contracts.
+        const resolvedTmplKey = cfg && (cfg.modelTemplateKey || cfg.templateKey);
+        if (!resolvedTmplKey) return null;
+        const tmpl = this._monster3DTemplates && this._monster3DTemplates.get(resolvedTmplKey);
         if (!tmpl) return null;
 
         const instance = this._cloneSkinnedGltf(tmpl);
@@ -10682,7 +10928,9 @@ class Dungeon3D {
         if (animClips && animClips.length > 0) {
             this._bindCreatureClips(instance, animClips, cfg);
         }
+        // # ROOT-CAUSE: Preserve legacy cfg.templateKey on instance while recording resolved modelTemplateKey for LRU pinning.
         instance.templateKey = cfg.templateKey;
+        instance.modelTemplateKey = resolvedTmplKey;
 
         const creatureRatio = Math.max(0.58, Math.min(1.35, (tmpl.actualHeight || tmpl.baseHeight || 1.72) / 1.75));
         instance._heldAttachments = [];
@@ -10855,7 +11103,8 @@ class Dungeon3D {
             root._heldAttachments = mesh._heldAttachments;
             if (!isFloating) modelHeight = Math.max(0.34, modelHeight);
         } else {
-            this._ensureMonster3DTemplate(cfg.templateKey);
+            // # ROOT-CAUSE: Ensure effective modelTemplateKey (falling back to templateKey) when queueing uncached monster GLBs.
+            this._ensureMonster3DTemplate(cfg.modelTemplateKey || cfg.templateKey);
             mesh = new THREE.Group();
             root.pending3DConfig = cfg;
             root.isReal3DMonster = false;
@@ -10923,8 +11172,10 @@ class Dungeon3D {
             root.nameplate = nameplate;
         }
 
+        // # ROOT-CAUSE: Store resolved modelTemplateKey on root entity for LRU pinning without mutating cfg.templateKey.
         root.creatureMesh = mesh;
         root.templateKey = cfg.templateKey;
+        root.modelTemplateKey = cfg.modelTemplateKey || cfg.templateKey;
         root.glyph = glyph;
         root.colorHex = colorHex;
         root.monsterData = m;
@@ -11703,10 +11954,10 @@ class Dungeon3D {
                 bbox.getCenter(center);
 
                 let targetSpan = 0.50;
-                const isOpenMmoXWeapon = (key === 'item_goblin_sword' || key === 'item_longsword' || key === 'item_greatsword' || key === 'item_rune_blade' || key === 'item_morningstar' || key === 'item_flail' || key === 'item_greatclub' || key === 'item_spear' || key === 'item_halberd' || key === 'item_bow' || key === 'item_crossbow' || key === 'item_torch');
+                const isOpenMmoXWeapon = (key === 'item_goblin_sword' || key === 'item_greatsword' || key === 'item_rune_blade' || key === 'item_morningstar' || key === 'item_flail' || key === 'item_greatclub' || key === 'item_spear' || key === 'item_halberd' || key === 'item_bow' || key === 'item_crossbow' || key === 'item_torch');
                 const isShield = (key === 'ph_shield' || key === 'item_shield_wooden' || key === 'item_shield_raven' || key === 'item_shield_wicker' || key === 'item_shield_leather' || key === 'item_shield_metal');
                 const isArmor = (key === 'item_helmet' || key === 'item_plate_armor' || key === 'item_leather_armor' || key === 'item_boots' || key === 'item_gauntlets' || key === 'item_cloak' || key === 'item_chainmail' || key === 'item_crown');
-                const isWeapon = (key === 'ph_saber' || key === 'ph_estoc' || key === 'ph_katana' || key === 'ph_dagger' || key === 'ph_axe' || key === 'ph_hatchet' || key === 'ph_hammer' || key === 'ph_sledgehammer' || key === 'ph_mace' || isOpenMmoXWeapon || key === 'item_shovel' || key === 'item_pickaxe' || key === 'item_wand' || key === 'item_rod' || key === 'item_staff' || key === 'item_staff_branch' || key === 'item_arrow');
+                const isWeapon = (key === 'ph_saber' || key === 'ph_estoc' || key === 'ph_katana' || key === 'ph_dagger' || key === 'ph_axe' || key === 'ph_hatchet' || key === 'ph_hammer' || key === 'ph_sledgehammer' || key === 'ph_mace' || key === 'item_longsword' || isOpenMmoXWeapon || key === 'item_shovel' || key === 'item_pickaxe' || key === 'item_wand' || key === 'item_rod' || key === 'item_staff' || key === 'item_staff_branch' || key === 'item_arrow');
 
                 if (isWeapon) {
                     targetSpan = 0.68;
@@ -11989,17 +12240,20 @@ class Dungeon3D {
         if (m === 'billboard') return false;
         if (!phKey || !POLYHAVEN_ITEM_GLTF_PATHS[phKey]) return false;
         if (m === 'classic') return true;
+        // # ROOT-CAUSE: Promote verified on-disk 3D scroll, crystal, arrow, talisman, and food GLBs into _hybrid3DItemKeys (potions stay colored Shockbolt billboards in hybrid per test_wave2b_3d_world.js)
         if (!this._hybrid3DItemKeys) {
             this._hybrid3DItemKeys = new Set([
                 'ph_saber', 'ph_estoc', 'ph_katana', 'ph_dagger', 'ph_axe', 'ph_hatchet',
                 'ph_hammer', 'ph_sledgehammer', 'ph_mace', 'ph_shield', 'ph_chest', 'ph_lantern',
+                'ph_crystal',
                 'ph_boulder', 'ph_statue_item', 'item_bow', 'item_crossbow', 'item_spear', 'item_halberd', 'item_torch',
                 'item_greatsword', 'item_rune_blade', 'item_goblin_sword', 'item_morningstar', 'item_flail',
                 'item_whip', 'item_greatclub', 'item_longsword', 'item_shield_wooden',
                 'item_shield_raven', 'item_shield_wicker', 'item_shield_leather', 'item_shield_metal',
                 'item_helmet', 'item_plate_armor', 'item_leather_armor', 'item_boots',
-                'item_gauntlets', 'item_cloak', 'item_coins', 'item_gold', 'item_key',
+                'item_gauntlets', 'item_cloak', 'item_coins', 'item_gold', 'item_key', 'item_arrow',
                 'item_shovel', 'item_pickaxe', 'item_staff', 'item_staff_branch', 'item_wand', 'item_rod',
+                'item_scroll', 'item_scroll_enchant', 'item_talisman', 'item_bread', 'item_lembas',
                 'item_chainmail', 'item_crown', 'item_anvil',
                 'item_corpse', 'item_phial', 'item_chest_metal', 'item_food_ration'
             ]);
@@ -12465,6 +12719,7 @@ class Dungeon3D {
             if (hasActiveMotion) {
                 this.renderGovernor.wake(1500, tNow);
             }
+            this.renderGovernor.liquidIdleMs = (this._hasNearbyAnimatedLiquid && (!this.renderBudget || this.renderBudget.gpuTier !== 'mobile-saver')) ? 10 : null;
             if (!this.renderGovernor.shouldRenderFrame(tNow)) {
                 this._fpsGovFrames = 0;
                 this._fpsGovStart = 0;
@@ -12487,24 +12742,20 @@ class Dungeon3D {
             : 1.0;
         const bobScale = reducedMotion ? 0.0 : Math.max(0.0, Math.min(1.0, rawBobCfg));
 
-        // Smooth camera position tweening (including grounded thresholdYOffset glide)
+        // # ROOT-CAUSE: Continuous smoothstep/linear stride glide, exponentially damped vertical sway (no end-of-step pop), and _resolvedBaseFov status smoothing
         if (!this._logicalCamPos) this._logicalCamPos = new THREE.Vector3().copy(this.targetCamPos);
+        let stepProgress = 0;
         if (this.isStepping) {
             this.stepTime += delta;
-            const progress = Math.min(1.0, this.stepTime / this.stepDuration);
-            const t = this._strideChain ? progress : progress * (2 - progress); // Continuous held-key stride or ease-out quad
+            stepProgress = Math.min(1.0, this.stepTime / this.stepDuration);
+            const t = this._strideChain ? stepProgress : (stepProgress * stepProgress * (3 - 2 * stepProgress));
 
             this._logicalCamPos.lerpVectors(this.currentCamPos, this.targetCamPos, t);
-            this.camera.position.copy(this._logicalCamPos);
+            this.cameraBobPhase += delta * 12;
 
-            // Reactive Walking Head-bob applied strictly after logical position interpolation
-            this.cameraBobPhase += delta * 18;
-            this.camera.position.y = this._logicalCamPos.y + Math.sin(this.cameraBobPhase) * 0.045 * bobScale;
-
-            if (progress >= 1.0) {
+            if (stepProgress >= 1.0) {
                 this._logicalCamPos.copy(this.targetCamPos);
                 this.currentCamPos.copy(this.targetCamPos);
-                this.camera.position.copy(this.targetCamPos);
                 this.isStepping = false;
                 this.stepPlayedThisMove = false;
                 this._lastStepEndMs = performance.now();
@@ -12512,14 +12763,28 @@ class Dungeon3D {
             }
         } else {
             this._logicalCamPos.copy(this.targetCamPos);
-            this.camera.position.copy(this._logicalCamPos);
             this.isStepping = false;
             this.stepPlayedThisMove = false;
-            // Idle breathing bob & buoyant liquid bobbing in water
-            const baseY = this.targetCamPos ? this.targetCamPos.y : this.eyeHeight;
-            const idleBob = Math.sin(tNow * 0.002) * 0.012 * bobScale;
-            const waterBob = (this.playerWaterYOffset && this.playerWaterYOffset < 0) ? Math.sin(tNow * 0.0035) * 0.016 * bobScale : 0;
-            this.camera.position.y = baseY + idleBob + waterBob;
+        }
+        const waterBob = (this.playerWaterYOffset && this.playerWaterYOffset < 0) ? Math.sin(tNow * 0.0035) * 0.012 * bobScale : 0;
+        const levBob = this._statusLevitating ? (0.14 + Math.sin(tNow * 0.0028) * 0.025 * bobScale) : 0;
+        const targetVertBob = this.isStepping
+            ? (Math.sin(stepProgress * Math.PI) * 0.010 * bobScale)
+            : (Math.sin(tNow * 0.002) * 0.008 * bobScale);
+        if (this._smoothBobY === undefined) this._smoothBobY = targetVertBob;
+        this._smoothBobY += (targetVertBob - this._smoothBobY) * (1.0 - Math.exp(-16.0 * delta));
+        this.camera.position.set(
+            this._logicalCamPos.x,
+            this._logicalCamPos.y + this._smoothBobY + waterBob + levBob,
+            this._logicalCamPos.z
+        );
+        if (this.camera) {
+            const resolvedBase = (this._resolvedBaseFov !== undefined) ? this._resolvedBaseFov : (this.camera.fov || 82.0);
+            const targetFov = resolvedBase + (this._statusFovBias || 0);
+            if (Math.abs((this.camera.fov || resolvedBase) - targetFov) > 0.05) {
+                this.camera.fov += (targetFov - this.camera.fov) * (1.0 - Math.exp(-6.0 * delta));
+                this.camera.updateProjectionMatrix();
+            }
         }
 
         if (!this.isStepping && this._checkThresholdProximity && this._checkThresholdProximity()) {
@@ -12614,12 +12879,15 @@ class Dungeon3D {
             this.camera.rotation.x = this.targetPitch;
         }
 
-        // Camera roll: lock strictly to 0 when not turning or experiencing trauma (prevents any left/right room skew)
+        // # ROOT-CAUSE: Combine turning tilt and damped confusion roll in one write so turn damping never clobbers _statusConfused sway
         let roll = 0;
         if (Math.abs(wrappedDiff) > 0.005 && bobScale > 0) {
             roll = Math.max(-0.02, Math.min(0.02, -wrappedDiff * 0.04 * bobScale));
         }
-        this.camera.rotation.z = roll;
+        const targetConfusedRoll = (this._statusConfused && bobScale > 0) ? Math.sin(tNow * 0.004) * 0.035 * bobScale : 0;
+        if (this._confusedRoll === undefined) this._confusedRoll = targetConfusedRoll;
+        this._confusedRoll += (targetConfusedRoll - this._confusedRoll) * (1.0 - Math.exp(-8.0 * delta));
+        this.camera.rotation.z = roll + this._confusedRoll;
 
         if (this.audio && typeof this.audio.updateListener === 'function' && this.camera) {
             if (!this._audioFwdVec) this._audioFwdVec = new THREE.Vector3(0, 0, -1);
@@ -12672,15 +12940,16 @@ class Dungeon3D {
             }
         }
 
-        // Natural Walk Bobbing & Turn Sway on First-Person Hands (reuses single cameraBobPhase — no double increment!)
-        let bobY = 0;
-        let bobX = 0;
-        if (this.isStepping) {
-            bobY = Math.sin(this.cameraBobPhase) * 0.014 * bobScale;
-            bobX = Math.cos(this.cameraBobPhase * 0.5) * 0.010 * bobScale;
-        } else {
-            bobY = Math.sin(tNow * 0.0025) * 0.003 * bobScale;
-        }
+        // # ROOT-CAUSE: Exponentially damp viewmodel sway between step and idle so held weapons never snap when stopping
+        const targetVmBobY = this.isStepping ? (Math.sin(this.cameraBobPhase) * 0.008 * bobScale) : (Math.sin(tNow * 0.0025) * 0.003 * bobScale);
+        const targetVmBobX = this.isStepping ? (Math.cos(this.cameraBobPhase * 0.5) * 0.006 * bobScale) : 0;
+        const vmDamp = 1.0 - Math.exp(-14.0 * delta);
+        if (this._vmBobY === undefined) this._vmBobY = targetVmBobY;
+        if (this._vmBobX === undefined) this._vmBobX = targetVmBobX;
+        this._vmBobY += (targetVmBobY - this._vmBobY) * vmDamp;
+        this._vmBobX += (targetVmBobX - this._vmBobX) * vmDamp;
+        const bobY = this._vmBobY;
+        const bobX = this._vmBobX;
 
         // Viewmodel Action Dynamics: 3-phase Attack swing (alternating dual-wield, bow brace/release, hurt recoil, 2-hand cast/read, quaff/aim)
         let actX = 0;
@@ -12699,6 +12968,9 @@ class Dungeon3D {
 
         if (this.actionAnimationTime > 0) {
             this.actionAnimationTime = Math.max(0, this.actionAnimationTime - delta);
+        }
+        if (typeof this.updateViewmodelFx === 'function') {
+            this.updateViewmodelFx(delta);
         }
 
         if (this._hitstopTime > 0) {
@@ -12815,6 +13087,12 @@ class Dungeon3D {
                     leftCastRotX = -sinPulse * 0.24;
                     leftCastRotZ = weave;
                 }
+                if (this.castAnimationTime <= 0) {
+                    this.castAnimationTime = 0;
+                    this.actionAnimationKind = null;
+                }
+            } else if (this.actionAnimationKind) {
+                this.actionAnimationKind = null;
             }
         }
 
@@ -12963,169 +13241,15 @@ class Dungeon3D {
             }
         }
 
-        // Legacy kinetic impact sparks & combat particles fallback
-        for (let i = this.particles.length - 1; i >= 0; i--) {
-            const p = this.particles[i];
-            p.elapsed += delta;
-            for (const sp of p.sparks) {
-                sp.mesh.position.addScaledVector(sp.vel, delta);
-                sp.vel.y -= delta * 6.0; // Gravity
-                if (sp.isStreak && sp.vel.lengthSq() > 0.01) {
-                    const lookTarget = this._tmpSparkLook || (this._tmpSparkLook = new THREE.Vector3());
-                    lookTarget.copy(sp.mesh.position).add(sp.vel);
-                    sp.mesh.lookAt(lookTarget);
-                }
-            }
-            const alpha = Math.max(0, 1.0 - (p.elapsed / p.duration));
-            p.material.opacity = alpha;
-            if (p.shockRingMesh) {
-                const sFrac = Math.min(1.0, p.elapsed / p.duration);
-                const ringScale = 1.0 + sFrac * 2.2;
-                p.shockRingMesh.scale.set(ringScale, ringScale, ringScale);
-                if (p.ringMat) p.ringMat.opacity = alpha * 0.85;
-            }
-            if (p.elapsed >= p.duration) {
-                this.scene.remove(p.group);
-                if (p.material && !p.material._sharedMaterial) p.material.dispose();
-                if (p.ringMat && !p.ringMat._sharedMaterial) p.ringMat.dispose();
-                this.particles.splice(i, 1);
-            }
+        // # ROOT-CAUSE: Remove dead legacy this.particles allocation/update loop (retired in favor of pooled hitSpark InstancedMesh)
+        if (this.particles && this.particles.length > 0) this.particles.length = 0;
+
+        // Kinetic 3D combat projectiles & spell effects + 60fps dynamic projectile lighting
+        if (typeof this.updateActiveVfx === 'function') {
+            this.updateActiveVfx(delta);
         }
-
-        // Kinetic 3D combat projectiles & spell effects
-        if (this.activeProjectiles && this.activeProjectiles.length > 0) {
-            for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {
-                const proj = this.activeProjectiles[i];
-                proj.elapsed += delta;
-                const t = Math.min(1.0, proj.elapsed / proj.duration);
-
-                if (proj.kind === 'arrow') {
-                    proj.group.position.lerpVectors(proj.startPos, proj.endPos, t);
-                } else if (proj.kind === 'potion') {
-                    proj.group.position.lerpVectors(proj.startPos, proj.endPos, t);
-                    proj.group.position.y += 4 * 0.65 * t * (1.0 - t);
-                    proj.group.rotation.x += delta * 12.0;
-                    proj.group.rotation.z += delta * 8.0;
-                } else if (proj.kind === 'fireball' || proj.kind === 'bolt' || proj.kind === 'frost' || proj.kind === 'frost_bolt' || proj.kind === 'acid' || proj.kind === 'acid_bolt' || proj.kind === 'poison' || proj.kind === 'nether' || proj.kind === 'chaos') {
-                    proj.group.position.lerpVectors(proj.startPos, proj.endPos, t);
-                    if (proj.spinMeshes) {
-                        for (let sIdx = 0; sIdx < proj.spinMeshes.length; sIdx++) {
-                            const sm = proj.spinMeshes[sIdx];
-                            const dirSign = (sIdx % 2 === 0) ? 1 : -1;
-                            sm.rotation.z += delta * 7.5 * dirSign;
-                            sm.rotation.x += delta * 4.5 * dirSign;
-                        }
-                    }
-                    if (proj.kind === 'acid' || proj.kind === 'acid_bolt' || proj.kind === 'poison') {
-                        const pulse = 1.0 + Math.sin(t * Math.PI * 4.0) * 0.14;
-                        proj.group.scale.setScalar(pulse);
-                    }
-                } else if (proj.kind === 'breath') {
-                    const dist = proj.dist || Math.max(1.5, proj.startPos.distanceTo(proj.endPos));
-                    const zReach = dist * Math.min(1.0, t * 1.4);
-                    proj.group.scale.set(0.65 + t * 0.75, 0.65 + t * 0.75, zReach / 1.45);
-                    if (proj.vortexRings) {
-                        for (const vr of proj.vortexRings) {
-                            vr.rotation.z += delta * 7.5;
-                        }
-                    }
-                    const fade = Math.max(0, 1.0 - t);
-                    if (proj.outerMat) proj.outerMat.opacity = fade * 0.72;
-                    if (proj.innerMat) proj.innerMat.opacity = fade * 0.85;
-                    if (proj.ringMat) proj.ringMat.opacity = fade * 0.80;
-                    if (proj.pLight) proj.pLight.intensity = fade * 4.5;
-                } else if (proj.kind === 'detonation') {
-                    const sc = (proj.baseScale || 1.0) * (0.8 + t * 1.6);
-                    proj.group.scale.set(sc, proj.squashY ? sc * proj.squashY : sc, sc);
-                    const fade = Math.max(0, 1.0 - t);
-                    if (proj.domeMat) proj.domeMat.opacity = fade * (proj.domeOpacity || 0.82);
-                    if (proj.coreMat) proj.coreMat.opacity = fade * 0.95;
-                    if (proj.altDomeMat) proj.altDomeMat.opacity = fade * 0.85;
-                    if (proj.ringMat) proj.ringMat.opacity = fade * 0.88;
-                    if (proj.extraMat) proj.extraMat.opacity = fade * 0.92;
-                    if (proj.extraMeshes) {
-                        for (let eIdx = 0; eIdx < proj.extraMeshes.length; eIdx++) {
-                            const em = proj.extraMeshes[eIdx];
-                            if (em.userData && em.userData.spinRate) {
-                                em.rotation.z += delta * em.userData.spinRate;
-                                em.rotation.y += delta * em.userData.spinRate * 0.6;
-                            } else if (em.userData && em.userData.radialDir) {
-                                em.position.addScaledVector(em.userData.radialDir, delta * 2.2);
-                            }
-                        }
-                    }
-                    if (proj.pLight) proj.pLight.intensity = (1.0 - t) * 4.2;
-                } else if (proj.kind === 'slash' || proj.kind === 'crit_slash' || proj.kind === 'axe_cleave') {
-                    proj.group.rotation.z += delta * (proj.kind === 'axe_cleave' ? 8.2 : 6.5);
-                    const sc = 1.0 + t * (proj.kind === 'axe_cleave' ? 0.72 : 0.55);
-                    proj.group.scale.set(sc, sc, sc);
-                    const fade = Math.max(0, 1.0 - t);
-                    if (proj.outerMat) proj.outerMat.opacity = fade * 0.95;
-                    if (proj.innerMat) proj.innerMat.opacity = fade * 0.98;
-                    if (proj.ringMat) proj.ringMat.opacity = fade * 0.85;
-                    if (proj.pLight) proj.pLight.intensity = (1.0 - t) * 3.5;
-                } else if (proj.kind === 'whip_lash') {
-                    const fade = Math.max(0, 1.0 - t);
-                    if (proj.ringMat) proj.ringMat.opacity = fade * 0.90;
-                    if (proj.lines && proj.lines.length > 0) {
-                        for (const ln of proj.lines) {
-                            if (ln.material) ln.material.opacity = fade * 0.98;
-                        }
-                    }
-                } else if (proj.kind === 'blunt') {
-                    const sc = 1.0 + t * 1.35;
-                    proj.group.scale.set(sc, sc, sc);
-                    const fade = Math.max(0, 1.0 - t);
-                    if (proj.bluntRingMat) proj.bluntRingMat.opacity = fade * 0.85;
-                    if (proj.bluntDomeMat) proj.bluntDomeMat.opacity = fade * 0.85;
-                    if (proj.pLight) proj.pLight.intensity = (1.0 - t) * 3.0;
-                } else if (proj.kind === 'pierce') {
-                    proj.group.position.lerpVectors(proj.startPos, proj.endPos, Math.min(1.0, t * 1.35));
-                    proj.group.scale.set(1.0, 1.0, 1.0 + t * 0.8);
-                    const fade = Math.max(0, 1.0 - t);
-                    if (proj.lanceMat) proj.lanceMat.opacity = fade * 0.95;
-                    if (proj.needleMat) proj.needleMat.opacity = fade * 0.98;
-                } else if (proj.kind === 'lightning') {
-                    proj.jitterTimer = (proj.jitterTimer || 0) + delta;
-                    if (proj.jitterTimer >= 0.035 && proj.lines) {
-                        proj.jitterTimer = 0;
-                        const basePt = this._tmpLightningVec || (this._tmpLightningVec = new THREE.Vector3());
-                        for (const line of proj.lines) {
-                            const posAttr = line.geometry.attributes.position;
-                            const count = posAttr.count;
-                            for (let pIdx = 1; pIdx < count - 1; pIdx++) {
-                                const frac = pIdx / (count - 1);
-                                basePt.lerpVectors(proj.startPos, proj.endPos, frac);
-                                basePt.x += (Math.random() - 0.5) * 0.36;
-                                basePt.y += (Math.random() - 0.5) * 0.36;
-                                basePt.z += (Math.random() - 0.5) * 0.36;
-                                posAttr.setXYZ(pIdx, basePt.x - proj.group.position.x, basePt.y - proj.group.position.y, basePt.z - proj.group.position.z);
-                            }
-                            posAttr.needsUpdate = true;
-                        }
-                    }
-                } else if (proj.kind === 'aura') {
-                    proj.group.rotation.y += delta * 4.2;
-                    proj.group.position.y = proj.startPos.y + t * 0.35;
-                    const sc = 1.0 + t * 0.3;
-                    proj.group.scale.set(sc, 1.0, sc);
-                    const fade = Math.max(0, 1.0 - t);
-                    if (proj.pillarMat) proj.pillarMat.opacity = fade * 0.42;
-                    if (proj.ringMat) proj.ringMat.opacity = fade * 0.85;
-                    if (proj.pLight) proj.pLight.intensity = (1.0 - t) * 3.2;
-                }
-
-                if (proj.elapsed >= proj.duration) {
-                    if (this.scene) this.scene.remove(proj.group);
-                    if (proj.onComplete) proj.onComplete();
-                    if (proj.disposables) {
-                        for (const d of proj.disposables) {
-                            if (d && !d._sharedGeometry && !d._sharedMaterial && !d._sharedTexture && typeof d.dispose === 'function') d.dispose();
-                        }
-                    }
-                    this.activeProjectiles.splice(i, 1);
-                }
-            }
+        if (typeof window !== 'undefined' && window.Dungeon3DLights && typeof window.Dungeon3DLights.updateDynamicVfxLights === 'function') {
+            window.Dungeon3DLights.updateDynamicVfxLights(this);
         }
 
         // Distance culling for floating terrain labels (90m stores, 25m stairs/landmarks; store floating text stays visible at all distances)
@@ -13137,11 +13261,14 @@ class Dungeon3D {
                 sprite.visible = (dSq <= maxDist * maxDist);
                 if (sprite._wayfinderSprite && sprite._wayfinderMat) {
                     const dist = Math.sqrt(dSq);
-                    sprite._wayfinderSprite.visible = sprite.visible;
-                    sprite._wayfinderMat.opacity = 1.0;
-                    if (sprite.visible) {
-                        const wfW = Math.min(11.5, Math.max(3.6, 2.2 + dist * 0.16));
-                        const wfY = Math.min(5.85, Math.max(4.55, 4.20 + dist * 0.055));
+                    const nearFade = dist < 13.0 ? Math.max(0.0, (dist - 9.0) / 4.0) : 1.0;
+                    const farFade = dist > 18.0 ? Math.max(0.18, 1.15 - dist * 0.022) : 1.0;
+                    const wfOpacity = Math.min(0.92, nearFade * farFade);
+                    sprite._wayfinderSprite.visible = sprite.visible && wfOpacity > 0.02;
+                    if (sprite._wayfinderSprite.visible) {
+                        sprite._wayfinderMat.opacity = wfOpacity;
+                        const wfW = Math.min(5.4, Math.max(2.2, 1.5 + dist * 0.085));
+                        const wfY = Math.min(6.4, Math.max(4.4, 4.1 + dist * 0.035));
                         sprite._wayfinderSprite.position.y = wfY;
                         sprite._wayfinderSprite.scale.set(wfW, wfW * 0.1875, 1.0);
                     }
@@ -13673,7 +13800,7 @@ class Dungeon3D {
                 }
             }
         }
-        if ((this.waterMesh && this.waterMesh.count > 0) || (this.deepWaterMesh && this.deepWaterMesh.count > 0)) {
+        if (!this._liquidShadersUpgraded && ((this.waterMesh && this.waterMesh.count > 0) || (this.deepWaterMesh && this.deepWaterMesh.count > 0))) {
             if (this.waterTex) this.waterTex.offset.set((timeSec * 0.024) % 1.0, Math.sin(timeSec * 0.8) * 0.03);
             if (this.deepWaterTex) this.deepWaterTex.offset.set((timeSec * 0.014) % 1.0, Math.cos(timeSec * 0.6) * 0.02);
             if (this.waterMaterial) {
@@ -13690,10 +13817,10 @@ class Dungeon3D {
             const time = tNow * 0.001;
             this.lavaMaterial.emissiveIntensity = 0.95 + Math.sin(time * 2.2) * 0.20 + Math.cos(time * 4.7) * 0.08;
             if (this.waterMaterial) {
-                this.waterMaterial.emissiveIntensity = 0.22 + Math.sin(time * 2.6) * 0.06;
+                this.waterMaterial.emissiveIntensity = 0.06 + Math.sin(time * 2.6) * 0.02;
             }
             if (this.deepWaterMaterial) {
-                this.deepWaterMaterial.emissiveIntensity = 0.18 + Math.cos(time * 2.1) * 0.05;
+                this.deepWaterMaterial.emissiveIntensity = 0.04 + Math.cos(time * 2.1) * 0.015;
             }
             if (this.altarFlameMaterial) {
                 this.altarFlameMaterial.emissiveIntensity = 2.15 + Math.sin(time * 5.2) * 0.35 + Math.cos(time * 11.7) * 0.18;
@@ -13707,6 +13834,20 @@ class Dungeon3D {
         }
         if (window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.updateAtmosphere === 'function') {
             window.Dungeon3DAtmosphere.updateAtmosphere(this, tNow * 0.001);
+        }
+        if (window.Dungeon3DDecals && typeof window.Dungeon3DDecals.tick === 'function') {
+            window.Dungeon3DDecals.tick(this, timeSec);
+        }
+        if (window.Dungeon3DMechanisms && typeof window.Dungeon3DMechanisms.tick === 'function') {
+            window.Dungeon3DMechanisms.tick(this, delta);
+        }
+        if (this.rightHandGroup && this.rightHandGroup.visible && Array.isArray(this._viewmodelBrandMats) && this._viewmodelBrandMats.length > 0) {
+            const swingSurge = ((this.attackAnimationTime || 0) > 0 || (this.castAnimationTime || 0) > 0) ? 0.55 : 0;
+            const pulseEmissive = Math.sin(timeSec * 4.2) * 0.16 + swingSurge;
+            for (let bi = 0; bi < this._viewmodelBrandMats.length; bi++) {
+                const bm = this._viewmodelBrandMats[bi];
+                if (bm) bm.emissiveIntensity = Math.max(0.05, (bm._yasdBrandBaseEmissive || 0.28) + pulseEmissive);
+            }
         }
 
         // High-Quality Celestial Star Canopy & Sky Dome: Lock to camera position (infinite distance illusion, 0 translation parallax)
@@ -13722,6 +13863,8 @@ class Dungeon3D {
                 if (this._lastSkyDomeRealm !== curRealm) {
                     this._lastSkyDomeRealm = curRealm;
                     const u = this.skyDomeMaterial.uniforms;
+                    const realmIds = { angband: 0, silq: 1, hengband: 2, frogcomposband: 3, nethack: 4, dcss: 5, brogue: 6, rogue: 7, ryod: 8 };
+                    if (u.uRealmSkyId) u.uRealmSkyId.value = realmIds[curRealm] ?? 0;
                     if (curRealm === 'silq') {
                         u.uHorizonColor.value.setHex(0x152232);
                         u.uZenithColor.value.setHex(0x020610);
@@ -13751,15 +13894,16 @@ class Dungeon3D {
             }
         }
 
-        // On-demand shadow update when camera moves or turns
-        if (this.camera) {
+        // On-demand shadow update when camera moves or turns (never re-render outdoor sun shadow map on pure yaw turn)
+        if (this.camera && this._enableDynamicShadows) {
             const camDist = Math.hypot(
                 this.camera.position.x - (this._lastShadowCamX || 0),
                 this.camera.position.z - (this._lastShadowCamZ || 0)
             );
             const camYaw = this.camera.rotation ? this.camera.rotation.y : 0;
             const yawDiff = Math.abs(Math.atan2(Math.sin(camYaw - (this._lastShadowCamYaw || 0)), Math.cos(camYaw - (this._lastShadowCamYaw || 0))));
-            if (camDist > 0.08 || yawDiff > 0.06) {
+            const isOutdoors = (this.lastDepth === 0);
+            if (camDist > (isOutdoors ? 1.5 : 0.12) || (!isOutdoors && yawDiff > 0.06)) {
                 this._lastShadowCamX = this.camera.position.x;
                 this._lastShadowCamZ = this.camera.position.z;
                 this._lastShadowCamYaw = camYaw;
@@ -13785,9 +13929,10 @@ class Dungeon3D {
                         ? this.renderBudget.dprCap
                         : (isPhoneGov ? 1.25 : 1.5);
                     const maxDpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, budgetCap);
+                    const isIntegratedGov = Boolean(this.renderBudget && (this.renderBudget.gpuTier === 'integrated' || this.renderBudget.gpuTier === 'mobile-saver'));
                     const minDprFloor = isPhoneGov
                         ? Math.min(maxDpr, 0.75)
-                        : Math.min(maxDpr, Math.max(1.0, +(maxDpr * 0.85).toFixed(2)));
+                        : (isIntegratedGov ? Math.min(maxDpr, 0.85) : Math.min(maxDpr, Math.max(1.0, +(maxDpr * 0.85).toFixed(2))));
                     let targetDpr = this._adaptiveDpr || maxDpr;
                     if (this.renderGovernor && typeof this.renderGovernor.recordFrameTime === 'function') {
                         this.renderGovernor.recordFrameTime(avgMs);
@@ -14117,7 +14262,10 @@ class Dungeon3D {
             if (!id || id.startsWith('local_') || Dungeon3D._httpPrefetchedIds.has(id)) continue;
             Dungeon3D._httpPrefetchedIds.add(id);
             const base = `/assets/polyhaven/textures/${id}`;
-            for (const file of ['diff.jpg', 'nor_gl.jpg']) {
+            // # ROOT-CAUSE: Prefetch .ktx2 instead of dead .jpg duplicates when Three.js r187 V2 KTX2 pipeline is active (-1.05 MB wasted boot transfer).
+            const useKtx2 = Boolean(typeof window !== 'undefined' && (!window.YASD_FLAGS || window.YASD_FLAGS.RENDERER_THREE_V2 !== false));
+            const ext = useKtx2 ? 'ktx2' : 'jpg';
+            for (const file of [`diff.${ext}`, `nor_gl.${ext}`]) {
                 try {
                     const rawUrl = `${base}/${file}`;
                     const resolvedUrl = (typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(rawUrl) : rawUrl;

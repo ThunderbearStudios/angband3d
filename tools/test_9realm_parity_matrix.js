@@ -64,6 +64,22 @@ function inspectGlbPngDims(relPath) {
                 if (chunk === 'VP8X') pngDims.push({ w: 1 + (slice[24] | (slice[25] << 8) | (slice[26] << 16)), h: 1 + (slice[27] | (slice[28] << 8) | (slice[29] << 16)) });
                 else if (chunk === 'VP8L') { const bits = (slice[21] | (slice[22] << 8) | (slice[23] << 16) | (slice[24] << 24)) >>> 0; pngDims.push({ w: (bits & 0x3FFF) + 1, h: ((bits >> 14) & 0x3FFF) + 1 }); }
                 else if (chunk === 'VP8 ') pngDims.push({ w: slice.readUInt16LE(26) & 0x3FFF, h: slice.readUInt16LE(28) & 0x3FFF });
+            } else if (slice.length >= 4 && slice[0] === 0xFF && slice[1] === 0xD8) {
+                let off = 2;
+                while (off + 4 < slice.length) {
+                    if (slice[off] !== 0xFF) { off++; continue; }
+                    while (off < slice.length && slice[off] === 0xFF) off++;
+                    if (off >= slice.length) break;
+                    const marker = slice[off++];
+                    if (marker === 0xD8 || marker === 0xD9 || marker === 0x00 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+                    if (off + 2 > slice.length) break;
+                    const segLen = slice.readUInt16BE(off);
+                    if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC && off + 7 < slice.length) {
+                        pngDims.push({ w: slice.readUInt16BE(off + 5), h: slice.readUInt16BE(off + 3) });
+                        break;
+                    }
+                    off += Math.max(2, segLen);
+                }
             }
         }
     }

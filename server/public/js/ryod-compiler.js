@@ -113,7 +113,8 @@
             customNemesisName: config.customNemesisName || '',
             ...(config.mapLayout && config.mapLayout !== 'classic' ? { mapLayout: config.mapLayout } : {}),
             ...(config.mutatorId && config.mutatorId !== 'balanced' ? { mutatorId: config.mutatorId } : {}),
-            ...(Array.isArray(config.mutators) && config.mutators.length > 1 ? { mutators: config.mutators } : {})
+            ...(Array.isArray(config.mutators) && config.mutators.length > 1 ? { mutators: config.mutators } : {}),
+            ...(Array.isArray(config.pacts) && config.pacts.length > 0 ? { pacts: config.pacts } : {})
         });
         let h1 = 0x811c9dc5 >>> 0;
         let h2 = 0x01000193 >>> 0;
@@ -202,9 +203,22 @@
             ? raw.difficulty
             : (baseArch.difficulty || 'standard');
 
-        const mapLayout = ['classic', 'caverns', 'labyrinth', 'arena'].includes(raw.mapLayout)
+        const mapLayout = ['classic', 'caverns', 'labyrinth', 'arena', 'cathedral', 'clockwork', 'magma_islands'].includes(raw.mapLayout)
             ? raw.mapLayout
             : (biomeId === 'bioluminescent' ? 'caverns' : 'classic');
+
+        const PACT_HEAT_MAP = { iron_stairs: 2, blood_tithe: 2, apex_bosses: 2, rival_hunter: 1, shrouded_delve: 1, volatile_alchemy: 2 };
+        const pacts = [];
+        if (Array.isArray(raw.pacts)) {
+            for (const pid of raw.pacts) {
+                const k = String(pid || '').trim();
+                if (k && Object.prototype.hasOwnProperty.call(PACT_HEAT_MAP, k) && !pacts.includes(k)) {
+                    pacts.push(k);
+                }
+            }
+        }
+        const pactHeat = pacts.reduce((acc, pid) => acc + (PACT_HEAT_MAP[pid] || 1), 0);
+        const heatMultiplier = Number((1 + pactHeat * 0.15).toFixed(2));
 
         const d20Fate = Number.isFinite(Number(raw.d20Fate))
             ? Math.min(20, Math.max(1, Math.round(Number(raw.d20Fate))))
@@ -220,15 +234,27 @@
         const godMode = Boolean(raw.godMode || mutators.includes('god_sandbox'));
         const audioTheme = raw.audioTheme && raw.audioTheme !== 'auto' ? raw.audioTheme : (biomeSpec.defaultAudio || baseArch.audioTheme || 'angband');
 
-        const title = String(raw.customTitle || storySpec.title).slice(0, 64);
-        const subtitle = String(raw.customSubtitle || storySpec.subtitle).slice(0, 96);
+        const ws = (raw.wovenStory && typeof raw.wovenStory === 'object') ? raw.wovenStory : null;
+        const wovenStory = ws ? {
+            title: ws.title ? String(ws.title).slice(0, 64) : undefined,
+            subtitle: ws.subtitle ? String(ws.subtitle).slice(0, 96) : undefined,
+            elderRumor: ws.elderRumor ? String(ws.elderRumor).slice(0, 220) : undefined,
+            nemesisName: ws.nemesisName ? String(ws.nemesisName).slice(0, 64) : undefined,
+            nemesisTaunt: ws.nemesisTaunt ? String(ws.nemesisTaunt).slice(0, 140) : undefined,
+            actGuardians: Array.isArray(ws.actGuardians) ? ws.actGuardians.slice(0, 4).map(s => String(s || '').slice(0, 48)) : undefined,
+            acts: Array.isArray(ws.acts) && ws.acts.length === 5 ? ws.acts : undefined
+        } : undefined;
+        const bonesGhosts = Array.isArray(raw.bonesGhosts) ? raw.bonesGhosts.slice(0, 3) : undefined;
+
+        const title = String(raw.customTitle || (wovenStory && wovenStory.title) || storySpec.title).slice(0, 64);
+        const subtitle = String(raw.customSubtitle || (wovenStory && wovenStory.subtitle) || storySpec.subtitle).slice(0, 96);
         const goalItemName = String(raw.customGoalItem || storySpec.goalItemName).slice(0, 64);
-        const nemesisName = String(raw.customNemesisName || storySpec.nemesis.name).slice(0, 64);
-        const elderRumor = String(raw.customElderRumor || storySpec.elderRumor).slice(0, 220);
+        const nemesisName = String(raw.customNemesisName || (wovenStory && wovenStory.nemesisName) || storySpec.nemesis.name).slice(0, 64);
+        const elderRumor = String(raw.customElderRumor || (wovenStory && wovenStory.elderRumor) || storySpec.elderRumor).slice(0, 220);
 
         const acts = Array.isArray(raw.customActs) && raw.customActs.length === 5
             ? raw.customActs
-            : storySpec.acts;
+            : ((wovenStory && wovenStory.acts) || storySpec.acts);
 
         const resolvedAid = raw.avatarId || resolveAvatarId(heroOriginId);
         const normalized = {
@@ -279,6 +305,11 @@
             chronicler: storySpec.chronicler,
             deity: raw.deity || storySpec.deity,
             traditionKey: storySpec.traditionKey,
+            pacts,
+            pactHeat,
+            heatMultiplier,
+            ...(wovenStory ? { wovenStory } : {}),
+            ...(bonesGhosts ? { bonesGhosts } : {}),
             acts
         };
 
@@ -398,7 +429,8 @@
             c.livingPhysics ? 1 : 0,
             c.evolvingAllies ? 1 : 0,
             c.unidentifiedAppearances ? 1 : 0,
-            c.stampedVaults !== false ? 1 : 0
+            c.stampedVaults !== false ? 1 : 0,
+            Array.isArray(c.pacts) ? c.pacts : []
         ];
         const json = JSON.stringify(compact);
         if (typeof Buffer !== 'undefined') {
@@ -452,7 +484,8 @@
                 livingPhysics: arr.length > 30 ? Boolean(arr[30]) : undefined,
                 evolvingAllies: arr.length > 31 ? Boolean(arr[31]) : undefined,
                 unidentifiedAppearances: arr.length > 32 ? Boolean(arr[32]) : undefined,
-                stampedVaults: arr.length > 33 ? Boolean(arr[33]) : undefined
+                stampedVaults: arr.length > 33 ? Boolean(arr[33]) : undefined,
+                pacts: arr.length > 34 && Array.isArray(arr[34]) ? arr[34] : undefined
             });
         } catch (_) {
             return null;
@@ -578,7 +611,32 @@
                 armor: h.armor ? { ...h.armor, bonus: bp.godMode ? 9 : h.armor.bonus } : null,
                 extra: h.extra ? { ...h.extra } : null,
                 innatePower: h.innatePower ? { ...h.innatePower } : null,
-                disciplinePowers: disc.powers.map(p => ({ ...p }))
+                disciplinePowers: disc.powers.map((p, pIdx) => {
+                    const discId = bp.powerDiscipline === 'auto' ? h.defaultDiscipline : bp.resolvedDiscipline;
+                    const nm = String(p.name || '').toLowerCase();
+                    const tags = {};
+                    if (discId === 'arcane') {
+                        tags.elem = /frost|ice|cold|blizz/i.test(nm) ? 'cold' : (/lightn|shock|storm|volt/i.test(nm) ? 'elec' : (pIdx === 0 ? 'fire' : (pIdx === 1 ? 'cold' : 'elec')));
+                        if (pIdx === 0) tags.oilCoat = true;
+                        if (pIdx === 1) tags.chill = true;
+                        if (pIdx >= 2) tags.knockback = true;
+                    } else if (discId === 'shadow') {
+                        tags.elem = 'dark';
+                        if (pIdx === 0) tags.siphon = true;
+                        if (pIdx === 1) tags.silence = true;
+                    } else if (discId === 'piety') {
+                        tags.elem = 'light';
+                        if (pIdx >= 1) tags.knockback = true;
+                    } else if (discId === 'martial') {
+                        tags.elem = 'physical';
+                        tags.cleave = true;
+                        if (pIdx >= 1) tags.knockback = true;
+                    } else if (discId === 'primal') {
+                        tags.elem = pIdx === 0 ? 'pois' : (pIdx === 1 ? 'fire' : 'elec');
+                        tags.knockback = pIdx >= 1;
+                    }
+                    return { ...p, ...tags };
+                })
             };
         });
 
@@ -612,8 +670,10 @@
                 };
             } else if (actNum >= 2 && storySpec.actGuardians && storySpec.actGuardians[actNum - 1]) {
                 const g = storySpec.actGuardians[actNum - 1];
+                const customGuard = bp.wovenStory && Array.isArray(bp.wovenStory.actGuardians) && bp.wovenStory.actGuardians[actNum - 2];
                 boss = {
                     ...g,
+                    name: customGuard || g.name,
                     hp: Math.round(g.hp * diffMult),
                     dmg: Math.round(g.dmg * diffMult),
                     isBoss: true,

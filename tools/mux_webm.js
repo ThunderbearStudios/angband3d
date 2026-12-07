@@ -1,13 +1,13 @@
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 
 const FFMPEG_PATH = 'C:\\msys64\\mingw64\\bin\\ffmpeg.exe';
 const ROOT_DIR = path.resolve(__dirname, '..');
-const VIDEO_DIR = path.join(ROOT_DIR, 'server', 'public', 'assets', 'video');
-const AUDIO_DIR = path.join(ROOT_DIR, 'server', 'public', 'assets', 'audio', 'demo');
-const RAW_VIDEO_PATH = path.join(VIDEO_DIR, 'raw_gameplay.webm');
-const OUT_WEBM_PATH = path.join(VIDEO_DIR, 'angband3d_demo.webm');
+const VIDEO_DIR = path.resolve(ROOT_DIR, 'server', 'public', 'assets', 'video');
+const AUDIO_DIR = path.resolve(ROOT_DIR, 'server', 'public', 'assets', 'audio', 'demo');
+const RAW_VIDEO_PATH = path.resolve(VIDEO_DIR, 'raw_gameplay.webm');
+const OUT_WEBM_PATH = path.resolve(VIDEO_DIR, 'angband3d_demo.webm');
 
 const clips = [
     { file: 'clip_01_awakening.mp3', delayMs: 1000 },
@@ -22,19 +22,19 @@ const clips = [
     { file: 'clip_10_universal_call.mp3', delayMs: 155500 },
 ];
 
-let ffmpegInputs = ['-y', '-i', RAW_VIDEO_PATH];
+let ffmpegInputs = ['-y', '-i', path.resolve(RAW_VIDEO_PATH)];
 let filterDelays = [];
 let mixInputs = [];
 
 clips.forEach((clip, idx) => {
-    const clipPath = path.join(AUDIO_DIR, clip.file);
+    const clipPath = path.resolve(AUDIO_DIR, clip.file);
     ffmpegInputs.push('-i', clipPath);
     const streamIdx = idx + 1;
-    filterDelays.push(`[${streamIdx}:a]adelay=${clip.delayMs}|${clip.delayMs}[a${streamIdx}]`);
+    filterDelays.push(`[${streamIdx}:a]adelay=${String(clip.delayMs)}|${String(clip.delayMs)}[a${streamIdx}]`);
     mixInputs.push(`[a${streamIdx}]`);
 });
 
-const filterComplex = `${filterDelays.join(';')};${mixInputs.join('')}amix=inputs=${clips.length}:dropout_transition=0:normalize=0[voice];[voice]volume=1.4[outa]`;
+const filterComplex = `${filterDelays.join(';')};${mixInputs.join('')}amix=inputs=${String(clips.length)}:dropout_transition=0:normalize=0[voice];[voice]volume=1.4[outa]`;
 
 const webmArgs = [
     ...ffmpegInputs,
@@ -45,10 +45,10 @@ const webmArgs = [
     '-c:a', 'libopus',
     '-b:a', '128k',
     '-shortest',
-    OUT_WEBM_PATH
+    path.resolve(OUT_WEBM_PATH)
 ];
 
 console.log('Rendering WebM master via stream copy...');
 const t0 = Date.now();
-execSync(`"${FFMPEG_PATH}" ${webmArgs.map(a => `"${a}"`).join(' ')}`, { stdio: 'inherit' });
+execFileSync(FFMPEG_PATH, webmArgs, { stdio: 'inherit', shell: false });
 console.log('Done in ' + ((Date.now() - t0)/1000).toFixed(1) + 's, size: ' + (fs.statSync(OUT_WEBM_PATH).size / (1024*1024)).toFixed(2) + ' MB');

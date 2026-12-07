@@ -185,9 +185,9 @@ check(
 // 7. Verify Bug 3 Fix: No bogus 0.15-0.52 radian yaw offsets in normalizeWrapper calls
 const bogusYawMatch = dungeon3dSrc.match(/normalizeWrapper\(scene,\s*[0-9.]+,\s*true,\s*0\.(15|20|25|35|42|52)/);
 check(!bogusYawMatch, `Found remaining bogus radian yaw offset in normalizeWrapper: ${bogusYawMatch && bogusYawMatch[0]}`);
-check(dungeon3dSrc.includes('return normalizeWrapper(scene, 0.66, true, -Math.PI / 2, 1.18);'), 'shiba.glb must use -Math.PI / 2 canonical yaw');
-check(dungeon3dSrc.includes('return normalizeWrapper(scene, 0.82, true, -Math.PI / 2, 1.38);'), 'husky.glb must use -Math.PI / 2 canonical yaw');
-check(dungeon3dSrc.includes('return normalizeWrapper(scene, 1.95, true, -Math.PI / 2, 2.20);'), 'Dragon.glb must use -Math.PI / 2 canonical yaw');
+check(dungeon3dSrc.includes('return normalizeWrapper(scene, 0.66, true, 0, 1.18);'), 'shiba.glb must use 0 canonical +Z yaw');
+check(dungeon3dSrc.includes('return normalizeWrapper(scene, 0.82, true, 0, 1.38);'), 'husky.glb must use 0 canonical +Z yaw');
+check(dungeon3dSrc.includes('return normalizeWrapper(scene, 1.95, true, 0, 2.20);'), 'Dragon.glb must use 0 canonical +Z yaw');
 
 // 8. Verify Bug 1 & P1-P5 Architectural Invariants in dungeon3d.js and chronicle-manager.js
 check(dungeon3dSrc.includes('entity.identitySig !== identitySig'), 'Bug 1 Fix: identitySig invalidation missing in dungeon3d.js');

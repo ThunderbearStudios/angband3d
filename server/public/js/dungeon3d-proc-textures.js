@@ -1573,67 +1573,58 @@ function procCreateWaterNormal(seedSize = 64) {
     });
 }
 
-function procCreateTreeLeavesTexture(seedSize = 64) {
-    const size = 512;
-    return procCreateSeedTexture(seedSize, size, (x, y) => {
-        // Cluster grid (leaf bunches / puffs of canopy)
-        const clusterScale = 0.04;
-        const cx = x * clusterScale;
-        const cy = y * clusterScale;
-
-        // Voronoi-like clump center distance
-        const clumpNoise = procSmoothNoise(cx, cy, 91);
-        const clumpDist = Math.sin(cx * 3.14) * Math.sin(cy * 3.14);
-
-        // Overlapping leaf edges and silhouettes
-        const leafSerration = (procSmoothNoise(x * 0.22, y * 0.22, 92) - 0.5) * 0.24;
-        const microLeaves = (procSmoothNoise(x * 0.45, y * 0.45, 93) - 0.5) * 0.14;
-
-        // Density of foliage cluster: high inside clump, drops off into deep canopy shadow crevices
-        const puff = Math.max(0, Math.min(1, clumpNoise * 0.6 + clumpDist * 0.3 + 0.2 + leafSerration));
-
-        // Rich woodland forest-canopy palette (deep interior bough shadow to sunlit olive-oak)
-        let r, g, b;
-        if (puff < 0.38) {
-            const t = puff / 0.38;
-            r = 0.04 * (1 - t) + 0.11 * t;
-            g = 0.08 * (1 - t) + 0.19 * t;
-            b = 0.04 * (1 - t) + 0.08 * t;
-        } else {
-            const t = (puff - 0.38) / 0.62;
-            r = 0.11 * (1 - t) + 0.26 * t + microLeaves * 0.22;
-            g = 0.19 * (1 - t) + 0.39 * t + microLeaves * 0.55;
-            b = 0.08 * (1 - t) + 0.14 * t + microLeaves * 0.18;
+function procSampleBotanicalLeaf(x, y) {
+    const N = 16, cell = 16;
+    const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+    let bestZ = -1, bestD = 1, bestTone = 0.5, bestVein = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+            const cx = (gx + dx + N) % N, cy = (gy + dy + N) % N;
+            const h1 = procHash(cx, cy, 91), h2 = procHash(cx, cy, 92), h3 = procHash(cx, cy, 93);
+            let px = x - (gx + dx + 0.25 + h1 * 0.5) * cell;
+            let py = y - (gy + dy + 0.25 + h2 * 0.5) * cell;
+            const ang = h3 * 6.28318, ca = Math.cos(ang), sa = Math.sin(ang);
+            const lx = (px * ca + py * sa) / (cell * 0.68);
+            const ly = (-px * sa + py * ca) / (cell * 0.34);
+            const d = Math.hypot(lx, ly * (1.0 + Math.abs(lx) * 0.35));
+            const z = h1 * 0.6 + h2 * 0.4;
+            if (d < 1.0 && z > bestZ) {
+                bestZ = z;
+                bestD = d;
+                bestTone = h3;
+                bestVein = Math.exp(-Math.abs(ly) * 5.0) * (1.0 - Math.abs(lx));
+            }
         }
+    }
+    const canopyMacro = procSmoothNoise(x * 0.045, y * 0.045, 97);
+    const h = bestZ < 0 ? 0.14 : (0.34 + 0.48 * bestZ + (1.0 - bestD * bestD) * 0.22 + bestVein * 0.08 + canopyMacro * 0.14);
+    return { h, bestZ, bestD, bestTone, bestVein, canopyMacro };
+}
 
-        return [Math.max(0, Math.min(1, r)), Math.max(0, Math.min(1, g)), Math.max(0, Math.min(1, b))];
+function procCreateTreeLeavesTexture(seedSize = 256) {
+    return procCreateSeedTexture(seedSize, 256, (x, y) => {
+        const s = procSampleBotanicalLeaf(x, y);
+        if (s.bestZ < 0) {
+            const dk = 0.03 + s.canopyMacro * 0.04;
+            return [dk, dk * 2.1, dk * 0.9];
+        }
+        const rimT = Math.max(0, Math.min(1, (s.bestD - 0.68) / 0.30));
+        const edgeRim = rimT * rimT * (3.0 - 2.0 * rimT) * 0.04;
+        const depthMul = (0.48 + 0.52 * s.bestZ) * (0.82 + 0.24 * s.canopyMacro);
+        const r = Math.min(1, (0.09 + s.bestTone * 0.10 + s.bestVein * 0.08 + edgeRim) * depthMul);
+        const g = Math.min(1, (0.24 + s.bestTone * 0.14 + s.bestVein * 0.11 + edgeRim * 1.4) * depthMul);
+        const b = Math.min(1, (0.07 + s.bestTone * 0.04 + s.bestVein * 0.03) * depthMul);
+        return [r, g, b];
     }, true);
 }
 
-function procCreateTreeLeavesNormal(seedSize = 64) {
-    const size = 512;
-    return procCreateSeedTexture(seedSize, size, (x, y) => {
-        const h = (u, v) => {
-            const cx = u * 0.04;
-            const cy = v * 0.04;
-            const puff = procSmoothNoise(cx, cy, 91) * 0.6 + (procSmoothNoise(u * 0.22, v * 0.22, 92) - 0.5) * 0.20;
-            return puff;
-        };
-        const h0 = h(x, y);
-        const hx = h(x + 1, y);
-        const hy = h(x, y + 1);
-
-        const dx = (hx - h0) * 3.5;
-        const dy = (hy - h0) * 3.5;
-        const nx = dx;
-        const ny = -dy;
-        const nz = 1.0;
-        const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-        return [
-            Math.max(0, Math.min(1, nx / len * 0.5 + 0.5)),
-            Math.max(0, Math.min(1, ny / len * 0.5 + 0.5)),
-            Math.max(0, Math.min(1, nz / len * 0.5 + 0.5))
-        ];
+function procCreateTreeLeavesNormal(seedSize = 256) {
+    return procCreateSeedTexture(seedSize, 256, (x, y) => {
+        const h0 = procSampleBotanicalLeaf(x, y).h;
+        const dx = (procSampleBotanicalLeaf((x + 1) % 256, y).h - h0) * 4.4;
+        const dy = (procSampleBotanicalLeaf(x, (y + 1) % 256).h - h0) * 4.4;
+        const len = Math.hypot(dx, dy, 1.0);
+        return [Math.max(0, Math.min(1, dx / len * 0.5 + 0.5)), Math.max(0, Math.min(1, -dy / len * 0.5 + 0.5)), Math.max(0, Math.min(1, 1.0 / len * 0.5 + 0.5))];
     });
 }
 
@@ -1766,9 +1757,9 @@ Dungeon3DProto.initTextures = function initTextures() {
     this.grassTex = procCreateGrassTexture();
     this.grassNormal = procCreateGrassNormal();
     this.dirtTex = procCreateDirtTexture();
-    this.waterTex = procCreateWaterTexture();
-    this.deepWaterTex = procCreateDeepWaterTexture();
-    this.waterNormal = procCreateWaterNormal();
+    this.waterTex = procCreateWaterTexture(256);
+    this.deepWaterTex = procCreateDeepWaterTexture(256);
+    this.waterNormal = procCreateWaterNormal(256);
     this.treeLeavesTex = procCreateTreeLeavesTexture(256);
     this.treeLeavesNormal = procCreateTreeLeavesNormal(256);
     this.treeBarkTex = procCreateTreeBarkTexture();
@@ -1970,7 +1961,8 @@ Dungeon3DProto.initTextures = function initTextures() {
     this.grassMaterial = new THREE.MeshStandardMaterial({
         map: this.grassTex,
         normalMap: this.grassNormal,
-        normalScale: new THREE.Vector2(1.20, 1.20),
+        roughnessMap: neutralRough,
+        normalScale: new THREE.Vector2(1.50, 1.50),
         roughness: 0.88,
         metalness: 0.0,
         side: THREE.FrontSide,
@@ -1980,6 +1972,9 @@ Dungeon3DProto.initTextures = function initTextures() {
     // Packed Dirt / Earthen Road (feat 27: DIRT)
     this.dirtMaterial = new THREE.MeshStandardMaterial({
         map: this.dirtTex,
+        normalMap: this.floorNormal,
+        roughnessMap: neutralRough,
+        normalScale: new THREE.Vector2(1.45, 1.45),
         roughness: 0.88,
         metalness: 0.0,
         side: THREE.FrontSide,
@@ -1988,42 +1983,44 @@ Dungeon3DProto.initTextures = function initTextures() {
 
     // Shallow Sparkling Water (feat 28: SHALLOW_WATER)
     this.waterMaterial = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(0x245d74),
         map: this.waterTex,
         normalMap: this.waterNormal,
-        normalScale: new THREE.Vector2(0.95, 0.95),
-        emissive: new THREE.Color(0x0a344f),
-        emissiveIntensity: 0.24,
-        roughness: 0.12,
-        metalness: 0.26,
+        normalScale: new THREE.Vector2(1.25, 1.25),
+        emissive: new THREE.Color(0x062438),
+        emissiveIntensity: 0.06,
+        roughness: 0.10,
+        metalness: 0.14,
         side: THREE.FrontSide,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.78,
         vertexColors: true
     });
 
     // Deep Oceanic Water (feat 29: DEEP_WATER)
     this.deepWaterMaterial = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(0x0f324a),
         map: this.deepWaterTex,
         normalMap: this.waterNormal,
-        normalScale: new THREE.Vector2(1.05, 1.05),
-        emissive: new THREE.Color(0x062138),
-        emissiveIntensity: 0.22,
-        roughness: 0.14,
-        metalness: 0.28,
+        normalScale: new THREE.Vector2(1.30, 1.30),
+        emissive: new THREE.Color(0x041828),
+        emissiveIntensity: 0.04,
+        roughness: 0.12,
+        metalness: 0.16,
         side: THREE.FrontSide,
         transparent: true,
-        opacity: 0.94,
+        opacity: 0.92,
         vertexColors: true
     });
 
     const mkBudgetMat = (opts) => (typeof window !== 'undefined' && window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.createBudgetMaterial === 'function')
         ? window.Dungeon3DAtmosphere.createBudgetMaterial(this, opts)
         : new THREE.MeshStandardMaterial(opts);
-    this.mountainMaterial = mkBudgetMat({ map: this.wallTex, normalMap: this.wallNormal, roughness: 0.92, metalness: 0.04, vertexColors: true });
-    this.rubbleMaterial = mkBudgetMat({ map: this.wallTex, normalMap: this.wallNormal, roughness: 0.88, metalness: 0.04, vertexColors: true });
-    this.swampMaterial = mkBudgetMat({ map: this.dirtTex, color: new THREE.Color(0x4f6342), roughness: 0.34, metalness: 0.14, side: THREE.FrontSide, vertexColors: true });
+    this.mountainMaterial = mkBudgetMat({ map: this.wallTex, normalMap: this.wallNormal, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.65, 1.65), roughness: 0.92, metalness: 0.04, vertexColors: true });
+    this.rubbleMaterial = mkBudgetMat({ map: this.wallTex, normalMap: this.wallNormal, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.65, 1.65), roughness: 0.88, metalness: 0.04, vertexColors: true });
+    this.swampMaterial = mkBudgetMat({ map: this.dirtTex, roughnessMap: neutralRough, color: new THREE.Color(0x4f6342), roughness: 0.34, metalness: 0.14, side: THREE.FrontSide, vertexColors: true });
     this.treeTrunkMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff, map: this.treeBarkTex, normalMap: this.treeBarkNormal, normalScale: new THREE.Vector2(1.40, 1.40),
+        color: 0xffffff, map: this.treeBarkTex, normalMap: this.treeBarkNormal, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.55, 1.55),
         roughness: 0.90, metalness: 0.02, side: THREE.FrontSide, vertexColors: true
     });
     this.treeTrunkMaterial = this.treeTrunkMat;
@@ -2227,7 +2224,7 @@ Dungeon3DProto.initTextures = function initTextures() {
                 loadTexPromise(`${base}/diff.jpg`, (tex) => { cfgTex(tex, true); entry.diff = tex; notifyCallbacks(); }),
                 loadTexPromise(`${base}/nor_gl.jpg`, (tex) => { cfgTex(tex, false); entry.nor = tex; notifyCallbacks(); })
             ];
-            if (fullMaps) tasks.push(loadTexPromise(`${base}/arm.jpg`, (tex) => { cfgTex(tex, false); entry.arm = tex; notifyCallbacks(); }), loadTexPromise(`${base}/disp.jpg`, (tex) => { cfgTex(tex, false); entry.disp = tex; notifyCallbacks(); }));
+            if (fullMaps) tasks.push(loadTexPromise(`${base}/arm.jpg`, (tex) => { cfgTex(tex, false); tex.anisotropy = Math.min(2, tex.anisotropy || 1); entry.arm = tex; notifyCallbacks(); }), loadTexPromise(`${base}/disp.jpg`, (tex) => { cfgTex(tex, false); tex.anisotropy = Math.min(2, tex.anisotropy || 1); entry.disp = tex; notifyCallbacks(); }));
             entry._totalCount = tasks.length;
             notifyProgress();
             entry._promise = Promise.all(tasks.map(trackFileTask)).then(() => {
@@ -2332,6 +2329,9 @@ Dungeon3DProto.initTextures = function initTextures() {
     });
     this.loadPolyHavenSet('plastered_stone_wall', 1, 1, (e) => applyMatMaps(this.storeMaterial, e, true));
     this.loadPolyHavenSet('rock_boulder_cracked', 1, 1, (e) => {
+        if (e.diff) this._hasPolyHavenRubbleTex = true;
+        applyMatMaps(this.rubbleMaterial, e, true);
+        if (this.rubbleMaterial && this.rubbleMaterial.normalScale) this.rubbleMaterial.normalScale.set(1.75, 1.75);
         if (e.nor) {
             for (const m of [this.lavaMaterial, this.lavaCooledMaterial]) {
                 if (m) {
@@ -2349,7 +2349,9 @@ Dungeon3DProto.initTextures = function initTextures() {
         this.townMountainDiff = e.diff || this.townMountainDiff;
         this.townMountainNormal = e.nor || this.townMountainNormal;
         this.townMountainRoughness = e.arm || this.townMountainRoughness;
-        if (this.mountainMaterial && !this._hasPolyHavenMountainTex) applyMatMaps(this.mountainMaterial, e, false);
+        if (e.diff) this._hasPolyHavenMountainTex = true;
+        applyMatMaps(this.mountainMaterial, e, true);
+        if (this.mountainMaterial && this.mountainMaterial.normalScale) this.mountainMaterial.normalScale.set(1.75, 1.75);
         if (e.diff) this._hasPolyHavenChasmTex = true;
         if (this.chasmSideMaterial) {
             applyMatMaps(this.chasmSideMaterial, { diff: this.townMountainDiff, nor: this.townMountainNormal, arm: this.townMountainRoughness }, true);
@@ -2376,10 +2378,11 @@ Dungeon3DProto.initTextures = function initTextures() {
     bindVeinCliffSet('marble_cliff_02', () => [this.magmaMaterial, this.goldVeinMaterial]);
     bindVeinCliffSet('marble_cliff_01', () => [this.quartzMaterial, this.gemVeinMaterial]);
     this.loadPolyHavenSet('japanese_stone_wall', 2, 3, (e) => applyMatMaps(this.shopStoneMaterial, e, true));
-    this.loadPolyHavenSet('aerial_grass_rock', 2, 2, (e) => applyMatMaps(this.grassMaterial, e, false));
+    this.loadPolyHavenSet('aerial_grass_rock', 2, 2, (e) => { applyMatMaps(this.grassMaterial, e, true); if (this.grassMaterial && this.grassMaterial.normalScale) this.grassMaterial.normalScale.set(1.55, 1.55); });
     this.loadPolyHavenSet('brown_mud_rocks_01', 2, 2, (e) => {
-        applyMatMaps(this.dirtMaterial, e, false);
-        applyMatMaps(this.swampMaterial, e, false);
+        applyMatMaps(this.dirtMaterial, e, true);
+        applyMatMaps(this.swampMaterial, e, true);
+        if (this.dirtMaterial && this.dirtMaterial.normalScale) this.dirtMaterial.normalScale.set(1.65, 1.65);
     });
 
     // Architectural Shikkui Plaster & Timber Trim Sets (cartoon/non-tiling T_Brick/T_UnevenBrick/T_RockTrim/T_RoundTiles/T_RedBrick retired)
@@ -2409,14 +2412,17 @@ Dungeon3DProto.initTextures = function initTextures() {
 Dungeon3DProto.ensureShopDoorMaterials = function ensureShopDoorMaterials() {
     if (this._shopDoorsHydrated || !Array.isArray(this.shopDoorMaterials)) return this.shopDoorMaterials;
     this._shopDoorsHydrated = true;
+    const TownMod = (typeof window !== 'undefined' && window.Dungeon3DTown) || null;
+    const dMaps = (TownMod && TownMod.createShopDoorDetailMaps) ? (this._shopDoorDetailMaps || (this._shopDoorDetailMaps = TownMod.createShopDoorDetailMaps(THREE))) : null;
     for (let i = 0; i < this.shopDoorMaterials.length; i++) {
         const shopNum = i + 1;
         const mat = this.shopDoorMaterials[i];
-        if (mat) {
-            const shopTex = procCreateShopDoorTexture(shopNum, procStoreColor(shopNum));
-            if (typeof this.applyPbrSampling === 'function') this.applyPbrSampling(shopTex, true);
-            mat.map = shopTex;
-        }
+        if (!mat) continue;
+        const shopTex = (TownMod && TownMod.createShopDoorCanvasTexture && TownMod.createShopDoorCanvasTexture(THREE, shopNum, procStoreColor(shopNum))) || procCreateShopDoorTexture(shopNum, procStoreColor(shopNum));
+        if (typeof this.applyPbrSampling === 'function') this.applyPbrSampling(shopTex, true);
+        mat.map = shopTex;
+        if (dMaps && dMaps.nor) { mat.normalMap = dMaps.nor; mat.normalScale.set(1.15, 1.15); mat.roughness = 0.64; mat.metalness = 0.16; }
+        mat.needsUpdate = true;
     }
     return this.shopDoorMaterials;
 };
@@ -2520,14 +2526,12 @@ function resolveContextualPbrIds(realm, depth, outdoors, branch = '', ryodBiome 
     }
 
     const tier1Set = new Set([wallPhId, floorPhId, permPhId, ceilPhId, 'bark_willow_02']);
-    if (!isOut) {
-        tier1Set.add('marble_cliff_01');
-        tier1Set.add('marble_cliff_02');
-    }
+    if (isOut && curRealm !== 'angband') { tier1Set.add('aerial_grass_rock'); tier1Set.add('brown_mud_rocks_01'); }
+    else if (!isOut) { tier1Set.add('marble_cliff_01'); tier1Set.add('marble_cliff_02'); }
     const fullSet = new Set(tier1Set);
     fullSet.add('bark_willow_02');
     const extraIds = isOut
-        ? ((curRealm === 'hengband' || tid === 'hengband_town') ? ['japanese_stone_wall', 'local_wood_trim'] : ((tid.includes('wild') || currentBiomeId === 'wilderness' || currentBiomeId === 'grassland') ? ['aerial_grass_rock', 'brown_mud_rocks_01'] : ['local_wood_trim']))
+        ? (curRealm === 'angband' ? ['local_wood_trim'] : ((curRealm === 'hengband' || tid === 'hengband_town') ? ['japanese_stone_wall', 'cliff_side', 'rock_boulder_cracked', 'local_wood_trim'] : ['cliff_side', 'rock_boulder_cracked', 'local_wood_trim']))
         : (hasShops ? ['cliff_side', 'rock_boulder_cracked', 'marble_cliff_01', 'marble_cliff_02', 'brown_mud_rocks_01', 'local_wood_trim'] : ['cliff_side', 'rock_boulder_cracked', 'marble_cliff_01', 'marble_cliff_02', 'brown_mud_rocks_01']);
     for (const eid of extraIds) fullSet.add(eid);
 

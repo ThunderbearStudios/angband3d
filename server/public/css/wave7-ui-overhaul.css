@@ -1,0 +1,1561 @@
+/* ============================================================================
+ * wave7-ui-overhaul.css — 9-Realm Forged UI, HUD, Menu & Classic CRT Upgrade
+ * Zero priority overrides, zero layout/box changes, 100% @layer + WEB-SCOTOPIC-02 safe.
+ * ============================================================================ */
+
+@layer tokens {
+    :root {
+        --ui-bracket-size: 9px;
+        --ui-bracket-thick: 1.5px;
+        --ui-corner-tick: rgba(229, 195, 104, 0.72);
+        --ui-bevel-outer: rgba(212, 175, 82, 0.50);
+        --ui-bevel-inner: rgba(255, 236, 185, 0.14);
+        --ui-chassis-bg: linear-gradient(180deg, #1b1815 0%, #131110 52%, #0d0c0b 100%);
+        --ui-header-bg: linear-gradient(180deg, #27221c 0%, #191613 65%, #12100e 100%);
+        --ui-socket-well: linear-gradient(180deg, #100e0c 0%, #171411 100%);
+        --ui-keycap-bg: linear-gradient(180deg, #28231e 0%, #191613 100%);
+        --ui-keycap-hover: linear-gradient(180deg, #352e26 0%, #221e19 100%);
+        --ui-cta-bg: linear-gradient(180deg, #e5c368 0%, #cfa13a 100%);
+        --ui-cta-hover: linear-gradient(180deg, #eed27e 0%, #ddb048 100%);
+        --ui-cta-border: #f0d47e;
+        --ui-crown-line: linear-gradient(90deg, transparent 4%, color-mix(in oklab, var(--realm-crest-color, #e5c368) 78%, #fff1c9) 50%, transparent 96%);
+        --ui-pulse-rim: color-mix(in oklab, var(--realm-crest-color, #e5c368) 64%, transparent);
+        --ui-pulse-glow: color-mix(in oklab, var(--realm-crest-color, #e5c368) 22%, transparent);
+        --ui-sheen-sweep: color-mix(in oklab, var(--realm-accent-bright, #e5c368) 24%, transparent);
+        --ui-corner-brackets:
+            linear-gradient(90deg, var(--ui-corner-tick) 0 100%) 0 0 / var(--ui-bracket-size) var(--ui-bracket-thick) no-repeat,
+            linear-gradient(180deg, var(--ui-corner-tick) 0 100%) 0 0 / var(--ui-bracket-thick) var(--ui-bracket-size) no-repeat,
+            linear-gradient(90deg, var(--ui-corner-tick) 0 100%) 100% 0 / var(--ui-bracket-size) var(--ui-bracket-thick) no-repeat,
+            linear-gradient(180deg, var(--ui-corner-tick) 0 100%) 100% 0 / var(--ui-bracket-thick) var(--ui-bracket-size) no-repeat,
+            linear-gradient(90deg, var(--ui-corner-tick) 0 100%) 0 100% / var(--ui-bracket-size) var(--ui-bracket-thick) no-repeat,
+            linear-gradient(180deg, var(--ui-corner-tick) 0 100%) 0 100% / var(--ui-bracket-thick) var(--ui-bracket-size) no-repeat,
+            linear-gradient(90deg, var(--ui-corner-tick) 0 100%) 100% 100% / var(--ui-bracket-size) var(--ui-bracket-thick) no-repeat,
+            linear-gradient(180deg, var(--ui-corner-tick) 0 100%) 100% 100% / var(--ui-bracket-thick) var(--ui-bracket-size) no-repeat;
+    }
+
+    :root[data-active-realm="angband"],
+    body[data-realm="angband"] {
+        --ui-corner-tick: rgba(229, 195, 104, 0.74);
+        --ui-bevel-outer: rgba(212, 175, 82, 0.54);
+        --ui-bevel-inner: rgba(255, 232, 175, 0.14);
+        --ui-chassis-bg: linear-gradient(180deg, rgba(31, 25, 20, 0.96) 0%, rgba(19, 16, 13, 0.98) 58%, rgba(12, 10, 8, 0.99) 100%);
+        --ui-header-bg: linear-gradient(180deg, rgba(44, 35, 26, 0.98) 0%, rgba(25, 20, 15, 0.98) 100%);
+        --ui-keycap-bg: linear-gradient(180deg, #2b241d 0%, #1a1612 100%);
+        --ui-keycap-hover: linear-gradient(180deg, #3a3025 0%, #241e18 100%);
+    }
+
+    :root[data-active-realm="silq"],
+    body[data-realm="silq"] {
+        --ui-corner-tick: rgba(168, 213, 229, 0.74);
+        --ui-bevel-outer: rgba(148, 197, 236, 0.54);
+        --ui-bevel-inner: rgba(210, 236, 255, 0.16);
+        --ui-chassis-bg: linear-gradient(180deg, rgba(22, 31, 42, 0.96) 0%, rgba(13, 19, 27, 0.98) 58%, rgba(9, 13, 19, 0.99) 100%);
+        --ui-header-bg: linear-gradient(180deg, rgba(30, 44, 60, 0.98) 0%, rgba(17, 25, 35, 0.98) 100%);
+        --ui-keycap-bg: linear-gradient(180deg, #212e3d 0%, #151d28 100%);
+        --ui-keycap-hover: linear-gradient(180deg, #2b3c50 0%, #1c2736 100%);
+    }
+
+    :root[data-active-realm="frogcomposband"],
+    body[data-realm="frogcomposband"] {
+        --ui-corner-tick: rgba(207, 163, 240, 0.74);
+        --ui-bevel-outer: rgba(196, 149, 255, 0.52);
+        --ui-bevel-inner: rgba(233, 213, 255, 0.14);
+        --ui-chassis-bg: linear-gradient(180deg, rgba(30, 22, 44, 0.96) 0%, rgba(18, 13, 27, 0.98) 58%, rgba(11, 8, 18, 0.99) 100%);
+        --ui-header-bg: linear-gradient(180deg, rgba(44, 31, 64, 0.98) 0%, rgba(24, 17, 36, 0.98) 100%);
+        --ui-keycap-bg: linear-gradient(180deg, #2c203f 0%, #1a1326 100%);
+        --ui-keycap-hover: linear-gradient(180deg, #3b2a54 0%, #241a35 100%);
+    }
+
+    :root[data-active-realm="hengband"],
+    body[data-realm="hengband"] {
+        --ui-corner-tick: rgba(242, 123, 102, 0.76);
+        --ui-bevel-outer: rgba(235, 110, 95, 0.56);
+        --ui-bevel-inner: rgba(255, 215, 170, 0.14);
+        --ui-chassis-bg: linear-gradient(180deg, rgba(35, 20, 19, 0.96) 0%, rgba(21, 12, 12, 0.98) 58%, rgba(13, 7, 8, 0.99) 100%);
+        --ui-header-bg: linear-gradient(180deg, rgba(50, 26, 23, 0.98) 0%, rgba(27, 14, 13, 0.98) 100%);
+        --ui-keycap-bg: linear-gradient(180deg, #331e1c 0%, #1e1110 100%);
+        --ui-keycap-hover: linear-gradient(180deg, #452724 0%, #291615 100%);
+    }
+
+    :root[data-active-realm="nethack"],
+    body[data-realm="nethack"] {
+        --ui-corner-tick: rgba(82, 214, 168, 0.72);
+        --ui-bevel-outer: rgba(52, 211, 153, 0.52);
+        --ui-bevel-inner: rgba(186, 255, 228, 0.14);
+        --ui-chassis-bg: linear-gradient(180deg, rgba(17, 31, 26, 0.96) 0%, rgba(11, 20, 17, 0.98) 58%, rgba(7, 13, 11, 0.99) 100%);
+        --ui-header-bg: linear-gradient(180deg, rgba(24, 44, 37, 0.98) 0%, rgba(14, 26, 22, 0.98) 100%);
+        --ui-keycap-bg: linear-gradient(180deg, #1b2f28 0%, #111d19 100%);
+        --ui-keycap-hover: linear-gradient(180deg, #244036 0%, #172721 100%);
+    }
+
+    :root[data-active-realm="dcss"],
+    body[data-realm="dcss"] {
+        --ui-corner-tick: rgba(253, 224, 71, 0.74);
+        --ui-bevel-outer: rgba(234, 179, 8, 0.56);
+        --ui-bevel-inner: rgba(254, 240, 138, 0.15);
+        --ui-chassis-bg: linear-gradient(180deg, rgba(25, 30, 44, 0.96) 0%, rgba(15, 18, 27, 0.98) 58%, rgba(10, 12, 18, 0.99) 100%);
+        --ui-header-bg: linear-gradient(180deg, rgba(35, 42, 62, 0.98) 0%, rgba(19, 23, 35, 0.98) 100%);
+        --ui-keycap-bg: linear-gradient(180deg, #232a3d 0%, #151926 100%);
+        --ui-keycap-hover: linear-gradient(180deg, #2f3852 0%, #1d2334 100%);
+    }
+
+    :root[data-active-realm="brogue"],
+    body[data-realm="brogue"] {
+        --ui-corner-tick: rgba(253, 186, 116, 0.74);
+        --ui-bevel-outer: rgba(249, 115, 22, 0.54);
+        --ui-bevel-inner: rgba(254, 215, 170, 0.15);
+        --ui-chassis-bg: linear-gradient(180deg, rgba(36, 22, 16, 0.96) 0%, rgba(22, 13, 9, 0.98) 58%, rgba(14, 8, 6, 0.99) 100%);
+        --ui-header-bg: linear-gradient(180deg, rgba(50, 30, 21, 0.98) 0%, rgba(28, 16, 11, 0.98) 100%);
+        --ui-keycap-bg: linear-gradient(180deg, #322017 0%, #1d120d 100%);
+        --ui-keycap-hover: linear-gradient(180deg, #442b1f 0%, #271811 100%);
+    }
+
+    :root[data-active-realm="rogue"],
+    body[data-realm="rogue"] {
+        --ui-corner-tick: rgba(252, 211, 77, 0.76);
+        --ui-bevel-outer: rgba(245, 158, 11, 0.58);
+        --ui-bevel-inner: rgba(253, 230, 138, 0.16);
+        --ui-chassis-bg: linear-gradient(180deg, rgba(31, 26, 16, 0.96) 0%, rgba(19, 16, 10, 0.98) 58%, rgba(12, 10, 6, 0.99) 100%);
+        --ui-header-bg: linear-gradient(180deg, rgba(44, 37, 22, 0.98) 0%, rgba(24, 20, 12, 0.98) 100%);
+        --ui-keycap-bg: linear-gradient(180deg, #2d2617 0%, #1b160d 100%);
+        --ui-keycap-hover: linear-gradient(180deg, #3e341f 0%, #251e11 100%);
+    }
+
+    :root[data-active-realm="ryod"],
+    body[data-realm="ryod"] {
+        --ui-corner-tick: rgba(253, 164, 175, 0.76);
+        --ui-bevel-outer: rgba(225, 29, 72, 0.56);
+        --ui-bevel-inner: rgba(254, 205, 211, 0.15);
+        --ui-chassis-bg: linear-gradient(180deg, rgba(35, 18, 23, 0.96) 0%, rgba(21, 10, 14, 0.98) 58%, rgba(13, 6, 9, 0.99) 100%);
+        --ui-header-bg: linear-gradient(180deg, rgba(50, 24, 31, 0.98) 0%, rgba(27, 13, 17, 0.98) 100%);
+        --ui-keycap-bg: linear-gradient(180deg, #331a21 0%, #1e0f13 100%);
+        --ui-keycap-hover: linear-gradient(180deg, #45232d 0%, #2a141b 100%);
+    }
+
+    @media (forced-colors: active) {
+        :root {
+            --ui-corner-tick: CanvasText;
+            --ui-bevel-outer: CanvasText;
+            --ui-bevel-inner: CanvasText;
+            --ui-chassis-bg: none;
+            --ui-header-bg: none;
+            --ui-keycap-bg: none;
+            --ui-keycap-hover: none;
+            --ui-crown-line: none;
+            --ui-pulse-rim: CanvasText;
+            --ui-pulse-glow: transparent;
+            --ui-sheen-sweep: transparent;
+        }
+    }
+}
+
+@layer components {
+    /* Main Menu & Launcher Shell */
+    #main-menu-overlay .main-menu-card {
+        position: relative;
+        background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+        background-color: var(--realm-surface-bg, #141210);
+        border: 1px solid var(--ui-bevel-outer);
+        box-shadow:
+            0 24px 68px rgba(0, 0, 0, 0.88),
+            inset 0 1px 0 var(--ui-bevel-inner),
+            inset 0 0 32px rgba(0, 0, 0, 0.65);
+    }
+
+    #main-menu-overlay .main-menu-card::before,
+    #main-menu-overlay .menu-dossier-card::before,
+    #realm-selector-modal .rc-collector-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 16px;
+        right: 16px;
+        height: 2px;
+        background: var(--ui-crown-line);
+        pointer-events: none;
+        z-index: 3;
+        animation: ui-crown-breath 5.2s ease-in-out infinite alternate;
+    }
+
+    #main-menu-overlay .main-menu-logo-primary,
+    #main-menu-overlay .menu-engine-pill {
+        animation: ui-crest-breath 4.8s ease-in-out infinite alternate;
+    }
+
+    #main-menu-overlay .main-menu-header {
+        background: var(--ui-header-bg);
+        border-bottom: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 52%, transparent);
+        box-shadow: inset 0 1px 0 var(--ui-bevel-inner);
+        border-radius: 8px 8px 0 0;
+        padding-inline: 10px;
+        padding-block: 8px;
+    }
+
+    #main-menu-overlay .atlas-kicker {
+        color: var(--realm-crest-color, var(--brass-bright));
+        letter-spacing: 0.14em;
+    }
+
+    /* 3x3 Realm Selector Collector Tiles */
+    #main-menu-overlay .realm-pill-btn {
+        position: relative;
+        overflow: hidden;
+        background-image: var(--ui-keycap-bg);
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 42%, var(--border-subtle));
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--ui-bevel-inner);
+        transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease-out, box-shadow 140ms ease-out;
+    }
+
+    #main-menu-overlay .realm-pill-btn::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 44%;
+        background: linear-gradient(108deg, transparent 0%, var(--ui-sheen-sweep) 50%, transparent 100%);
+        transform: translate3d(-170%, 0, 0);
+        pointer-events: none;
+        z-index: 2;
+    }
+
+    #main-menu-overlay .realm-pill-btn:hover:not(:disabled)::before {
+        animation: menu-cta-sheen 1.1s cubic-bezier(0.22, 1, 0.36, 1) 1;
+    }
+
+    #main-menu-overlay .realm-pill-btn:hover:not(:disabled) {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.58), 0 0 14px var(--realm-glow-accent, rgba(212, 175, 82, 0.22));
+        transform: translateY(-2px);
+    }
+
+    #main-menu-overlay .realm-pill-btn.active {
+        background: var(--ui-corner-brackets), var(--ui-keycap-hover) 0 0 / 100% 100% no-repeat;
+        border-color: var(--realm-crest-color, var(--brass-bright));
+        box-shadow:
+            0 8px 20px rgba(0, 0, 0, 0.65),
+            inset 0 1px 0 var(--ui-bevel-inner),
+            inset 0 0 0 1px color-mix(in oklab, var(--realm-crest-color, var(--brass-bright)) 35%, transparent);
+    }
+
+    #main-menu-overlay .realm-pill-btn.active::before {
+        animation: menu-cta-sheen 7.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    #main-menu-overlay .realm-pill-btn.active::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 2;
+        box-shadow: inset 0 0 0 1.5px var(--ui-pulse-rim), inset 0 0 18px var(--ui-pulse-glow);
+        animation: ui-rim-breath 3s ease-in-out infinite alternate;
+    }
+
+    #main-menu-overlay .realm-pill-btn.active .rp-info strong {
+        color: var(--realm-accent-bright, var(--brass-bright));
+    }
+
+    /* Dossier Preview Plate & Action Menu Rows */
+    #main-menu-overlay .menu-dossier-card {
+        position: relative;
+        background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+        border: 1px solid var(--ui-bevel-outer);
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    #main-menu-overlay .menu-dossier-art {
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 70%, transparent);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65);
+    }
+
+    .menu-option-btn {
+        position: relative;
+        overflow: hidden;
+        background-image: var(--ui-keycap-bg);
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 38%, var(--border-subtle));
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42), inset 0 1px 0 var(--ui-bevel-inner);
+        transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), border-color 130ms ease-out, box-shadow 130ms ease-out;
+    }
+
+    .menu-option-btn:hover:not(:disabled),
+    .menu-option-btn.selected:not(:disabled) {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.56), inset 3px 0 0 var(--realm-crest-color, var(--brass-bright)), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    .menu-option-btn:is(.selected, :hover):not(:disabled)::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 5px;
+        bottom: 5px;
+        width: 3px;
+        border-radius: 0 2px 2px 0;
+        background: var(--realm-crest-color, var(--brass-bright));
+        pointer-events: none;
+        animation: ui-bar-breath 2.6s ease-in-out infinite alternate;
+    }
+
+    .menu-option-btn:is(.selected, :hover):not(:disabled) .menu-bullet {
+        animation: ui-bullet-nudge 1.8s ease-in-out infinite alternate;
+    }
+
+    .menu-option-btn:active:not(:disabled) {
+        transform: translateY(1px) scale(0.992);
+    }
+
+    .menu-svg {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+        vertical-align: -2px;
+        color: var(--realm-crest-color, var(--brass-bright));
+    }
+
+    .main-menu-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .menu-engine-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-family: var(--font-title, 'Cinzel', serif);
+        font-size: 0.6875rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        color: var(--realm-crest-color, var(--brass-bright));
+        background: color-mix(in oklab, var(--realm-crest-color, var(--brass-accent)) 14%, #0d1016);
+        border: 1px solid color-mix(in oklab, var(--realm-crest-color, var(--brass-accent)) 45%, transparent);
+    }
+
+    .menu-realm-specs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin: 4px 0 6px;
+    }
+
+    .menu-spec-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 7px;
+        border-radius: 4px;
+        font-family: var(--font-ui, 'Outfit', sans-serif);
+        font-size: 0.6875rem;
+        font-weight: 600;
+        color: var(--text-primary, #d4dae3);
+        background: var(--ui-keycap-bg);
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 36%, transparent);
+    }
+
+    #main-menu-overlay .realm-pill-btn .rp-info {
+        background: linear-gradient(180deg, rgba(11, 14, 19, 0.88) 0%, rgba(9, 11, 16, 0.98) 100%);
+        border-top: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 28%, transparent);
+    }
+
+    .menu-option-btn.btn-primary-cta {
+        position: relative;
+        overflow: hidden;
+        background-image: linear-gradient(180deg, rgba(64, 46, 18, 0.96) 0%, rgba(34, 24, 9, 0.98) 100%);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 232, 170, 0.22);
+    }
+
+    .menu-option-btn.btn-primary-cta::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 1px var(--realm-crest-color, var(--brass-bright)), inset 0 0 18px var(--ui-pulse-glow);
+        animation: ui-rim-breath 2.8s ease-in-out infinite alternate;
+    }
+
+    .menu-option-btn.btn-primary-cta::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 38%;
+        background: linear-gradient(105deg, transparent 0%, rgba(255, 236, 179, 0.16) 50%, transparent 100%);
+        transform: translate3d(-150%, 0, 0);
+        animation: menu-cta-sheen 6.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+        pointer-events: none;
+    }
+
+    .permadeath-pill,
+    #btn-menu-daily-seed,
+    #realm-selector-modal .rc-resume-pill {
+        position: relative;
+        overflow: hidden;
+    }
+
+    .permadeath-pill.active[data-permadeath-mode="adventure"]::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 1px rgba(103, 212, 248, 0.62), inset 0 0 12px rgba(56, 189, 248, 0.18);
+        animation: ui-rim-breath 3.2s ease-in-out infinite alternate;
+    }
+
+    .permadeath-pill.active[data-permadeath-mode="ironman"]::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.72), inset 0 0 14px rgba(220, 38, 38, 0.24);
+        animation: ui-rim-breath 2.4s ease-in-out infinite alternate;
+    }
+
+    #btn-menu-daily-seed::after,
+    #realm-selector-modal .rc-resume-pill::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 36%;
+        background: linear-gradient(105deg, transparent 0%, var(--ui-sheen-sweep) 50%, transparent 100%);
+        transform: translate3d(-160%, 0, 0);
+        animation: menu-cta-sheen 7.4s cubic-bezier(0.22, 1, 0.36, 1) 2.2s infinite;
+        pointer-events: none;
+    }
+
+    @keyframes menu-cta-sheen {
+        0%, 66% { transform: translate3d(-150%, 0, 0); }
+        100% { transform: translate3d(340%, 0, 0); }
+    }
+
+    @keyframes ui-crown-breath {
+        0% { opacity: 0.34; }
+        100% { opacity: 0.96; }
+    }
+
+    @keyframes ui-rim-breath {
+        0% { opacity: 0.42; }
+        100% { opacity: 1; }
+    }
+
+    @keyframes ui-bar-breath {
+        0% { opacity: 0.55; transform: scaleY(0.84); }
+        100% { opacity: 1; transform: scaleY(1); }
+    }
+
+    @keyframes ui-bullet-nudge {
+        0% { transform: translate3d(0, 0, 0); opacity: 0.78; }
+        100% { transform: translate3d(3px, 0, 0); opacity: 1; }
+    }
+
+    @keyframes ui-crest-breath {
+        0% { opacity: 0.82; }
+        100% { opacity: 1; }
+    }
+
+    .main-menu-footer kbd {
+        display: inline-block;
+        padding: 1px 5px;
+        border-radius: 3px;
+        font-family: var(--font-terminal, monospace);
+        font-size: 0.6875rem;
+        background: #0d1016;
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 45%, transparent);
+        color: var(--realm-crest-color, var(--brass-bright));
+    }
+
+    /* Unified Sub-Menu Popover & Load Archive Tokens (replaces inline styles & cyan override) */
+    .popover-channel-meta { display: flex; align-items: center; gap: 6px; }
+    .popover-mute-compact { padding: 2px 7px; font-size: 0.72rem; }
+    .popover-jukebox-controls {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 32%, transparent);
+    }
+    .popover-jukebox-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .popover-now-playing {
+        font-size: 0.71rem;
+        color: var(--brass-bright, #e5c368);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+    }
+    .popover-transport-group { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .popover-transport-btn { padding: 3px 6px; font-size: 0.7rem; display: inline-flex; align-items: center; justify-content: center; }
+    .popover-music-credit { font-size: 0.6875rem; color: var(--text-secondary, #bcc6d6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .popover-track-select {
+        width: 100%;
+        background: #10141d;
+        color: var(--text-heading, #e6eaf0);
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 48%, transparent);
+        border-radius: 4px;
+        padding: 3px 6px;
+        font-size: 0.73rem;
+        cursor: pointer;
+    }
+    .popover-resume-btn { width: 100%; padding: 4px 8px; font-size: 0.72rem; text-align: center; border-color: var(--ui-bevel-outer); }
+    .load-card { position: relative; }
+    .modal-corner-close { position: absolute; top: 14px; right: 16px; font-size: 18px; color: var(--brass-bright, #e5c368); background: none; border: none; cursor: pointer; z-index: 5; }
+    .load-toolbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .load-realm-switch-btn { font-size: 12px; padding: 6px 12px; border-color: var(--realm-crest-color, var(--brass-accent)); color: var(--realm-crest-color, var(--brass-bright)); }
+    .load-drop-hint { font-size: 0.72rem; color: var(--text-secondary, #bcc6d6); font-family: var(--font-terminal); }
+
+    .menu-option-btn.btn-primary-cta .menu-label {
+        color: var(--brass-bright, #e5c368);
+    }
+
+    /* Unified Brass Buttons & Keycaps */
+    .btn-gold {
+        position: relative;
+        overflow: hidden;
+        background-color: var(--brass-accent, #d4af52);
+        background-image: var(--ui-cta-bg);
+        border: 1px solid var(--ui-cta-border);
+        color: #12151a;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 248, 220, 0.36);
+        transition: transform 110ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out;
+    }
+
+    .btn-gold::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 42%;
+        background: linear-gradient(108deg, transparent 0%, rgba(255, 248, 224, 0.28) 50%, transparent 100%);
+        transform: translate3d(-160%, 0, 0);
+        animation: menu-cta-sheen 6.8s cubic-bezier(0.22, 1, 0.36, 1) 1.4s infinite;
+        pointer-events: none;
+    }
+
+    .btn-gold:hover:not(:disabled) {
+        background-image: var(--ui-cta-hover);
+        color: #11141a;
+        transform: translateY(-1px);
+    }
+
+    .btn-gold:active:not(:disabled) {
+        transform: translateY(1px) scale(0.985);
+    }
+
+    .btn-gold-outline,
+    .menu-dock-btn,
+    .menu-audio-launch-btn,
+    .menu-realm-compare-btn,
+    .menu-realm-badge-btn {
+        background-image: var(--ui-keycap-bg);
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 52%, transparent);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.44), inset 0 1px 0 var(--ui-bevel-inner);
+        transition: transform 110ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+    }
+
+    .btn-gold-outline:hover:not(:disabled),
+    .menu-dock-btn:hover:not(:disabled),
+    .menu-audio-launch-btn:hover:not(:disabled),
+    .menu-realm-compare-btn:hover:not(:disabled),
+    .menu-realm-badge-btn:hover:not(:disabled) {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+        color: var(--text-heading, #e6eaf0);
+    }
+
+    /* Native Form Accent Harmony */
+    #app-container input[type="range"],
+    #app-container input[type="checkbox"],
+    #app-container input[type="radio"] {
+        accent-color: var(--realm-crest-color, var(--brass-accent));
+    }
+
+    /* Realm Comparison Collector Modal */
+    #realm-selector-modal .rc-shell {
+        background-image: var(--ui-chassis-bg);
+        border-left: 1px solid var(--ui-bevel-outer);
+    }
+
+    #realm-selector-modal .rc-collector-card {
+        position: relative;
+        background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+        border: 1px solid var(--ui-bevel-outer);
+        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.78), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    #realm-selector-modal .rc-card-index-pill {
+        animation: ui-rim-breath 3.6s ease-in-out infinite alternate;
+    }
+
+    #realm-selector-modal .rc-topbar,
+    #realm-selector-modal .rc-meta-cell,
+    #realm-selector-modal .rc-pillar-item {
+        background-image: var(--ui-keycap-bg);
+        border-color: color-mix(in oklab, var(--ui-bevel-outer) 36%, transparent);
+    }
+
+    #realm-selector-modal .rc-plate-frame {
+        border: 1px solid var(--ui-bevel-outer);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72), inset 0 0 0 1px var(--ui-bevel-inner);
+    }
+}
+
+@layer hud {
+    /* Forged 9-Realm Chassis for Floating & Anchored HUD Windows (geometry untouched) */
+    #app-container :is(#char-panel, #minimap-container, #message-feed-window, #chronicle-window, #touch-controls, #action-bar, #hud-footer, #top-right-bar, #global-audio-bar) {
+        background: var(--ui-corner-brackets), var(--yasd-slate-grain) 0 0 / 64px 64px repeat, var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+        background-color: var(--realm-surface-bg, #14171d);
+        border-color: var(--ui-bevel-outer);
+        box-shadow:
+            0 10px 28px rgba(0, 0, 0, 0.82),
+            inset 0 1px 0 var(--ui-bevel-inner),
+            inset 0 0 18px rgba(0, 0, 0, 0.56);
+    }
+
+    #app-container :is(.char-panel-header, .message-feed-header, .minimap-header, .dpad-header-bar, .chronicle-header) {
+        position: relative;
+        background-image: var(--yasd-slate-grain), var(--ui-header-bg);
+        background-size: 64px 64px, 100% 100%;
+        border-bottom: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 52%, transparent);
+        box-shadow: inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    #app-container :is(.char-panel-header, .message-feed-header, .minimap-header, .chronicle-header)::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 10px;
+        right: 10px;
+        height: 1px;
+        background: var(--ui-crown-line);
+        pointer-events: none;
+        animation: ui-crown-breath 5.6s ease-in-out infinite alternate;
+    }
+
+    #minimap-container .minimap-header::before { animation-delay: 1.4s; }
+    #message-feed-window .message-feed-header::before { animation-delay: 2.8s; }
+    #chronicle-window .chronicle-header::before { animation-delay: 4.1s; }
+
+    #top-message-banner {
+        background-image: var(--ui-header-bg);
+        border-bottom: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 58%, transparent);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.68), inset 0 -1px 0 var(--ui-bevel-inner);
+    }
+
+    /* Chiseled Crystal Vitals & Apothecary Wells */
+    #char-panel .vitals-vials-row {
+        background-image: var(--ui-socket-well);
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 40%, transparent);
+        box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.72), inset 0 -1px 0 var(--ui-bevel-inner);
+    }
+
+    #char-panel .gauge-track {
+        box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.85);
+    }
+
+    #char-panel #hp-fill,
+    #char-panel #sp-fill,
+    #char-panel #exp-fill {
+        position: absolute;
+        overflow: hidden;
+        isolation: isolate;
+    }
+
+    #char-panel #hp-fill {
+        background: linear-gradient(180deg, #df4b58 0%, #b42634 38%, #831722 76%, #4b0b12 100%);
+        box-shadow: inset 0 1px 0 rgba(255, 206, 212, 0.50), inset 0 -2px 4px rgba(255, 118, 128, 0.28);
+    }
+
+    #char-panel #hp-fill.hp-caution {
+        background: linear-gradient(180deg, #e8ad3e 0%, #bd7418 42%, #82490b 78%, #472504 100%);
+        box-shadow: inset 0 1px 0 rgba(254, 238, 186, 0.52), inset 0 -2px 4px rgba(245, 176, 65, 0.28);
+    }
+
+    #char-panel #hp-fill.hp-critical {
+        background: linear-gradient(180deg, #e53945 0%, #a81420 42%, #6c0912 78%, #3c0408 100%);
+        box-shadow: inset 0 1px 0 rgba(255, 198, 198, 0.58), inset 0 -2px 5px rgba(239, 68, 68, 0.38);
+    }
+
+    #char-panel #sp-fill {
+        background: linear-gradient(180deg, #58aef5 0%, #2468b8 40%, #154180 78%, #0a2045 100%);
+        box-shadow: inset 0 1px 0 rgba(200, 236, 255, 0.54), inset 0 -2px 4px rgba(105, 198, 255, 0.30);
+    }
+
+    #char-panel #exp-fill {
+        background: linear-gradient(180deg, #ebd078 0%, #c4922d 42%, #865d14 78%, #472e07 100%);
+        box-shadow: inset 0 1px 0 rgba(254, 244, 200, 0.52), inset 0 -2px 4px rgba(244, 204, 102, 0.30);
+    }
+
+    /* Real-Time Live-Liquid Vial Canvases (fixed-aspect non-stretching subsurface convection, buoyant micro-bubbles & curved meniscus) */
+    #char-panel :is(#hp-fill, #sp-fill, #exp-fill) .vial-fluid-canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 240px;
+        height: 100%;
+        pointer-events: none;
+        display: block;
+        opacity: 0.96;
+    }
+
+    #char-panel :is(#hp-fill, #sp-fill, #exp-fill)::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        background: linear-gradient(90deg, rgba(255, 245, 224, 0.28) 0%, rgba(255, 248, 232, 0.72) 100%);
+    }
+
+    /* Restore Etched Apothecary Glass Overlay + Travelling Crystal Glint */
+    #char-panel .vial-glass-gloss {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        background:
+            linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.05) 38%, transparent 56%),
+            url('/assets/ui/apothecary_vial_overlay.svg') center / 100% 100% no-repeat;
+        opacity: 0.90;
+    }
+
+    #char-panel .vial-glass-gloss::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 34%;
+        background: linear-gradient(108deg, transparent 0%, rgba(255, 250, 236, 0.24) 50%, transparent 100%);
+        transform: translate3d(-170%, 0, 0);
+        animation: vial-glass-glint 8.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+        pointer-events: none;
+    }
+
+    #char-panel .gauge-sp .vial-glass-gloss::after { animation-delay: 2.7s; }
+    #char-panel .gauge-exp .vial-glass-gloss::after { animation-delay: 5.4s; }
+
+    #char-panel .gauge-hp:has(#hp-fill.hp-critical) .gauge-track {
+        border-color: rgba(239, 68, 68, 0.88);
+    }
+
+    #char-panel #hp-fill.vial-pulse-hit::after { animation: vial-flash-hit 0.36s ease-out 1; }
+    #char-panel #hp-fill.vial-pulse-heal::after { animation: vial-flash-heal 0.44s ease-out 1; }
+    #char-panel :is(#sp-fill, #exp-fill).vial-pulse-surge::after { animation: vial-flash-surge 0.42s ease-out 1; }
+
+    @keyframes vial-glass-glint {
+        0%, 68% { transform: translate3d(-170%, 0, 0); }
+        100% { transform: translate3d(380%, 0, 0); }
+    }
+    @keyframes vial-flash-hit {
+        0% { opacity: 0.92; transform: scaleX(2.4); }
+        100% { opacity: 0; transform: scaleX(1); }
+    }
+    @keyframes vial-flash-heal {
+        0% { opacity: 0.92; transform: scaleX(2.2); }
+        100% { opacity: 0; transform: scaleX(1); }
+    }
+    @keyframes vial-flash-surge {
+        0% { opacity: 0.92; transform: scaleX(2.2); }
+        100% { opacity: 0; transform: scaleX(1); }
+    }
+
+    /* Keep Hero Panel Text 100% Legible During Low-HP Warning via Rim Pseudo-Element */
+    #char-panel.low-hp-warning {
+        animation: none;
+    }
+
+    #char-panel.low-hp-warning::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 9;
+        box-shadow: inset 0 0 0 1.5px rgba(239, 68, 68, 0.86), inset 0 0 20px rgba(185, 28, 28, 0.36);
+        animation: ui-rim-breath 1.3s ease-in-out infinite alternate;
+    }
+
+    /* Living HUD Micro-Animations Across Action Deck, Status Pills, Footer, Minimap & Tome */
+    #char-panel .char-realm-crest {
+        animation: ui-crest-breath 4.6s ease-in-out infinite alternate;
+    }
+
+    #char-panel .char-status-pill {
+        animation: status-pill-breath 3.4s ease-in-out infinite alternate;
+    }
+    #char-panel .char-status-pill.pill-danger { animation-duration: 1.8s; }
+    #char-panel .char-status-pill.pill-warn { animation-duration: 2.6s; }
+    #char-panel .char-status-pill.pill-buff { animation-duration: 3.4s; }
+
+    @keyframes status-pill-breath {
+        0% { opacity: 0.78; }
+        100% { opacity: 1; }
+    }
+
+    #action-bar #btn-hero-action {
+        position: relative;
+        overflow: hidden;
+    }
+
+    #action-bar #btn-hero-action::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 1px rgba(229, 195, 104, 0.56), inset 0 0 12px rgba(212, 175, 82, 0.20);
+        animation: ui-rim-breath 3.2s ease-in-out infinite alternate;
+    }
+
+    #action-bar #btn-hero-action::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 40%;
+        background: linear-gradient(108deg, transparent 0%, rgba(255, 236, 179, 0.22) 50%, transparent 100%);
+        transform: translate3d(-160%, 0, 0);
+        animation: menu-cta-sheen 6.0s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+        pointer-events: none;
+    }
+
+    #action-bar :is(#btn-explore.active, #btn-run-toggle.active) {
+        position: relative;
+        overflow: hidden;
+    }
+
+    #action-bar :is(#btn-explore.active, #btn-run-toggle.active)::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 1px var(--ui-pulse-rim), inset 0 0 12px var(--ui-pulse-glow);
+        animation: ui-rim-breath 2.2s ease-in-out infinite alternate;
+    }
+
+    #hud-footer #footer-light {
+        animation: torch-footer-flicker 2.6s ease-in-out infinite alternate;
+    }
+    @keyframes torch-footer-flicker {
+        0% { opacity: 0.80; }
+        100% { opacity: 1; }
+    }
+
+    #hud-footer :is(#footer-stairs-hint, #footer-target) {
+        animation: ui-crest-breath 2.1s ease-in-out infinite alternate;
+    }
+
+    #top-right-bar #ping-badge {
+        animation: status-pill-breath 3.8s ease-in-out infinite alternate;
+    }
+
+    #top-right-bar #daily-seed-trophy {
+        position: relative;
+        overflow: hidden;
+    }
+
+    #top-right-bar #daily-seed-trophy::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 44%;
+        background: linear-gradient(108deg, transparent 0%, rgba(255, 244, 200, 0.26) 50%, transparent 100%);
+        transform: translate3d(-160%, 0, 0);
+        animation: menu-cta-sheen 6.6s cubic-bezier(0.22, 1, 0.36, 1) 1.6s infinite;
+        pointer-events: none;
+    }
+
+    #message-feed-window #msg-more-indicator {
+        animation: msg-more-pulse 1.5s ease-in-out infinite alternate;
+    }
+    @keyframes msg-more-pulse {
+        0% { opacity: 0.72; transform: scale(0.97); }
+        100% { opacity: 1; transform: scale(1.03); }
+    }
+
+    #chronicle-window .chronicle-vocal-pill:is(.speaking, .loading) {
+        animation: status-pill-breath 1.6s ease-in-out infinite alternate;
+    }
+
+    #touch-controls #dpad-center,
+    #directional-aim-rosette .rosette-center {
+        position: relative;
+        overflow: hidden;
+    }
+
+    #touch-controls #dpad-center::after,
+    #directional-aim-rosette .rosette-center::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 1px rgba(229, 195, 104, 0.56), inset 0 0 12px rgba(212, 175, 82, 0.24);
+        animation: ui-rim-breath 3.0s ease-in-out infinite alternate;
+    }
+
+    /* Animated Shimmer on Enemy / Inspection HP Bars & Progress Fills */
+    .w6-threat-hp-fill,
+    #inspect-popover-hp-fill,
+    .loading-progress-fill,
+    .chronicle-sketch-progress-fill {
+        position: relative;
+        overflow: hidden;
+    }
+
+    .w6-threat-hp-fill::after,
+    #inspect-popover-hp-fill::after,
+    .loading-progress-fill::after,
+    .chronicle-sketch-progress-fill::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 48%;
+        background: linear-gradient(105deg, transparent 0%, rgba(255, 232, 224, 0.34) 50%, transparent 100%);
+        transform: translate3d(-160%, 0, 0);
+        animation: menu-cta-sheen 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+        pointer-events: none;
+    }
+
+    .w6-surv-badge.tone-danger { animation: status-pill-breath 1.9s ease-in-out infinite alternate; }
+    .w6-surv-badge.tone-warn { animation: status-pill-breath 2.8s ease-in-out infinite alternate; }
+    .w6-surv-badge.tone-arc { animation: status-pill-breath 3.4s ease-in-out infinite alternate; }
+
+    .prompt-mirror-header {
+        position: relative;
+    }
+
+    .prompt-mirror-header::before {
+        content: '';
+        position: absolute;
+        top: -2px;
+        left: 8px;
+        right: 8px;
+        height: 1px;
+        background: var(--ui-crown-line);
+        pointer-events: none;
+        animation: ui-crown-breath 3.4s ease-in-out infinite alternate;
+    }
+
+    #char-panel .char-realm-crest {
+        background: radial-gradient(circle, color-mix(in oklab, var(--realm-crest-color, #e5c368) 28%, #14171d) 0%, #0d0f14 100%);
+        border: 1px solid var(--ui-bevel-outer);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    /* Forged Keycaps across Action Deck, Stats, Minimap, Top Bar, D-Pad */
+    #app-container :is(#stats-strip .stat-item, #action-bar .action-btn, #action-bar .act-btn, #touch-controls .dpad-btn, #top-right-bar .icon-btn, .map-ctrl-btn, .tilt-btn, .msg-ctrl-btn, .chronicle-ctrl-btn) {
+        background-image: var(--ui-keycap-bg);
+        border-color: color-mix(in oklab, var(--ui-bevel-outer) 42%, var(--border-control));
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.50), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    #app-container :is(#action-bar .action-btn, #action-bar .act-btn, #touch-controls .dpad-btn, #top-right-bar .icon-btn, .map-ctrl-btn, .tilt-btn, .msg-ctrl-btn, .chronicle-ctrl-btn):hover:not(:disabled) {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+        color: var(--text-heading, #e6eaf0);
+    }
+
+    #app-container :is(#action-bar .action-btn, #action-bar .act-btn, #touch-controls .dpad-btn, #top-right-bar .icon-btn, .map-ctrl-btn, .tilt-btn, .msg-ctrl-btn, .chronicle-ctrl-btn):active:not(:disabled) {
+        transform: translateY(1px) scale(0.97);
+    }
+
+    #action-bar .action-btn kbd,
+    .map-ctrl-btn kbd,
+    .tilt-btn kbd {
+        background: #0d1016;
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 45%, transparent);
+        color: var(--realm-accent-bright, var(--brass-bright));
+    }
+
+    /* Minimap Radar Socket & Controls */
+    #minimap-canvas {
+        background: #070a10;
+        border-top: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 28%, transparent);
+        border-bottom: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 28%, transparent);
+        box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.72);
+    }
+
+    #minimap-controls-bar,
+    #camera-tilt-bar {
+        background-image: var(--ui-socket-well);
+        border-top: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 36%, transparent);
+    }
+
+    /* Chronicle Tome Illuminated Folio Polish */
+    #chronicle-window .chronicle-transport-deck {
+        background-image: var(--ui-socket-well);
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 38%, transparent);
+        box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+    }
+
+    #chronicle-window .chronicle-play-main-btn {
+        border-color: var(--ui-bevel-outer);
+        color: var(--realm-accent-bright, var(--brass-bright));
+    }
+
+    #chronicle-window .chapter-card,
+    #chronicle-window .chronicle-entry {
+        border-left: 2px solid color-mix(in oklab, var(--realm-crest-color, var(--brass-accent)) 62%, transparent);
+    }
+
+    #chronicle-window .chronicle-prose,
+    #chronicle-window .chronicle-text {
+        line-height: 1.58;
+        text-wrap: pretty;
+    }
+
+    #chronicle-window .quick-topic-chip {
+        background-image: var(--ui-keycap-bg);
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 38%, transparent);
+    }
+
+    #chronicle-window .quick-topic-chip:hover {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+    }
+
+    /* PromptMirror, Entity Popover & Wave 6 Tactical Surfaces */
+    #prompt-mirror {
+        background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+        border: 1px solid var(--ui-bevel-outer);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.84), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    .prompt-mirror-item-row,
+    .prompt-mirror-action-btn,
+    .prompt-soft-key,
+    .prompt-mirror-chip-btn {
+        background-image: var(--ui-keycap-bg);
+        border-color: color-mix(in oklab, var(--ui-bevel-outer) 40%, var(--border-control));
+    }
+
+    .prompt-mirror-item-row:hover,
+    .prompt-mirror-action-btn:hover,
+    .prompt-soft-key:hover,
+    .prompt-mirror-chip-btn:hover {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+    }
+
+    .entity-inspect-popover {
+        background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+        border-color: var(--ui-bevel-outer);
+        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.88), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    .w6-threat-row,
+    .w6-surv-badge {
+        background-image: var(--ui-keycap-bg);
+        border-color: var(--ui-bevel-outer);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.64), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+}
+
+@layer modals {
+    /* Classic 80x24 CRT Monitor Housing & Recessed Optical Glass Frame */
+    #terminal-container .terminal-card {
+        background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+        background-color: var(--realm-surface-bg, #11141a);
+        border: 1.5px solid var(--ui-bevel-outer);
+        box-shadow:
+            0 26px 72px rgba(0, 0, 0, 0.94),
+            0 0 28px var(--realm-glow-accent, rgba(212, 175, 82, 0.18)),
+            inset 0 1px 0 var(--ui-bevel-inner),
+            inset 0 0 22px rgba(0, 0, 0, 0.65);
+    }
+
+    #terminal-container .terminal-toolbar {
+        background-image: var(--yasd-slate-grain), var(--ui-header-bg);
+        background-size: 64px 64px, 100% 100%;
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 42%, transparent);
+        border-radius: 7px;
+        box-shadow: inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    #terminal-container .term-zoom-btn {
+        background-image: var(--ui-keycap-bg);
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 42%, var(--border-control));
+        color: var(--text-primary, #d4dae3);
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    #terminal-container .term-zoom-btn:hover {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+        color: var(--text-heading, #e6eaf0);
+    }
+
+    #terminal-container .terminal-viewport {
+        position: relative;
+        background: #080a0e;
+        border: 1.5px solid color-mix(in oklab, var(--ui-bevel-outer) 62%, #000000);
+        border-radius: 8px;
+        box-shadow:
+            inset 0 3px 16px rgba(0, 0, 0, 0.90),
+            inset 0 0 0 1px var(--ui-bevel-inner),
+            0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    html:not(.yasd-crt-optics-off) #terminal-container .terminal-viewport::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border-radius: inherit;
+        background:
+            repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.11) 0 1px, transparent 1px 4px),
+            radial-gradient(ellipse at 50% 48%, rgba(0, 0, 0, 0) 56%, rgba(0, 0, 0, 0.34) 100%),
+            linear-gradient(162deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0) 28%, rgba(0, 0, 0, 0.18) 100%);
+        z-index: 4;
+    }
+
+    /* Pre-Embark Birth Review Banner */
+    .birth-review-banner {
+        background-image: var(--ui-chassis-bg);
+        border: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 52%, transparent);
+        border-radius: 8px;
+        box-shadow: inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    .birth-review-btn {
+        background-image: var(--ui-keycap-bg);
+        border-color: color-mix(in oklab, var(--ui-bevel-outer) 50%, transparent);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    .birth-review-btn:hover {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+    }
+
+    .birth-review-btn-primary {
+        background-image: linear-gradient(180deg, #523814 0%, #2e1f0a 100%);
+        border-color: var(--brass-bright, #e5c368);
+        color: #f3e4b2;
+    }
+
+    /* Grimoire Deck & Rarity Card Relief */
+    .grimoire-deck-shell {
+        background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+        border-color: var(--ui-bevel-outer);
+        box-shadow: inset 0 1px 0 var(--ui-bevel-inner), 0 10px 28px rgba(0, 0, 0, 0.78);
+    }
+
+    .grimoire-item-card {
+        background-image: var(--ui-keycap-bg);
+        border-color: color-mix(in oklab, var(--ui-bevel-outer) 38%, transparent);
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.48), inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    .grimoire-item-card:hover {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+    }
+
+    /* Forged Modal Shells: Pause, Load, Guide Codex, Settings, Command Palette, Death, PWA, Queue, Merchant, Item Sheet, RYOD Forge, Loading */
+    #pause-modal .pause-card,
+    #load-modal .load-card,
+    #guide-modal .guide-card,
+    #pwa-modal .pwa-card,
+    #queue-modal .queue-card,
+    #command-palette-modal .cmd-palette-card,
+    #death-modal .death-panel,
+    #chronicle-sketch-modal .modal-card,
+    dialog.yasd-settings-dialog,
+    .w6-merchant-overlay,
+    #item-sheet,
+    #ryod-forge-modal .ryod-forge-card,
+    #loading-overlay .loading-emblem-card,
+    #hud-panels-popover,
+    #action-more-popover,
+    #quick-volume-popover {
+        background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+        background-color: var(--realm-surface-bg, #14171d);
+        border: 1px solid var(--ui-bevel-outer);
+        box-shadow:
+            0 24px 64px rgba(0, 0, 0, 0.90),
+            inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    #guide-modal .guide-card,
+    #pwa-modal .pwa-card,
+    #queue-modal .queue-card,
+    #ryod-forge-modal .ryod-forge-card,
+    #loading-overlay .loading-emblem-card,
+    #chronicle-sketch-modal .modal-card,
+    dialog.yasd-settings-dialog .yasd-settings-shell {
+        position: relative;
+    }
+
+    :is(#pause-modal .pause-card, #load-modal .load-card, #guide-modal .guide-card, #pwa-modal .pwa-card, #queue-modal .queue-card, #command-palette-modal .cmd-palette-card, #chronicle-sketch-modal .modal-card, #terminal-container .terminal-card, #ryod-forge-modal .ryod-forge-card, .w6-merchant-overlay, #item-sheet, dialog.yasd-settings-dialog .yasd-settings-shell)::before,
+    #death-modal .death-panel::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 16px;
+        right: 16px;
+        height: 2px;
+        background: var(--ui-crown-line);
+        pointer-events: none;
+        z-index: 4;
+        animation: ui-crown-breath 5.0s ease-in-out infinite alternate;
+    }
+
+    .modal-crest-badge,
+    .cmd-compendium-crest {
+        animation: ui-crest-breath 4.8s ease-in-out infinite alternate;
+    }
+
+    #death-modal .death-title {
+        animation: ui-crest-breath 4.2s ease-in-out infinite alternate;
+    }
+
+    #guide-modal .guide-header,
+    #death-modal .death-header,
+    dialog.yasd-settings-dialog .yasd-settings-hdr,
+    #command-palette-modal .cmd-palette-header {
+        background-image: var(--ui-header-bg);
+        border-bottom: 1px solid color-mix(in oklab, var(--ui-bevel-outer) 48%, transparent);
+        box-shadow: inset 0 1px 0 var(--ui-bevel-inner);
+    }
+
+    #guide-modal .guide-tab,
+    #death-modal .death-tab,
+    #command-palette-modal .cmd-cat-pill,
+    #item-sheet .item-sheet-tab,
+    #guide-modal .guide-realm-pill {
+        position: relative;
+        overflow: hidden;
+        background-image: var(--ui-keycap-bg);
+        border-color: color-mix(in oklab, var(--ui-bevel-outer) 36%, transparent);
+    }
+
+    #guide-modal .guide-tab.active,
+    #death-modal .death-tab.active,
+    #command-palette-modal .cmd-cat-pill.active,
+    #item-sheet .item-sheet-tab.active,
+    #guide-modal .guide-realm-pill.active {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+        color: var(--realm-accent-bright, var(--brass-bright));
+        box-shadow: inset 0 -2px 0 var(--realm-crest-color, var(--brass-bright));
+    }
+
+    :is(#guide-modal .guide-tab, #death-modal .death-tab, #command-palette-modal .cmd-cat-pill, #item-sheet .item-sheet-tab).active::after {
+        content: '';
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        bottom: 0;
+        height: 2px;
+        background: var(--realm-crest-color, var(--brass-bright));
+        pointer-events: none;
+        animation: ui-rim-breath 2.8s ease-in-out infinite alternate;
+    }
+
+    #guide-modal .guide-realm-pill.active::after {
+        content: '';
+        position: absolute;
+        top: 4px;
+        bottom: 4px;
+        left: 0;
+        width: 3px;
+        border-radius: 0 2px 2px 0;
+        background: var(--realm-crest-color, var(--brass-bright));
+        pointer-events: none;
+        animation: ui-bar-breath 2.6s ease-in-out infinite alternate;
+    }
+
+    .birth-review-btn-primary {
+        position: relative;
+        overflow: hidden;
+    }
+
+    .birth-review-btn-primary::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 1px var(--realm-crest-color, var(--brass-bright)), inset 0 0 14px var(--ui-pulse-glow);
+        animation: ui-rim-breath 3.0s ease-in-out infinite alternate;
+    }
+
+    .birth-review-btn-primary::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 42%;
+        background: linear-gradient(106deg, transparent 0%, rgba(255, 240, 190, 0.24) 50%, transparent 100%);
+        transform: translate3d(-160%, 0, 0);
+        animation: menu-cta-sheen 5.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+        pointer-events: none;
+    }
+
+    .item-sheet-badge.buc-blessed { animation: status-pill-breath 3.4s ease-in-out infinite alternate; }
+    .item-sheet-badge.buc-cursed { animation: status-pill-breath 2.2s ease-in-out infinite alternate; }
+
+    #ryod-forge-modal .ryod-blitz-card,
+    #ryod-forge-modal .ryod-surprise-card {
+        position: relative;
+        overflow: hidden;
+    }
+
+    #ryod-forge-modal :is(.ryod-blitz-card, .ryod-surprise-card)::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 38%;
+        background: linear-gradient(108deg, transparent 0%, var(--ui-sheen-sweep) 50%, transparent 100%);
+        transform: translate3d(-160%, 0, 0);
+        animation: menu-cta-sheen 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+        pointer-events: none;
+    }
+
+    /* Native Top-Layer Dialog & Popover Entry/Exit Transitions (animate-to-from-top-layer) */
+    dialog.yasd-native-dialog,
+    dialog.yasd-settings-dialog,
+    #item-sheet,
+    #hud-panels-popover,
+    #action-more-popover,
+    #quick-volume-popover {
+        opacity: 0;
+        transition-property: opacity, transform, display, overlay;
+        transition-duration: 0.18s;
+        transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+        transition-behavior: allow-discrete;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        dialog.yasd-native-dialog,
+        dialog.yasd-settings-dialog,
+        #item-sheet,
+        #hud-panels-popover,
+        #action-more-popover,
+        #quick-volume-popover {
+            transform: translateY(6px) scale(0.985);
+        }
+    }
+
+    :is(dialog.yasd-native-dialog, dialog.yasd-settings-dialog, #item-sheet)[open]:not(.hidden),
+    :is(#hud-panels-popover, #action-more-popover, #quick-volume-popover):is(:popover-open, .\:popover-open) {
+        opacity: 1;
+        @starting-style {
+            opacity: 0;
+        }
+        @media (prefers-reduced-motion: no-preference) {
+            transform: translateY(0) scale(1);
+            @starting-style {
+                transform: translateY(6px) scale(0.985);
+            }
+        }
+    }
+
+    dialog.yasd-native-dialog::backdrop,
+    dialog.yasd-settings-dialog::backdrop {
+        background-color: rgba(7, 10, 16, 0);
+        transition-property: background-color, display, overlay;
+        transition-duration: 0.18s;
+        transition-timing-function: ease-out;
+        transition-behavior: allow-discrete;
+    }
+
+    :is(dialog.yasd-native-dialog, dialog.yasd-settings-dialog)[open]::backdrop {
+        background-color: rgba(7, 10, 16, 0.78);
+        @starting-style {
+            background-color: rgba(7, 10, 16, 0);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        dialog.yasd-native-dialog,
+        dialog.yasd-settings-dialog,
+        #item-sheet,
+        #hud-panels-popover,
+        #action-more-popover,
+        #quick-volume-popover,
+        dialog.yasd-native-dialog::backdrop,
+        dialog.yasd-settings-dialog::backdrop {
+            transition-duration: 0.09s;
+        }
+    }
+
+    dialog.yasd-settings-dialog {
+        height: fit-content;
+        max-height: 92dvh;
+        overflow-y: auto;
+    }
+
+    dialog.yasd-settings-dialog .yasd-settings-shell {
+        width: 100%;
+    }
+
+    /* Preserve solid gold stop for Settings CTA contrast measurement */
+    dialog.yasd-settings-dialog .btn-gold {
+        background-color: #d4af52;
+        background-image: linear-gradient(180deg, #e5c368 0%, #cfa13a 100%);
+        color: #12151a;
+    }
+
+    .w6-merchant-item {
+        background-image: var(--ui-keycap-bg);
+        border-color: color-mix(in oklab, var(--ui-bevel-outer) 42%, transparent);
+    }
+
+    .w6-merchant-item:hover {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+    }
+
+    .action-more-realm-section {
+        border-color: color-mix(in oklab, var(--realm-crest-color, var(--brass-accent)) 52%, transparent);
+        box-shadow: inset 0 1px 0 rgba(255, 232, 170, 0.08);
+    }
+
+    .action-more-item.is-realm-exclusive,
+    .cmd-row.is-realm-exclusive,
+    .item-sheet-card.is-selected {
+        position: relative;
+        overflow: hidden;
+        background-image: linear-gradient(180deg, rgba(212, 175, 82, 0.14) 0%, rgba(28, 33, 44, 0.94) 100%);
+        border-color: color-mix(in oklab, var(--realm-crest-color, var(--brass-accent)) 48%, transparent);
+    }
+
+    :is(.action-more-item.is-realm-exclusive, .cmd-row.is-realm-exclusive, .item-sheet-card.is-selected)::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 1px var(--ui-pulse-rim);
+        animation: ui-rim-breath 3.2s ease-in-out infinite alternate;
+    }
+
+    .action-more-item.is-realm-exclusive:hover,
+    .cmd-row.is-realm-exclusive:hover,
+    .item-sheet-card:hover {
+        background-image: var(--ui-keycap-hover);
+        border-color: var(--realm-crest-color, var(--brass-bright));
+    }
+}
+
+@layer overrides {
+    @media (forced-colors: active) {
+        #terminal-container .terminal-viewport::after,
+        #char-panel :is(#hp-fill, #sp-fill, #exp-fill) .vial-fluid-canvas,
+        #char-panel .vial-glass-gloss::after,
+        #char-panel.low-hp-warning::before,
+        #main-menu-overlay .realm-pill-btn::before,
+        #main-menu-overlay .realm-pill-btn::after,
+        .menu-option-btn::before,
+        .menu-option-btn::after,
+        .btn-gold::after,
+        .permadeath-pill::after {
+            display: none;
+        }
+        #app-container :is(#char-panel, #minimap-container, #message-feed-window, #chronicle-window, #touch-controls, #action-bar, #hud-footer, #top-right-bar, .main-menu-card, .terminal-card) {
+            background-image: none;
+            box-shadow: none;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        #char-panel :is(#hp-fill, #sp-fill, #exp-fill)::after,
+        #char-panel .vial-glass-gloss::after,
+        #main-menu-overlay .realm-pill-btn::before,
+        #main-menu-overlay .realm-pill-btn::after,
+        .menu-option-btn::before,
+        .menu-option-btn.btn-primary-cta::before,
+        .menu-option-btn.btn-primary-cta::after,
+        .btn-gold::after,
+        #btn-menu-daily-seed::after,
+        #realm-selector-modal .rc-resume-pill::after,
+        #action-bar #btn-hero-action::after,
+        #top-right-bar #daily-seed-trophy::after {
+            animation-duration: 18s;
+        }
+    }
+
+    html.yasd-reduced-motion :is(
+        #main-menu-overlay .main-menu-card,
+        #main-menu-overlay .menu-dossier-card,
+        #realm-selector-modal .rc-collector-card,
+        #char-panel .char-panel-header,
+        #message-feed-window .message-feed-header,
+        #minimap-container .minimap-header,
+        #chronicle-window .chronicle-header,
+        .prompt-mirror-header,
+        #pause-modal .pause-card,
+        #load-modal .load-card,
+        #guide-modal .guide-card,
+        #pwa-modal .pwa-card,
+        #queue-modal .queue-card,
+        #command-palette-modal .cmd-palette-card,
+        #chronicle-sketch-modal .modal-card,
+        #terminal-container .terminal-card,
+        #ryod-forge-modal .ryod-forge-card,
+        .w6-merchant-overlay,
+        #item-sheet,
+        dialog.yasd-settings-dialog .yasd-settings-shell,
+        #char-panel.low-hp-warning,
+        #main-menu-overlay .realm-pill-btn,
+        .menu-option-btn,
+        .menu-option-btn.btn-primary-cta,
+        .birth-review-btn-primary,
+        #action-bar #btn-hero-action
+    )::before,
+    html.yasd-reduced-motion :is(
+        #main-menu-overlay .realm-pill-btn,
+        .menu-option-btn.btn-primary-cta,
+        .permadeath-pill,
+        #btn-menu-daily-seed,
+        #realm-selector-modal .rc-resume-pill,
+        .btn-gold,
+        #char-panel .vial-glass-gloss,
+        #action-bar #btn-hero-action,
+        #action-bar #btn-explore.active,
+        #action-bar #btn-run-toggle.active,
+        #top-right-bar #daily-seed-trophy,
+        #touch-controls #dpad-center,
+        #directional-aim-rosette .rosette-center,
+        .w6-threat-hp-fill,
+        #inspect-popover-hp-fill,
+        .loading-progress-fill,
+        .chronicle-sketch-progress-fill,
+        #death-modal .death-panel,
+        #guide-modal .guide-tab.active,
+        #death-modal .death-tab.active,
+        #command-palette-modal .cmd-cat-pill.active,
+        #item-sheet .item-sheet-tab.active,
+        #guide-modal .guide-realm-pill.active,
+        .birth-review-btn-primary,
+        #ryod-forge-modal .ryod-blitz-card,
+        #ryod-forge-modal .ryod-surprise-card,
+        .action-more-item.is-realm-exclusive,
+        .cmd-row.is-realm-exclusive,
+        .item-sheet-card.is-selected
+    )::after,
+    html.yasd-reduced-motion #char-panel :is(#hp-fill, #sp-fill, #exp-fill)::after,
+    html.yasd-reduced-motion #main-menu-overlay .main-menu-logo-primary,
+    html.yasd-reduced-motion #main-menu-overlay .menu-engine-pill,
+    html.yasd-reduced-motion .menu-option-btn .menu-bullet,
+    html.yasd-reduced-motion #realm-selector-modal .rc-card-index-pill,
+    html.yasd-reduced-motion .modal-crest-badge,
+    html.yasd-reduced-motion .cmd-compendium-crest,
+    html.yasd-reduced-motion #death-modal .death-title,
+    html.yasd-reduced-motion #char-panel .char-realm-crest,
+    html.yasd-reduced-motion #char-panel .char-status-pill,
+    html.yasd-reduced-motion #hud-footer #footer-light,
+    html.yasd-reduced-motion #hud-footer #footer-stairs-hint,
+    html.yasd-reduced-motion #hud-footer #footer-target,
+    html.yasd-reduced-motion #top-right-bar #ping-badge,
+    html.yasd-reduced-motion #message-feed-window #msg-more-indicator,
+    html.yasd-reduced-motion #chronicle-window .chronicle-vocal-pill,
+    html.yasd-reduced-motion .w6-surv-badge,
+    html.yasd-reduced-motion .item-sheet-badge {
+        animation: none;
+    }
+}

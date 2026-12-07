@@ -59,11 +59,11 @@
             const actions = [
                 { id: 'look', label: 'Look', key: keyFor('look', 'l') },
                 { id: 'target', label: 'Target', key: (r === 'silq' ? '*' : keyFor('target', '*')) },
-                { id: 'fire', label: 'Fire at', key: (r === 'silq' ? 'f' : keyFor('fire', 'f')) },
-                { id: 'throw', label: 'Throw at', key: (r === 'silq' ? 't' : keyFor('throw', 'v')) }
+                { id: 'fire', label: 'Fire at', key: keyFor('fire', 'f') },
+                { id: 'throw', label: 'Throw at', key: keyFor('throw', 'v') }
             ];
             if (r === 'silq') actions.push({ id: 'song', label: 'Song at', key: 's' });
-            else if (r === 'frogcomposband' || r === 'hengband') { actions.push({ id: 'cast', label: 'Cast at', key: 'm' }, { id: 'power', label: 'Power at', key: 'U' }); }
+            else if (r === 'frogcomposband' || r === 'hengband') actions.push({ id: 'cast', label: 'Cast at', key: 'm' }, { id: 'power', label: 'Power at', key: 'U' });
             else if (r !== 'brogue' && r !== 'rogue') actions.push({ id: 'cast', label: 'Cast at', key: keyFor('cast', 'm') });
             if (r === 'dcss' || r === 'brogue') actions.push({ id: 'examine', label: 'Examine', key: 'x' });
             else if (r !== 'rogue') actions.push({ id: 'recall', label: 'Recall', key: '/' });
@@ -73,14 +73,15 @@
         if (type === 'door') {
             const acts = [{ id: 'open', label: 'Open', key: keyFor('open', 'o') }, { id: 'close', label: 'Close', key: keyFor('close', 'c') }];
             if (r !== 'brogue' && r !== 'rogue') acts.push({ id: 'bash', label: 'Bash', key: (r === 'silq' ? 'b' : keyFor('bash', 'B')) });
-            if (r !== 'brogue') acts.push({ id: 'disarm', label: 'Disarm', key: keyFor('disarm', 'D') });
+            if (r !== 'brogue' && r !== 'rogue') acts.push({ id: 'disarm', label: 'Disarm', key: keyFor('disarm', 'D') });
             return acts;
         }
-        if (type === 'trap') return [{ id: 'disarm', label: 'Disarm', key: keyFor('disarm', 'D') }];
+        if (type === 'trap') return (r === 'brogue' || r === 'rogue') ? [{ id: 'look', label: 'Inspect Trap', key: r === 'rogue' ? '^' : 'x' }] : [{ id: 'disarm', label: 'Disarm', key: keyFor('disarm', 'D') }];
         if (type === 'rubble') return [{ id: 'tunnel', label: 'Tunnel', key: keyFor('tunnel', 'T') }, { id: 'alter', label: 'Alter', key: (r === 'silq' ? '/' : keyFor('alter', '+')) }];
         if (type === 'stair' || type === 'stairs' || type === 'staircase') return [{ id: 'stairs_up', label: 'Stairs Up', key: keyFor('stairs_up', '<') }, { id: 'stairs_down', label: 'Stairs Down', key: keyFor('stairs_down', '>') }];
         if (type === 'altar') {
-            if (r === 'dcss' || r === 'ryod') return [{ id: 'pray', label: 'Pray / Join God', key: 'p' }, { id: 'power', label: 'Divine Ability', key: 'a' }];
+            if (r === 'dcss') return [{ id: 'pray', label: 'Pray / Join God', key: 'p' }, { id: 'power', label: 'Divine Ability', key: 'a' }];
+            if (r === 'ryod') return [{ id: 'pray', label: 'Pray at Altar', key: 'p' }];
             if (r === 'brogue') return [{ id: 'pickup', label: 'Take from Altar', key: 'g' }];
             return [{ id: 'pray', label: 'Pray', key: '#pray' }, { id: 'offer', label: 'Offer Sacrifice', key: '#offer' }];
         }
@@ -185,6 +186,10 @@
                     else if (glyph && window.__app?.network?.sendKey) { window.__app.network.sendKey('/'); window.__app.network.sendKey(glyph); }
                     else window.chronicleManager?.inspectEntity?.(entity);
                     return;
+                }
+                const rx = String(realm || 'angband').toLowerCase();
+                if ((act.id === 'fire' || act.id === 'throw' || act.id === 'cast' || act.id === 'power') && entity && typeof entity.x === 'number' && typeof entity.y === 'number' && rx !== 'silq' && rx !== 'nethack') {
+                    window.__app?.network?.sendTargetXY?.(entity.x, entity.y);
                 }
                 if (d && typeof d.run === 'function') d.run({ verb: act.id, key: act.key, target: entity, x: entity.x, y: entity.y, glyph });
                 else if (act.key) ((typeof window !== 'undefined' && (window.__app?.network || window.network)) || null)?.sendKey?.(act.key);

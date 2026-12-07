@@ -278,7 +278,7 @@
             tips: [
                 { title: 'How to Safe-Test Potions & Scrolls', body: 'Once your pack is full around D:3–D:4, stand next to water (to extinguish Creeping Fire), away from items on the floor (so Incineration doesn\'t burn scrolls), and near stairs—then test Potions first (Strength & Life are always positive) followed by Scrolls.' },
                 { title: 'Strength Requirement Penalties', body: 'Every point of Strength below a weapon or armor\'s requirement imposes a harsh -2.5 level penalty to accuracy and defense. Each Scroll of Enchantment used on heavy gear both adds +1 AND lowers its Strength requirement by 1!' },
-                { title: 'Sneak Attacks & Shadow Sight', body: 'Every tile shows your stealth range as a dark shadow ring. Striking an unaware (wandering or sleeping) monster guarantees a <strong>3x damage Sneak Attack</strong> with 100% accuracy (6x with a Dagger)!' },
+                { title: 'Sneak Attacks & Shadow Sight', body: 'Every tile shows your stealth range as a dark shadow ring. Striking an unaware (wandering or sleeping) monster guarantees a <strong>3x damage Sneak Attack</strong> that never misses (6x with a Dagger)!' },
                 { title: 'Dealing with Corrosive Acid Mounds & Jellies', body: 'Never hit an Acid Mound or Acid Turret with your primary enchanted weapon or wearing your best armor—strip your armor (<kbd>R</kbd>) and throw darts or punch it barehanded so your gear never corrodes!' }
             ],
             statsAndMagic: {

@@ -479,7 +479,11 @@
             eSteps.push({ send: 'enter', expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: 'engrave-confirm' });
             return eSteps;
         }
-        if (vLower === 'explore' && r !== 'dcss' && r !== 'brogue') {
+        if (vLower === 'explore') {
+            if (r === 'angband' || r === 'dcss' || r === 'brogue') {
+                const nk = this.resolveVerbKey('explore', r);
+                if (nk && nk !== 'Alt+E') return [{ send: nk, expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: `${r}-explore` }];
+            }
             const expKey = intent.key || this.resolveVerbKey('explore', r) || 'Alt+E';
             return [{ send: expKey, clientAction: 'explore', desc: 'client-auto-explore' }];
         }
@@ -549,10 +553,11 @@
             ];
         }
         if (intent.verb === 'song') {
+            const songKey = this.resolveVerbKey('song', r) || 's';
             const songLetter = intent.spell || intent.song;
-            if (!songLetter) return [{ send: 's', expect: (model, fr) => !fr.ui.awaiting_command || model.isIdle || (fr.ui && fr.ui.overlay > 0), desc: 'open-song-menu' }];
+            if (!songLetter) return [{ send: songKey, expect: (model, fr) => !fr.ui.awaiting_command || model.isIdle || (fr.ui && fr.ui.overlay > 0), desc: 'open-song-menu' }];
             return [
-                { send: 's', expect: (model, fr) => !fr.ui.awaiting_command || (fr.ui && fr.ui.overlay > 0) || (model.prompt && model.prompt.kind === 'spell'), desc: 'open-song-menu' },
+                { send: songKey, expect: (model, fr) => !fr.ui.awaiting_command || (fr.ui && fr.ui.overlay > 0) || (model.prompt && model.prompt.kind === 'spell'), desc: 'open-song-menu' },
                 { send: songLetter, expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: `select-song:${songLetter}` }
             ];
         }
@@ -586,8 +591,9 @@
                     desc: 'open-cast'
                 }
             ];
-            if (intent.book) {
-                steps.push({ send: intent.book, expect: (model, fr) => Boolean((model.prompt && model.prompt.kind === 'spell') || (fr.ui && (!fr.ui.awaiting_command || fr.ui.overlay > 0))), desc: `select-book:${intent.book}` });
+            const bookLetter = intent.book || (intent.item ? (typeof intent.item === 'string' ? intent.item : (intent.item.letter || intent.item.label || (r === 'angband' && typeof intent.item.slot === 'number' ? getVanillaLetter(intent.item.slot) : null))) : null);
+            if (bookLetter) {
+                steps.push({ send: bookLetter, expect: (model, fr) => Boolean((model.prompt && model.prompt.kind === 'spell') || (fr.ui && (!fr.ui.awaiting_command || fr.ui.overlay > 0))), desc: `select-book:${bookLetter}` });
             }
             if (intent.spell) {
                 steps.push({ send: intent.spell, expect: (model, fr) => (intent.dir || intent.target) ? Boolean((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || !fr.ui.awaiting_command) : (model.isIdle || (fr.ui && fr.ui.more)), desc: `select-spell:${intent.spell}` });

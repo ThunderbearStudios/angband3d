@@ -25,29 +25,36 @@
         const r = String(realm || frame.realm || p.realm || 'angband').toLowerCase();
         const badges = [];
 
-        if (p.food !== undefined || p.nutrition !== undefined || p.hunger) {
-            const label = p.hunger ? String(p.hunger) : (Number(p.food ?? p.nutrition ?? 100) < 25 ? 'Hungry' : 'Fed');
+        if (p.food_status || p.hunger || p.food !== undefined || p.nutrition !== undefined) {
+            const label = (p.food_status || p.hunger) ? String(p.food_status || p.hunger) : (Number(p.food ?? p.nutrition ?? 100) < 25 ? 'Hungry' : 'Fed');
             badges.push({ k: 'food', label: label, tone: /starv|faint|weak|hungry/i.test(label) ? 'warn' : 'ok' });
         }
 
         if (r === 'silq') {
-            if (p.song || p.active_song) badges.push({ k: 'song', label: `♫ ${p.song || p.active_song}`, tone: 'arc' });
-            if (p.voice !== undefined) badges.push({ k: 'voice', label: `Vo ${p.voice}`, tone: 'info' });
+            const song = p.song_name || p.song || p.active_song;
+            if (song && Number(song) !== 100) badges.push({ k: 'song', label: `♫ ${song}`, tone: 'arc' });
+            const voice = p.voice !== undefined ? p.voice : p.sp;
+            if (voice !== undefined) badges.push({ k: 'voice', label: `Vo ${voice}`, tone: 'info' });
             if (p.stealth !== undefined) badges.push({ k: 'stl', label: `Stl ${p.stealth}`, tone: 'ok' });
         } else if (r === 'dcss') {
-            if (p.god || p.religion) badges.push({ k: 'god', label: `${p.god || p.religion}${p.piety ? ' ★' + p.piety : ''}`, tone: 'arc' });
+            const god = p.god || p.deity || p.religion;
+            const piety = p.piety_stars !== undefined ? p.piety_stars : p.piety;
+            if (god && !/^none$/i.test(god)) badges.push({ k: 'god', label: `${god}${piety !== undefined && piety !== '' ? ' ★' + piety : ''}`, tone: 'arc' });
             if (p.contam) badges.push({ k: 'contam', label: `Contam ${p.contam}`, tone: 'warn' });
         } else if (r === 'nethack') {
-            if (p.alignment) badges.push({ k: 'align', label: String(p.alignment), tone: 'info' });
+            const align = p.alignment || p.align;
+            if (align) badges.push({ k: 'align', label: String(align), tone: 'info' });
             if (p.luck !== undefined) badges.push({ k: 'luck', label: `Luck ${p.luck}`, tone: p.luck < 0 ? 'warn' : 'ok' });
-            if (p.encumbrance || p.burden) badges.push({ k: 'enc', label: String(p.encumbrance || p.burden), tone: 'warn' });
+            const enc = p.encumbrance || p.burden;
+            if (enc && !/^unencumbered$/i.test(String(enc))) badges.push({ k: 'enc', label: String(enc), tone: 'warn' });
         } else if (r === 'hengband' || r === 'frogcomposband') {
             if (p.virtue || p.karma !== undefined) badges.push({ k: 'karma', label: String(p.virtue || `Karma ${p.karma}`), tone: 'info' });
             if (p.mimic_form || p.shape) badges.push({ k: 'form', label: String(p.mimic_form || p.shape), tone: 'arc' });
         } else if (r === 'ryod') {
             if (p.floor_curse || p.curse) badges.push({ k: 'curse', label: String(p.floor_curse || p.curse), tone: 'warn' });
         } else if (r === 'brogue') {
-            if (p.light !== undefined) badges.push({ k: 'light', label: `Lit ${p.light}`, tone: 'info' });
+            const lit = p.light !== undefined ? p.light : p.cur_light;
+            if (lit !== undefined) badges.push({ k: 'light', label: `Lit ${lit}`, tone: 'info' });
         }
 
         const lightVal = p.cur_light !== undefined ? p.cur_light : p.light;

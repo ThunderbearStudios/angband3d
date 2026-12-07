@@ -1,0 +1,185 @@
+{
+  "wave": "2_FULL_9REALM_BESTIARY",
+  "status": "COMPLETE_VERIFIED",
+  "closing_balance_verified": 654,
+  "coverage": {
+    "wave1a_upgraded": [
+      "skeleton_knight.glb",
+      "ogre.glb",
+      "balrog_lord.glb"
+    ],
+    "wave2_completed_models": 76,
+    "wave2a_bipeds": 20,
+    "wave2b_quadrupeds": 14,
+    "wave2c_aberrations_avians_dragons": 27,
+    "wave2d_uniques_and_heroes": 15,
+    "guard_candidate_promoted": true
+  },
+  "ci_and_disk_constraints": {
+    "disk_ceiling_mb": 250,
+    "current_disk_after_wave7b_headroom_mb": 235.88,
+    "projected_disk_after_waves_2abc_mb": 244.5,
+    "dragon_glb_max_kb": 450,
+    "skull_glb_max_kb": 1536,
+    "base_tex_policy": "--max-tex-dim 512 --base-tex-format JPEG (+ 512px KTX2 sidecars via optimize_wave6b_glbs.js for >=2MB VRAM)",
+    "archive_mirror_required": [
+      "wolf.glb", "husky.glb", "hellhound.glb", "shiba.glb", "werewolf.glb",
+      "bear.glb", "bear_armored.glb", "MountainLion.glb", "Dragon.glb", "hydra.glb",
+      "cockatrice.glb", "naga.glb", "lizard.glb", "Owl.glb", "Parrot.glb",
+      "Flamingo.glb", "Stork.glb", "floating_eye.glb", "zombie_model.glb",
+      "centipede.glb", "beetle.glb", "worm_mass.glb", "jelly_ooze.glb",
+      "vortex_elemental.glb", "treeman.glb", "aquatic.glb", "kraken.glb",
+      "mushroom_cluster.glb", "Skull.glb", "Fox.glb", "frog.glb"
+    ],
+    "wave4b_meshopt_required": [
+      "balrog.glb", "minotaur.glb", "centaur.glb",
+      "corvid_raptor.glb", "feline_predator.glb", "mumak.glb"
+    ],
+    "preserve_anim_clip_contracts": {
+      "zombie_model.glb": "must keep Walk_InPlace clip matching /InPlace/i",
+      "frost_construct.glb": "must keep lowercase walk clip"
+    }
+  },
+  "waves": [
+    {
+      "id": "wave2a_humanoid_bipeds",
+      "title": "Wave 2A — Core Humanoid & Dungeon Bipeds (20 rigged models)",
+      "count": 20,
+      "credits_per_model": 29,
+      "total_credits": 580,
+      "pipeline": "image-generator T-pose ref -> image_to_3d (meshy-t2.5 5 + meshy-n1 10) -> rig_model (biped 5) -> animate_model x3 (0 Idle, 4 Attack, 8 Dead = 9) -> yasd_ingest --preserve-rig --max-tex-dim 512 --base-tex-format JPEG -> meshopt_encode_glb",
+      "models": [
+        { "file": "goblin.glb", "role": "Cavern Goblin Raider", "realms": ["angband", "dcss", "brogue", "hengband"], "credits": 29 },
+        { "file": "hobgoblin.glb", "role": "Iron-Shod Hobgoblin Enforcer", "realms": ["dcss", "rogue", "angband"], "credits": 29 },
+        { "file": "kobold.glb", "role": "Scaled Torch-Carrying Kobold", "realms": ["dcss", "angband", "nethack", "hengband"], "credits": 29 },
+        { "file": "orc.glb", "role": "First-Age Black-Mail Orc Warrior", "realms": ["angband", "silq", "rogue", "hengband"], "credits": 29 },
+        { "file": "orc_female.glb", "role": "Obsidian-Shield Orc Skirmisher", "realms": ["angband", "silq", "frogcomposband"], "credits": 29 },
+        { "file": "gnoll.glb", "role": "Hyena-Headed Gnoll Marauder", "realms": ["dcss", "nethack", "angband"], "credits": 29 },
+        { "file": "lizardfolk.glb", "role": "Crested Draconian / Lizardfolk Lancer", "realms": ["dcss", "nethack", "frogcomposband"], "credits": 29 },
+        { "file": "troll.glb", "role": "Mountain Stone-Skin Olog Troll", "realms": ["angband", "silq", "rogue", "hengband"], "credits": 29 },
+        { "file": "cyclop.glb", "role": "One-Eyed Brute Cyclops", "realms": ["angband", "dcss", "hengband"], "credits": 29 },
+        { "file": "YetiSmall.glb", "role": "Frost-Bound Cavern Yeti", "realms": ["rogue", "angband", "nethack"], "credits": 29 },
+        { "file": "skeleton_warrior.glb", "role": "Barrow-Risen Skeleton Spearman", "realms": ["angband", "silq", "nethack", "hengband"], "credits": 29 },
+        { "file": "zombie_model.glb", "role": "Plague-Wrapped Barrow Ghoul / Mewlip", "realms": ["angband", "silq", "rogue", "hengband"], "credits": 29, "archive_mirror": true, "clip_note": "InPlace walk" },
+        { "file": "GhostArmature.glb", "role": "Shrouded Oathwraith Spectre", "realms": ["angband", "silq", "rogue", "hengband"], "credits": 29 },
+        { "file": "frost_construct.glb", "role": "Crystalline Ice Construct", "realms": ["rogue", "angband", "dcss"], "credits": 29, "clip_note": "walk" },
+        { "file": "stone_golem.glb", "role": "Runed Basalt Vault Golem", "realms": ["angband", "silq", "nethack", "brogue"], "credits": 29 },
+        { "file": "treeman.glb", "role": "Gnarled Heartwood Huorn Treant", "realms": ["angband", "silq", "dcss"], "credits": 29, "archive_mirror": true },
+        { "file": "werewolf.glb", "role": "Cursed Lycanthrope Draugluin Hound-Man", "realms": ["silq", "angband", "nethack"], "credits": 29, "archive_mirror": true },
+        { "file": "GodAnubis_Art.glb", "role": "Dread Arch-Lich / Abyssal Prince", "realms": ["angband", "silq", "dcss"], "credits": 29 },
+        { "file": "minotaur.glb", "role": "Horned Labyrinth Minotaur Warlord", "realms": ["dcss", "nethack", "angband"], "credits": 29, "wave4b_meshopt": true },
+        { "file": "balrog.glb", "role": "Ashen Arch-Fiend (Wave 4B Archive Model)", "realms": ["angband", "dcss"], "credits": 29, "wave4b_meshopt": true }
+      ]
+    },
+    {
+      "id": "wave2b_quadruped_beasts",
+      "title": "Wave 2B — Quadruped Beasts, Hounds & Mounts (14 rigged models)",
+      "count": 14,
+      "credits_per_model": 29,
+      "total_credits": 406,
+      "pipeline": "image-generator quadruped side-3/4 ref -> image_to_3d (meshy-t2.5 5 + meshy-n1 10) -> rig_model (quadruped 5) -> animate_model x3 (quadruped Idle/Attack-or-Alert/Dead = 9) -> yasd_ingest --preserve-rig --max-tex-dim 512 --base-tex-format JPEG -> meshopt_encode_glb",
+      "models": [
+        { "file": "wolf.glb", "role": "Dire Timber Wolf / Carcharoth Warg", "realms": ["angband", "silq", "nethack", "hengband"], "credits": 29, "archive_mirror": true, "anim_ids": [1251, 1249, 1250] },
+        { "file": "husky.glb", "role": "Loyal Watchdog Hound", "realms": ["nethack", "angband", "hengband"], "credits": 29, "archive_mirror": true, "anim_ids": [1104, 1096, 1108] },
+        { "file": "hellhound.glb", "role": "Brimstone Hell Hound", "realms": ["nethack", "angband", "dcss"], "credits": 29, "archive_mirror": true, "anim_ids": [1251, 1249, 1250] },
+        { "file": "shiba.glb", "role": "Steadfast Shiba Companion Pup", "realms": ["nethack", "hengband"], "credits": 29, "archive_mirror": true, "anim_ids": [1104, 1096, 1108] },
+        { "file": "Fox.glb", "role": "Russet Wild Fox / Kitsune", "realms": ["nethack", "hengband"], "credits": 29, "archive_mirror": true, "anim_ids": [1146, 1149, 1151] },
+        { "file": "bear.glb", "role": "Grizzly Cave Bear", "realms": ["angband", "dcss", "hengband"], "credits": 29, "archive_mirror": true, "anim_ids": [1251, 1249, 1250] },
+        { "file": "bear_armored.glb", "role": "Iron-Plated War Bear", "realms": ["dcss", "angband"], "credits": 29, "archive_mirror": true, "anim_ids": [1251, 1249, 1250] },
+        { "file": "MountainLion.glb", "role": "Dungeon Panther / Cougar", "realms": ["nethack", "angband", "dcss"], "credits": 29, "archive_mirror": true, "anim_ids": [1182, 1192, 1180] },
+        { "file": "feline_predator.glb", "role": "Shadow Sabre-Cat Stalker", "realms": ["nethack", "hengband", "dcss"], "credits": 29, "wave4b_meshopt": true, "anim_ids": [1182, 1192, 1180] },
+        { "file": "horse_mount.glb", "role": "Armored Warhorse / Unicorn Steed", "realms": ["nethack", "rogue", "hengband"], "credits": 29, "anim_ids": [1155, 1157, 1065] },
+        { "file": "centaur.glb", "role": "Barded Centaur Bowman", "realms": ["dcss", "rogue", "angband"], "credits": 29, "wave4b_meshopt": true },
+        { "file": "mumak.glb", "role": "Towering War Mumak / Oliphaunt", "realms": ["angband", "frogcomposband"], "credits": 29, "wave4b_meshopt": true },
+        { "file": "scp939.glb", "role": "Crimson subterranean stalker", "realms": ["angband", "silq", "dcss"], "credits": 29, "anim_ids": [1251, 1249, 1250] },
+        { "file": "lizard.glb", "role": "Spiny Basilisk / Cave Salamander", "realms": ["frogcomposband", "dcss", "nethack"], "credits": 29, "archive_mirror": true }
+      ]
+    },
+    {
+      "id": "wave2c_dragons_avians_aberrations",
+      "title": "Wave 2C — Dragons, Avians, Serpents, Arachnids & Aberrations (27 models)",
+      "count": 27,
+      "credits_per_model": "15 (Dragon.glb Hero Boss 30)",
+      "total_credits": 420,
+      "pipeline": "image-generator crisp ref -> image_to_3d (meshy-t2.5 5 + meshy-n1 10; Dragon.glb meshy-7.1 20 + meshy-7 10) -> yasd_ingest --max-tex-dim 512 --base-tex-format JPEG -> meshopt_encode_glb",
+      "models": [
+        { "file": "Dragon.glb", "role": "Winged Ancient Wyrm / Ancalagon Boss", "realms": ["all"], "credits": 30, "archive_mirror": true, "max_kb": 450 },
+        { "file": "hydra.glb", "role": "Multi-Headed Lernaean Hydra", "realms": ["dcss", "angband", "hengband"], "credits": 15, "archive_mirror": true },
+        { "file": "kraken.glb", "role": "Deep-Water Kraken Horror", "realms": ["brogue", "dcss", "angband"], "credits": 15, "archive_mirror": true },
+        { "file": "naga.glb", "role": "Coiled Naga Spellblade / Medusa", "realms": ["nethack", "dcss", "rogue", "hengband"], "credits": 15, "archive_mirror": true },
+        { "file": "snake.glb", "role": "Coiled Venomous Pit Viper", "realms": ["dcss", "rogue", "hengband"], "credits": 15 },
+        { "file": "cockatrice.glb", "role": "Petrifying Scaled Cockatrice", "realms": ["nethack", "angband"], "credits": 15, "archive_mirror": true },
+        { "file": "Owl.glb", "role": "Winged Tengu / Horned War-Owl", "realms": ["hengband", "dcss", "rogue"], "credits": 15, "archive_mirror": true },
+        { "file": "Parrot.glb", "role": "Jungle Dungeon Parrot", "realms": ["hengband", "frogcomposband"], "credits": 15, "archive_mirror": true },
+        { "file": "Flamingo.glb", "role": "Crested Cave Crane / Flamingo", "realms": ["frogcomposband", "hengband"], "credits": 15, "archive_mirror": true },
+        { "file": "Stork.glb", "role": "Flightless Emu / Terror Bird", "realms": ["rogue", "frogcomposband"], "credits": 15, "archive_mirror": true },
+        { "file": "corvid_raptor.glb", "role": "Grimhawk / Crebain Shadow Crow", "realms": ["silq", "rogue", "angband"], "credits": 15, "wave4b_meshopt": true },
+        { "file": "bat.glb", "role": "Fanged Vampire Winged Bat", "realms": ["silq", "rogue", "angband", "hengband"], "credits": 15 },
+        { "file": "wasp.glb", "role": "Chitinous Giant Wasp / Killer Bee", "realms": ["nethack", "angband", "hengband"], "credits": 15 },
+        { "file": "ant.glb", "role": "Mandible Soldier Ant", "realms": ["nethack", "angband", "hengband"], "credits": 15 },
+        { "file": "beetle.glb", "role": "Iridescent Carapace Killer Beetle", "realms": ["dcss", "nethack", "angband"], "credits": 15, "archive_mirror": true },
+        { "file": "centipede.glb", "role": "Armored Dungeon Centipede", "realms": ["angband", "hengband"], "credits": 15, "archive_mirror": true },
+        { "file": "scorpion.glb", "role": "Barbed Rust Monster / Scorpion", "realms": ["nethack", "angband"], "credits": 15 },
+        { "file": "giant_spider.glb", "role": "Ungoliant Brood Giant Spider", "realms": ["silq", "angband", "hengband"], "credits": 15 },
+        { "file": "worm_mass.glb", "role": "Coiling Purple / Underworm Mass", "realms": ["nethack", "brogue", "angband"], "credits": 15, "archive_mirror": true },
+        { "file": "floating_eye.glb", "role": "Orbed Beholder / Shining Eye of Devastation", "realms": ["nethack", "dcss", "angband"], "credits": 15, "archive_mirror": true },
+        { "file": "Skull.glb", "role": "Runed Necrotic Floating Skull", "realms": ["angband", "silq", "nethack"], "credits": 15, "archive_mirror": true, "max_kb": 1536 },
+        { "file": "jelly_ooze.glb", "role": "Translucent Toxic Acid Ooze Mound", "realms": ["nethack", "dcss", "brogue"], "credits": 15, "archive_mirror": true },
+        { "file": "vortex_elemental.glb", "role": "Swirling Arcane Energy Vortex / Wisp", "realms": ["brogue", "angband", "hengband"], "credits": 15, "archive_mirror": true },
+        { "file": "quylthulg.glb", "role": "Fleshy Pulsing Bloat / Quylthulg", "realms": ["angband", "brogue"], "credits": 15 },
+        { "file": "aquatic.glb", "role": "Bog Horror / Swamp Eel Beast", "realms": ["brogue", "rogue"], "credits": 15, "archive_mirror": true },
+        { "file": "frog.glb", "role": "Kappa / Blink Toad", "realms": ["hengband", "dcss", "frogcomposband"], "credits": 15, "archive_mirror": true },
+        { "file": "mushroom_cluster.glb", "role": "Luminous Shrieker Mushroom Patch", "realms": ["nethack", "dcss", "angband"], "credits": 15, "archive_mirror": true }
+      ]
+    },
+    {
+      "id": "wave2d_optional_uniques_and_npcs",
+      "title": "Wave 2D (Optional Stretch) — Realm-Exclusive Iconic Uniques, Root Monsters & Town Heroes (17 models)",
+      "count": 17,
+      "total_credits": 522,
+      "pipeline": "Optional realm signature upgrades using remaining 1,252 credits",
+      "models": [
+        { "file": "Imp.glb", "role": "Winged Brimstone Imp", "credits": 29 },
+        { "file": "Puglin.glb", "role": "Vault Monkey / Smeagol Wretch", "credits": 29 },
+        { "file": "morgoth.glb", "role": "Morgoth Bauglir, Iron Crowned Titan", "realms": ["angband", "silq"], "credits": 44 },
+        { "file": "sauron.glb", "role": "Sauron the Deceiver", "realms": ["angband", "silq"], "credits": 29 },
+        { "file": "witch_king.glb", "role": "Witch-King of Angmar Ringwraith", "realms": ["angband"], "credits": 29 },
+        { "file": "minotaur_lord.glb", "role": "Asterion & Labyrinth Minotaur (dedicated glTF)", "realms": ["dcss", "nethack"], "credits": 29 },
+        { "file": "mind_flayer.glb", "role": "Master Illithid Mind Flayer", "realms": ["nethack"], "credits": 29 },
+        { "file": "tengu.glb", "role": "Sengoku Winged Yamabushi Tengu", "realms": ["hengband", "dcss"], "credits": 29 },
+        { "file": "kitsune.glb", "role": "Nine-Tailed Mystic Kitsune", "realms": ["hengband"], "credits": 29 },
+        { "file": "pan_lord.glb", "role": "DCSS Pandemonium Lord", "realms": ["dcss"], "credits": 44 },
+        { "file": "orb_guardian.glb", "role": "Zot Vault Orb Guardian", "realms": ["dcss", "brogue"], "credits": 29 },
+        { "file": "tentacle_horror.glb", "role": "Brogue Lovecraftian Tentacle Horror", "realms": ["brogue", "silq"], "credits": 29 },
+        { "file": "characters/guard.glb", "role": "First-Age Silver-Mail Paladin / Captain", "credits": 29 },
+        { "file": "characters/priest.glb", "role": "Runed Scholar Wizard / Wizard of Yendor", "credits": 29 },
+        { "file": "characters/ranger.glb", "role": "Noldorin Ranger & Sengoku Samurai", "credits": 29 },
+        { "file": "characters/rogue.glb", "role": "Shadowed Assassin / Ninja", "credits": 29 },
+        { "file": "characters/valkyrie.glb", "role": "Celestial Valkyrie / Maia", "credits": 29 }
+      ]
+    }
+  ],
+  "totals": {
+    "wave2_completed_models": 76,
+    "wave2a_models": 20,
+    "wave2b_models": 14,
+    "wave2c_models": 27,
+    "wave2d_models": 15,
+    "closing_balance_verified": 654,
+    "assets_disk_mb": 208.69,
+    "assets_file_count": 1127,
+    "ktx2_manifest_entries": 77,
+    "dragon_glb_kb": 197.3,
+    "guard_glb_kb": 311.5,
+    "town_vram_mb": 36.18,
+    "town_geometries": 74,
+    "boot_plus_game_br_kb": 279.2,
+    "verified_gates": {
+      "fast_tier": "62/62 PASS",
+      "server_test": "24/24 PASS",
+      "visual_and_perf_gate": "PASS",
+      "soak_9realm_wave6": "PASS",
+      "pre_push_ci_gate": "PASS (CI_SIMULATE_CLEAN_CHECKOUT=1, test_v12_3_1_hengband_town_perf.js skipped under clean checkout and passed locally)"
+    }
+  }
+}

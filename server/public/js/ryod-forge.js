@@ -129,8 +129,116 @@
         customTitle: '',
         customNemesisName: '',
         seed: 133742,
+        pacts: [],
+        presetId: undefined,
+        chimeraChaos: false,
+        mithrilSmithing: false,
+        wovenSongs: false,
+        martialStances: false,
+        wantedBounties: false,
+        pantheonAltars: false,
+        livingPhysics: false,
+        evolvingAllies: false,
+        unidentifiedAppearances: false,
+        stampedVaults: true,
+        wovenStory: undefined,
+        bonesEnabled: true,
+        bonesGhosts: undefined,
         locks: { biome: false, bestiary: false, story: false, hero: false, discipline: false, mutator: false }
     };
+
+    const RYOD_PACTS_UI = [
+        { id: 'iron_stairs', name: 'Iron-Sealed Descent', heat: 2, desc: 'Boss + 60% floor kills before descending; +25% Score' },
+        { id: 'blood_tithe', name: 'Pact of the Crimson Gate', heat: 2, desc: 'Blood cost per strike, +25% Melee & Power Damage' },
+        { id: 'apex_bosses', name: 'Crown of Tyrants', heat: 2, desc: '+35% Boss HP & faster telegraphs; +Bonus Boon & Relic' },
+        { id: 'rival_hunter', name: "Hunter's Mark", heat: 1, desc: 'Rival Adventurer stalks Act II+ floors (+80g & Scrolls)' },
+        { id: 'shrouded_delve', name: 'Veil of Cinders', heat: 1, desc: 'Tighter torch sightline, +30% Ambush Crit Chance' },
+        { id: 'volatile_alchemy', name: 'Volatile Alchemy', heat: 2, desc: 'Unidentified items, +30% potion & wand power' }
+    ];
+
+    const AVATAR_BADGES_UI = {
+        red_dragon: '🐉 Avatar: Wyrm Scales (+AC/Gold) & [U] Hoard-Fueled Dragon Breath + Lava Melt',
+        beholder: '👁️ Avatar: 6 Rings (No Armor) & [U]/[f] 3-Mode Eye Gaze + Wall Vaporize',
+        arch_lich: '💀 Avatar: Mana-Shield Ward & [U] Phylactery Soul Anchor Death-Defy',
+        vampire_scion: '🧛 Avatar: Combat Bloodlust & [U] Swift Bat-Form (Flies over Chasms/Lava)',
+        iron_golem: '🗿 Avatar: Inorganic +AC & [U] Consume Metal Gear (+HP/+STR/+AC) or Ground Slam',
+        minotaur: '🐂 Avatar: Bull Charge & 3-Step Momentum Stone Wall-Smash'
+    };
+
+    function loadTrophies() {
+        try {
+            if (typeof localStorage === 'undefined') return [];
+            const raw = localStorage.getItem('yasd_ryod_trophies_v1');
+            return raw ? JSON.parse(raw) : [];
+        } catch (_) { return []; }
+    }
+
+    function saveTrophies(list) {
+        try {
+            if (typeof localStorage === 'undefined') return;
+            localStorage.setItem('yasd_ryod_trophies_v1', JSON.stringify(Array.from(new Set(list || []))));
+        } catch (_) {}
+    }
+
+    async function fetchDailyLeaderboard() {
+        try {
+            const res = await fetch('/api/ryod/daily-leaderboard');
+            if (!res.ok) return { entries: [] };
+            return await res.json();
+        } catch (_) { return { entries: [] }; }
+    }
+
+    async function fetchBonesGhosts(hash) {
+        try {
+            if (!hash) return [];
+            const res = await fetch(`/api/ryod/bones?hash=${encodeURIComponent(hash)}`);
+            if (!res.ok) return [];
+            const data = await res.json();
+            return Array.isArray(data && data.ghosts) ? data.ghosts : [];
+        } catch (_) { return []; }
+    }
+
+    async function recordCompletedRun(summary = {}) {
+        if (!summary) return null;
+        if (Array.isArray(summary.trophies) && summary.trophies.length > 0) {
+            saveTrophies([...loadTrophies(), ...summary.trophies]);
+        }
+        try {
+            if ((summary.score || 0) > 0) {
+                await fetch('/api/ryod/daily-leaderboard', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        heroName: summary.heroName || 'Wanderer',
+                        score: summary.score,
+                        pactHeat: summary.pactHeat || 0,
+                        depth: summary.depth || 1,
+                        turns: summary.turns || 0,
+                        winner: Boolean(summary.winner),
+                        trophies: summary.trophies || [],
+                        avatarId: summary.avatarId || null,
+                        ryodHash: summary.ryodHash || ''
+                    })
+                });
+            }
+            if (!summary.winner && summary.ryodHash) {
+                await fetch('/api/ryod/bones', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        hash: summary.ryodHash,
+                        name: summary.heroName || 'Fallen Hero',
+                        depth: summary.depth || 1,
+                        hp: summary.hpMax || 40,
+                        dmg: 12,
+                        diedFrom: summary.diedFrom || 'the depths'
+                    })
+                });
+            }
+        } catch (_) {}
+        renderLegendsDrawer().catch(() => {});
+        return summary;
+    }
 
     function getPool() {
         return (typeof window !== 'undefined' && window.RealmContentPool) ||
@@ -593,6 +701,20 @@
         _diceState.customTitle = bp.customTitle || '';
         _diceState.customNemesisName = bp.customNemesisName || '';
         _diceState.seed = bp.seed || 133742;
+        _diceState.pacts = Array.isArray(bp.pacts) ? bp.pacts.slice() : [];
+        _diceState.presetId = bp.presetId || undefined;
+        _diceState.chimeraChaos = Boolean(bp.chimeraChaos || bp.presetId === 'true_chimera_chaos');
+        _diceState.mithrilSmithing = Boolean(bp.mithrilSmithing);
+        _diceState.wovenSongs = Boolean(bp.wovenSongs);
+        _diceState.martialStances = Boolean(bp.martialStances);
+        _diceState.wantedBounties = Boolean(bp.wantedBounties);
+        _diceState.pantheonAltars = Boolean(bp.pantheonAltars);
+        _diceState.livingPhysics = Boolean(bp.livingPhysics);
+        _diceState.evolvingAllies = Boolean(bp.evolvingAllies);
+        _diceState.unidentifiedAppearances = Boolean(bp.unidentifiedAppearances);
+        _diceState.stampedVaults = bp.stampedVaults !== false;
+        _diceState.wovenStory = bp.wovenStory || undefined;
+        _diceState.bonesGhosts = Array.isArray(bp.bonesGhosts) ? bp.bonesGhosts.slice(0, 3) : undefined;
     }
 
     function buildConfigFromDiceState() {
@@ -616,6 +738,20 @@
             customTitle: _diceState.customTitle || undefined,
             customNemesisName: _diceState.customNemesisName || undefined,
             archetypeId: matchingArch.id,
+            presetId: _diceState.presetId || undefined,
+            chimeraChaos: Boolean(_diceState.chimeraChaos),
+            mithrilSmithing: Boolean(_diceState.mithrilSmithing),
+            wovenSongs: Boolean(_diceState.wovenSongs),
+            martialStances: Boolean(_diceState.martialStances),
+            wantedBounties: Boolean(_diceState.wantedBounties),
+            pantheonAltars: Boolean(_diceState.pantheonAltars),
+            livingPhysics: Boolean(_diceState.livingPhysics),
+            evolvingAllies: Boolean(_diceState.evolvingAllies),
+            unidentifiedAppearances: Boolean(_diceState.unidentifiedAppearances),
+            stampedVaults: _diceState.stampedVaults !== false,
+            pacts: Array.isArray(_diceState.pacts) ? _diceState.pacts.slice() : [],
+            ...( _diceState.wovenStory ? { wovenStory: _diceState.wovenStory } : {} ),
+            ...( _diceState.bonesEnabled && Array.isArray(_diceState.bonesGhosts) ? { bonesGhosts: _diceState.bonesGhosts } : {} ),
             biome: biome.id,
             mapLayout: _diceState.mapLayout || 'classic',
             storyArc: story.id,
@@ -837,8 +973,8 @@
             <div class="ryod-forge-card">
                 <div class="ryod-forge-header">
                     <div>
-                        <h2 class="ryod-forge-title">⚒️ ROLL YOUR OWN DUNGEON 3.0 — ARCADE TOYBOX</h2>
-                        <div class="ryod-forge-subtitle">Jump straight into Today&rsquo;s Blitz or a curated Adventure, or stack up to 3 Wild Twists in your custom run!</div>
+                        <h2 class="ryod-forge-title">⚒️ ROLL YOUR OWN DUNGEON 4.0 — CHIMERA ARCHITECT</h2>
+                        <div class="ryod-forge-subtitle">Bespoke Gemini AI World-Weaver, Monster Avatars, Elemental Chemistry &amp; Devil Pact Heat!</div>
                     </div>
                     <div class="ryod-btn-row">
                         <button type="button" id="btn-ryod-close" class="ryod-btn-outline" title="Close [Esc]">✕</button>
@@ -922,7 +1058,36 @@
                             <span class="ryod-hash-pill" id="ryod-preview-hash" title="Save-World Handshake ID">RYOD-00000000</span>
                         </div>
                         <div class="ryod-preview-premise" id="ryod-preview-premise"></div>
+                        <div id="ryod-avatar-badge" style="font-size:0.7rem; color:#93c5fd; margin-top:4px;"></div>
+                        <div style="display:flex; gap:6px; margin-top:7px; align-items:center;">
+                            <input type="text" id="ryod-weave-prompt" class="ryod-prompt-mini" style="flex:1;" maxlength="220" placeholder="Gemini World-Weaver prompt (e.g. 'Clockwork volcano cathedral hunted by a Minotaur', 'Bioluminescent vampire heist')...">
+                            <button type="button" id="btn-ryod-ai-weave" class="ryod-btn-outline" style="white-space:nowrap;">🌌 Weave World</button>
+                        </div>
                     </div>
+
+                    <details class="ryod-tinker-drawer" id="ryod-pacts-drawer">
+                        <summary>
+                            <span id="ryod-heat-summary">🔥 Devil Pacts &amp; Heat (Heat 0 &bull; 1.00x Score Multiplier)</span>
+                            <span style="font-size:0.67rem; color:#9ca3b2;">▾ Stack risk for +Score</span>
+                        </summary>
+                        <div class="ryod-pill-grid" id="ryod-pick-pacts" style="margin-top:6px;">
+                            ${RYOD_PACTS_UI.map(pt => `<button type="button" class="ryod-twist-chip" data-toggle-pact="${esc(pt.id)}" title="${esc(pt.desc)}">🔥 ${esc(pt.name)} (+${pt.heat})</button>`).join('')}
+                        </div>
+                    </details>
+
+                    <details class="ryod-tinker-drawer" id="ryod-legends-drawer">
+                        <summary>
+                            <span>🏆 Daily Blitz Leaderboard, Mastery Trophies &amp; Bones Ghosts</span>
+                            <span style="font-size:0.67rem; color:#9ca3b2;">▾ Click to inspect</span>
+                        </summary>
+                        <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px; font-size:0.72rem; color:#d1d5db;">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span id="ryod-trophy-shelf">Trophies: None unlocked yet</span>
+                                <button type="button" id="btn-ryod-toggle-bones" class="ryod-sub-pill">👻 Bones Ghosts: ON</button>
+                            </div>
+                            <div id="ryod-daily-board" style="color:#fde68a;">Loading Today&rsquo;s Blitz standings...</div>
+                        </div>
+                    </details>
 
                     <!-- ZONE 3: COLLAPSED ADVANCED TINKER DRAWER -->
                     <details class="ryod-tinker-drawer" id="ryod-tinker-drawer">
@@ -1143,7 +1308,7 @@
         setSel('ryod-select-discipline', _diceState.disciplineIdx);
         setSel('ryod-select-mutator', _diceState.mutatorIdx);
 
-        const layoutLabels = { classic: '🗺️ Classic Rooms', caverns: '🍄 Cavern Halls', labyrinth: '🧱 Dense Vaults', arena: '🏟️ Boss Arenas' };
+        const layoutLabels = { classic: '🗺️ Classic Rooms', caverns: '🍄 Cavern Halls', labyrinth: '🧱 Dense Vaults', arena: '🏟️ Boss Arenas', cathedral: '⛪ Twin Nave', clockwork: '⚙️ Clockwork Ring', magma_islands: '🌋 Magma Islands' };
         setTxt('btn-ryod-cycle-layout', layoutLabels[_diceState.mapLayout] || '🗺️ Classic Rooms');
         setTxt('btn-ryod-toggle-town', _diceState.hasTown ? '🏘️ Town: ON' : '🕳️ No Town');
 
@@ -1154,7 +1319,7 @@
 
         const story = lists.stories[_diceState.storyIdx] || {};
         setTxt('ryod-desc-story', `Boss: ${(story.nemesis && story.nemesis.name) || bp.nemesisName} • ${story.goalItemName || bp.goalItemName}`);
-        const vicLabels = { boss_kill: '🏆 Slay Boss', ascension: '🏆 Relic Heist', three_runes: '🏆 3 Runes + Boss' };
+        const vicLabels = { boss_kill: '🏆 Slay Boss', ascension: '🏆 Relic Heist', relic_ascent: '🏆 Relic Ascent', three_runes: '🏆 3 Runes + Boss' };
         setTxt('btn-ryod-toggle-victory', vicLabels[_diceState.victoryMode] || '🏆 Slay Boss');
 
         const hero = lists.heroes[_diceState.heroIdx] || {};
@@ -1218,9 +1383,35 @@
         setTxt('ryod-preview-title', `${bp.title} (${bp.hasTown ? 'Town + ' : ''}${bp.goalDepth}F • ${hero.roleName || hero.id} • ${twistSummary})`);
         setTxt('ryod-preview-hash', `${bp.ryodHash} • Seed #${bp.seed}`);
         setTxt('ryod-preview-premise', bp.elderRumor || bp.subtitle || '');
+        setTxt('ryod-avatar-badge', AVATAR_BADGES_UI[hero.id] || `⚔️ Mortal Origin: ${hero.roleName || hero.id} • Press [B] Boons, [m] Powers`);
+        const activePacts = Array.isArray(_diceState.pacts) ? _diceState.pacts : [];
+        _modalEl.querySelectorAll('[data-toggle-pact]').forEach(btn => {
+            btn.classList.toggle('active', activePacts.includes(btn.getAttribute('data-toggle-pact')));
+        });
+        const heatVal = bp.pactHeat || 0;
+        const heatMult = bp.heatMultiplier || Number((1 + heatVal * 0.15).toFixed(2));
+        setTxt('ryod-heat-summary', `🔥 Devil Pacts (${activePacts.length}) & Heat ${heatVal} • ${heatMult.toFixed(2)}x Score Multiplier`);
+        setTxt('btn-ryod-toggle-bones', _diceState.bonesEnabled ? '👻 Bones Ghosts: ON' : '👻 Bones Ghosts: OFF');
         setTxt('btn-ryod-launch', `⚔️ Delve Into ${String(bp.title || 'Custom Realm').slice(0, 32)} • ${bp.goalDepth || 15}F`);
 
         renderSavedShelf();
+    }
+
+    async function renderLegendsDrawer() {
+        if (typeof document === 'undefined') return;
+        const tEl = document.getElementById('ryod-trophy-shelf');
+        if (tEl) {
+            const trophies = loadTrophies();
+            tEl.textContent = `Trophies (${trophies.length}/8): ${trophies.length ? trophies.join(', ') : 'None unlocked yet'}`;
+        }
+        const bEl = document.getElementById('ryod-daily-board');
+        if (bEl) {
+            const data = await fetchDailyLeaderboard();
+            const rows = (data && Array.isArray(data.entries)) ? data.entries.slice(0, 5) : [];
+            bEl.textContent = rows.length
+                ? rows.map((e, i) => `#${i + 1} ${e.heroName} — ${e.score} pts (Heat ${e.pactHeat}, DL${e.depth}${e.winner ? ' ★' : ''})`).join(' | ')
+                : 'No runs recorded yet today — be the first Champion!';
+        }
     }
 
     function renderSavedShelf() {
@@ -1468,7 +1659,7 @@
         const layoutBtn = overlay.querySelector('#btn-ryod-cycle-layout');
         if (layoutBtn) {
             layoutBtn.addEventListener('click', () => {
-                const layouts = ['classic', 'caverns', 'labyrinth', 'arena'];
+                const layouts = ['classic', 'caverns', 'labyrinth', 'arena', 'cathedral', 'clockwork', 'magma_islands'];
                 const idx = (layouts.indexOf(_diceState.mapLayout) + 1) % layouts.length;
                 _diceState.mapLayout = layouts[idx];
                 playDiceSfx();
@@ -1497,7 +1688,7 @@
         const vicBtn = overlay.querySelector('#btn-ryod-toggle-victory');
         if (vicBtn) {
             vicBtn.addEventListener('click', () => {
-                const modes = ['boss_kill', 'ascension', 'three_runes'];
+                const modes = ['boss_kill', 'ascension', 'relic_ascent', 'three_runes'];
                 _diceState.victoryMode = modes[(modes.indexOf(_diceState.victoryMode) + 1) % modes.length];
                 playDiceSfx();
                 recompileFromDice();
@@ -1632,6 +1823,71 @@
             });
         }
 
+        const runAiWeave = async (prompt) => {
+            if (!prompt) return rollAllUnlockedDice('');
+            setStatus('🌌 Weaving bespoke dungeon world...');
+            try {
+                const res = await fetch('/api/ryod/weave', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt, seed: _diceState.seed })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.blueprint) {
+                        syncDiceStateFromBlueprint(data.blueprint);
+                        const bp = applyBlueprintToRuntime(data.blueprint);
+                        renderDiceUI();
+                        setStatus(`🌌 Woven (${data.source || 'ai'}): "${bp.title}"!`);
+                        return bp;
+                    }
+                }
+            } catch (_) {}
+            const fallback = rollAllUnlockedDice(prompt);
+            if (fallback) setStatus(`✨ Rolled "${fallback.title}"!`);
+            return fallback;
+        };
+
+        const aiWeaveBtn = overlay.querySelector('#btn-ryod-ai-weave');
+        const aiWeaveInput = overlay.querySelector('#ryod-weave-prompt');
+        if (aiWeaveInput && aiWeaveBtn) {
+            aiWeaveInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); aiWeaveBtn.click(); }
+            });
+        }
+        if (aiWeaveBtn) {
+            aiWeaveBtn.addEventListener('click', () => runAiWeave(aiWeaveInput ? aiWeaveInput.value.trim() : ''));
+        }
+
+        overlay.querySelectorAll('[data-toggle-pact]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const pid = btn.getAttribute('data-toggle-pact');
+                const cur = Array.isArray(_diceState.pacts) ? _diceState.pacts.slice() : [];
+                const idx = cur.indexOf(pid);
+                if (idx >= 0) cur.splice(idx, 1);
+                else cur.push(pid);
+                _diceState.pacts = cur;
+                playDiceSfx();
+                recompileFromDice();
+            });
+        });
+
+        const bonesBtn = overlay.querySelector('#btn-ryod-toggle-bones');
+        if (bonesBtn) {
+            bonesBtn.addEventListener('click', () => {
+                _diceState.bonesEnabled = !_diceState.bonesEnabled;
+                playDiceSfx();
+                recompileFromDice();
+            });
+        }
+
+        const legendsDrawer = overlay.querySelector('#ryod-legends-drawer');
+        if (legendsDrawer) {
+            legendsDrawer.addEventListener('toggle', () => {
+                if (legendsDrawer.open) renderLegendsDrawer().catch(() => {});
+            });
+        }
+
         const weaveBtn = overlay.querySelector('#btn-ryod-weave-prompt');
         const promptInput = overlay.querySelector('#ryod-architect-prompt');
         if (promptInput && weaveBtn) {
@@ -1646,25 +1902,7 @@
             weaveBtn.addEventListener('click', async () => {
                 const promptEl = overlay.querySelector('#ryod-architect-prompt');
                 const prompt = promptEl ? promptEl.value.trim() : '';
-                let bp = rollAllUnlockedDice(prompt);
-                if (prompt) {
-                    try {
-                        const res = await fetch('/api/ryod/architect', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ prompt, seed: _diceState.seed })
-                        });
-                        if (res.ok) {
-                            const data = await res.json();
-                            if (data && data.blueprint) {
-                                syncDiceStateFromBlueprint(data.blueprint);
-                                bp = applyBlueprintToRuntime(data.blueprint);
-                                renderDiceUI();
-                            }
-                        }
-                    } catch (_) {}
-                }
-                if (bp) setStatus(`✨ Rolled "${bp.title}"!`);
+                await runAiWeave(prompt);
             });
         }
 
@@ -1863,6 +2101,9 @@
         applyArcadeAdventure,
         launchDailyBlitz,
         applyMasterworkPreset,
+        recordCompletedRun,
+        fetchDailyLeaderboard,
+        fetchBonesGhosts,
         MASTERWORK_PRESETS: (getCompiler() && getCompiler().MASTERWORK_PRESETS) || [],
         ARCADE_ADVENTURES: (getCompiler() && getCompiler().ARCADE_ADVENTURES) || []
     };

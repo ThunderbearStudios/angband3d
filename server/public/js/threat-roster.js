@@ -124,9 +124,21 @@
             btn.addEventListener('click', (ev) => {
                 ev.preventDefault();
                 btn.blur();
-                const app = root && root.app;
-                if (app && app.net && typeof app.net.sendTargetXY === 'function') {
-                    app.net.sendTargetXY(t.x, t.y);
+                const app = root && (root.__app || root.app);
+                const r = String((app && typeof app.getActiveRealm === 'function' ? app.getActiveRealm() : '') || (root && root.__activeRealm) || 'angband').toLowerCase();
+                if ((r === 'silq' || r === 'nethack') && app && app.dungeon && app.dungeon.camera) {
+                    const dx = t.x - app.dungeon.px;
+                    const dz = t.y - app.dungeon.py;
+                    if (dx !== 0 || dz !== 0) {
+                        const yaw = Math.atan2(-dx, -dz);
+                        app.dungeon.targetYaw = yaw;
+                        app.dungeon.yaw = yaw;
+                    }
+                    return;
+                }
+                const net = app && (app.network || app.net);
+                if (net && typeof net.sendTargetXY === 'function') {
+                    net.sendTargetXY(t.x, t.y);
                 }
             });
             el.appendChild(btn);

@@ -447,15 +447,7 @@
             if (realm === 'nethack') {
                 const extCmds = (RC && typeof RC.getExtendedCommands === 'function')
                     ? RC.getExtendedCommands('nethack')
-                    : [
-                        { id: 'pray', label: '🙏 #pray', verb: '#pray\n' },
-                        { id: 'dip', label: '⛲ #dip', verb: '#dip\n' },
-                        { id: 'offer', label: '🕯️ #offer', verb: '#offer\n' },
-                        { id: 'loot', label: '📦 #loot', verb: '#loot\n' },
-                        { id: 'untrap', label: '🪤 #untrap', verb: '#untrap\n' },
-                        { id: 'chat', label: '💬 #chat', verb: '#chat\n' },
-                        { id: 'force', label: '🗡️ #force', verb: '#force\n' }
-                    ];
+                    : [['🙏 #pray', '#pray\n'], ['⛲ #dip', '#dip\n'], ['🕯️ #offer', '#offer\n'], ['📦 #loot', '#loot\n'], ['🪤 #untrap', '#untrap\n'], ['💬 #chat', '#chat\n'], ['🗡️ #force', '#force\n']].map(([l, v]) => ({ label: l, verb: v }));
                 ritualBarHtml = `<div class="grimoire-ritual-bar" role="toolbar"><span class="grimoire-ritual-title">⚱️ Rituals:</span>${extCmds.map(c => `<button type="button" class="grimoire-ritual-btn" data-grimoire-cmd="extended-cmd" data-grimoire-verb="${escapeHtml(c.verb)}" title="${escapeHtml(c.hint || c.label)}">${escapeHtml(c.label)}</button>`).join('')}</div>`;
             }
 

@@ -438,8 +438,9 @@ class LocalGameBridge {
 
                 case 'event':
                     if (data.event && data.event.t === 'commands') {
-                        if (typeof window !== 'undefined' && window.ActionCatalog && typeof window.ActionCatalog.applyEngineCommands === 'function') {
-                            window.ActionCatalog.applyEngineCommands(data.event);
+                        if (typeof window !== 'undefined' && window.ActionCatalog) {
+                            if (typeof window.ActionCatalog.ingestBridgeCommands === 'function') window.ActionCatalog.ingestBridgeCommands(data.event);
+                            else if (typeof window.ActionCatalog.applyEngineCommands === 'function') window.ActionCatalog.applyEngineCommands(data.event);
                         }
                         if (this.onCommands) this.onCommands(data.event);
                     } else if (data.event && data.event.t === 'spells' && this.onSpells) {

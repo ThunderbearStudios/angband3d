@@ -895,6 +895,11 @@ class WebHUD {
         if (ch === '0' || feat === 37) return `⚒ Smithing Forge (${mx},${my})`;
         if ((ch >= '1' && ch <= '9') || this.isStoreKind(feat)) return `🏛 Store [${ch}] (${mx},${my})`;
         if (ch === '+' || ch === '\'') return `🚪 Door (${mx},${my})`;
+        if (feat === 30 || (outdoors && ch === '^' && (feat === 21 || feat === 22 || feat === 0))) return `⛰ Mountain (${mx},${my})`;
+        if (feat === 25) return `🌲 Tree (${mx},${my})`;
+        if (feat === 23 || (ch === '~' && feat === 24)) return `🌋 Molten Lava (${mx},${my})`;
+        if (feat === 28 || feat === 29 || feat === 31) return `${feat === 29 ? '🌊 Deep Water' : (feat === 31 ? '🌿 Swamp Bog' : '🌊 Water')} (${mx},${my})`;
+        if (feat === 41 || feat === 24) return `${feat === 41 ? '🕳 Bottomless Chasm' : '🪨 Loose Rubble'} (${mx},${my})`;
         if (ch === '^') return `⚠ Trap (${mx},${my})`;
         if (ch === '%' || ch === '*') return `⛏ Mineral Vein (${mx},${my})`;
         if (ch === '#') return `🧱 Wall (${mx},${my})`;
@@ -1655,7 +1660,6 @@ class WebHUD {
             const yawRad = (window.__app && window.__app.dungeon) ? -window.__app.dungeon.yaw : (this.currentCameraYaw || 0);
             if (window.SurvivalStripAdapter) window.SurvivalStripAdapter.sync(frame, realm);
             if (window.ThreatRoster) window.ThreatRoster.sync(frame, yawRad);
-            if (window.TacticalPeek3D) window.TacticalPeek3D.sync(frame);
             if (window.MerchantOverlay3D) window.MerchantOverlay3D.sync(frame);
         }
         const isSilQ = realm === 'silq' || (player.stats && player.stats.gra !== undefined);
@@ -1757,6 +1761,10 @@ class WebHUD {
                 charPanelEl.classList.toggle('low-hp-warning', curHp > 0 && hpPct <= 30);
             }
             this.hpText.textContent = `${curHp} / ${maxHp}`;
+            if (this._prevHpVal !== undefined && curHp !== this._prevHpVal) {
+                this._pulseVial(this.hpFill, curHp < this._prevHpVal ? 'vial-pulse-hit' : 'vial-pulse-heal');
+            }
+            this._prevHpVal = curHp;
         }
 
         const statusStripEl = this._charStatusEffectsEl || (typeof document !== 'undefined' && (this._charStatusEffectsEl = document.getElementById('char-status-effects')));
@@ -1836,6 +1844,10 @@ class WebHUD {
                     }
                 }
                 if (this.spText) this.spText.textContent = `${curSp} / ${maxSp}`;
+                if (this._prevSpVal !== undefined && curSp !== this._prevSpVal) {
+                    this._pulseVial(this.spFill, 'vial-pulse-surge');
+                }
+                this._prevSpVal = curSp;
             }
         }
 
@@ -2181,6 +2193,10 @@ class WebHUD {
                 expFillEl.style.setProperty('--vial-pct', `${expPct}%`);
                 expFillEl.style.setProperty('--vial-scale', (expPct / 100).toFixed(4));
             }
+            if (this._prevExpVal !== undefined && curExpNum > this._prevExpVal) {
+                this._pulseVial(expFillEl, 'vial-pulse-surge');
+            }
+            this._prevExpVal = curExpNum;
         }
         if (this.footerPlace) {
             const lang = window.__langMode || 'en';
@@ -2765,6 +2781,12 @@ class WebHUD {
 
     isWalkableOrPortal(feat) {
         return feat === 1 || feat === 2 || feat === 3 || feat === 4 || feat === 5 || feat === 6 || feat === 16 || feat === 23 || feat === 24 || (feat >= 25 && feat <= 28) || feat === 31 || this.isStoreKind(feat);
+    }
+
+    _pulseVial(el, cls) {
+        if (!el || !el.classList || typeof requestAnimationFrame !== 'function') return;
+        el.classList.remove('vial-pulse-hit', 'vial-pulse-heal', 'vial-pulse-surge');
+        requestAnimationFrame(() => { if (el.classList) el.classList.add(cls); });
     }
 
     updateContextPulses(frame) {

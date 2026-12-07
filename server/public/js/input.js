@@ -801,9 +801,9 @@ class InputController {
         } else if (standingForge) {
             ctxPrimary = { icon: '⚒️', label: 'Forge', key: '0', keyLabel: '0', title: 'Smith at the Forge (0)' };
         } else if (onAnvil) {
-            ctxPrimary = { icon: '⚒️', label: 'Anvil', key: 'y', keyLabel: 'y', title: 'Use Forging Anvil (y)' };
+            ctxPrimary = { icon: '⚒️', label: 'Anvil', key: '0', keyLabel: '0', title: 'Use Forging Anvil (0)' };
         } else if (nearCage) {
-            ctxPrimary = { icon: '🔓', label: 'Free', key: 'y', keyLabel: 'y', title: 'Free captive ally from cage (y)' };
+            ctxPrimary = { icon: '🔓', label: 'Free', key: 'p', keyLabel: 'p', title: 'Free captive ally from cage (p)' };
         }
 
         if (nearNpc) {
@@ -818,11 +818,8 @@ class InputController {
             const applyCtxPill = (id, spec) => {
                 const el = document.getElementById(id);
                 if (!el) return;
-                if (!spec) {
-                    el.style.display = 'none';
-                    el.dataset.contextKey = '';
-                    return;
-                }
+                el.classList.toggle('hidden', !spec);
+                if (!spec) { el.style.display = 'none'; el.dataset.contextKey = ''; return; }
                 el.style.display = '';
                 el.dataset.contextKey = spec.key;
                 el.title = spec.title;
@@ -877,8 +874,8 @@ class InputController {
             const lbl = btnAim.querySelector('.act-label');
             const kbd = btnAim.querySelector('.act-key');
             const aimKey = ((typeof RealmKeys !== 'undefined' && RealmKeys.realmKey) ? (RealmKeys.realmKey('aim', activeRealm) || RealmKeys.realmKey('use_staff', activeRealm)) : null) || 'a';
-            const fallbackVerb = activeRealm === 'silq' || activeRealm === 'brogue' ? 'Staff' : 'Aim';
-            if (lbl) lbl.textContent = this._adaptiveDeviceVerb || fallbackVerb;
+            const fallbackVerb = activeRealm === 'silq' || activeRealm === 'brogue' ? 'Staff' : (activeRealm === 'dcss' ? 'Evoke' : 'Aim');
+            if (lbl) lbl.textContent = (this._adaptiveDeviceVerb && !/^[a-z]$/i.test(this._adaptiveDeviceVerb)) ? this._adaptiveDeviceVerb : fallbackVerb;
             if (kbd) kbd.textContent = aimKey;
             btnAim.title = `${fallbackVerb} [${aimKey}]`;
         }
@@ -1769,7 +1766,10 @@ class InputController {
                 const nx = lf.player.x + d[0], ny = lf.player.y + d[1], feat = this.getFeatAt(lf.map, nx, ny);
                 const monBlocking = Array.isArray(lf.monsters) && lf.monsters.some((m) => m && m.x === nx && m.y === ny && m.hp > 0);
                 const fDef = this.dungeon.featureDefs && this.dungeon.featureDefs[feat];
-                const featPassable = fDef ? fDef.passable !== false : ![0, 2, 15, 16, 17, 18, 19, 20, 21, 22, 29, 30, 32, 41, 60, 61].includes(feat);
+                let featPassable = fDef ? fDef.passable !== false : ![0, 2, 15, 16, 17, 18, 19, 20, 21, 22, 29, 30, 32, 41, 60, 61].includes(feat);
+                const canFlyP = Boolean(lf.player.levitating || lf.player.flying || this.dungeon._statusLevitating);
+                if (feat === 23 || feat === 41) featPassable = canFlyP;
+                else if (feat === 29) featPassable = canFlyP || Boolean(lf.player.can_swim || lf.player.water_walking);
                 if (!monBlocking && feat > 0 && featPassable && this.dungeon.targetCamPos) {
                     const logPos = this.dungeon._logicalCamPos || this.dungeon.currentCamPos;
                     if (this.dungeon.isStepping && logPos) this.dungeon.currentCamPos.copy(logPos);
@@ -2018,19 +2018,16 @@ class InputController {
 
         if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
             e.preventDefault();
-            if (isTopLevelCommandPrompt && realm === 'dcss' && e.key === 'o') {
+            if (isTopLevelCommandPrompt && ((realm === 'dcss' && e.key === 'o') || (realm === 'brogue' && e.key === 'e'))) {
                 const lf = (this.app && this.app.lastFrame) || (window.__app && window.__app.lastFrame) || null;
                 const px = lf?.player?.x, py = lf?.player?.y;
-                const hasAdjDoor = px !== undefined && py !== undefined && [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]].some(([dx, dy]) => this.getFeatAt(lf.map, px + dx, py + dy) === 2);
+                const hasAdjDoor = realm === 'dcss' && px !== undefined && py !== undefined && [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]].some(([dx, dy]) => this.getFeatAt(lf.map, px + dx, py + dy) === 2);
                 if (!hasAdjDoor) { this.toggleAutoExplore(lf); return; }
             }
             let keyToSend = e.key;
             if (isTopLevelCommandPrompt && (realm === 'silq' || realm === 'frogcomposband' || realm === 'hengband') && typeof RealmKeys !== 'undefined' && RealmKeys.fromVanilla) {
-                const mapped = RealmKeys.fromVanilla(e.key, realm);
-                if (mapped === null && realm === 'silq' && (e.key === 'r' || e.key === 'b')) {
-                    this.network.sendKey(e.key);
-                    return;
-                }
+                const nativeOk = (realm === 'silq' && (e.key === 'r' || e.key === 'b' || e.key === 'F' || e.key === '-')) || (realm === 'frogcomposband' && e.key === 's') || (realm === 'hengband' && (e.key === 's' || e.key === '|'));
+                const mapped = nativeOk ? e.key : RealmKeys.fromVanilla(e.key, realm);
                 if (mapped === null) return;
                 if (mapped !== undefined) keyToSend = mapped;
             }
@@ -2228,14 +2225,10 @@ class InputController {
 
                     if (verb === 'rest') {
                         if (this.audio && typeof this.audio.playMenuNav === 'function') this.audio.playMenuNav();
+                        const atomicRest = (realm === 'silq' || realm === 'nethack' || realm === 'dcss' || realm === 'brogue' || realm === 'rogue' || realm === 'ryod');
                         const dispatcher = (this.app && this.app.dispatcher) || (window.__app && window.__app.dispatcher);
-                        if (dispatcher && typeof dispatcher.run === 'function') {
-                            dispatcher.run({ verb: 'rest', qty: 'enter' });
-                            return;
-                        }
-                        this.network.sendKey(effKey);
-                        if (effKey === 'R') this._pendingFollowUp = 'enter';
-                        return;
+                        if (dispatcher && typeof dispatcher.run === 'function') { dispatcher.run(atomicRest ? { verb: 'rest' } : { verb: 'rest', qty: 'enter' }); return; }
+                        this.network.sendKey(effKey); if (!atomicRest && effKey === 'R') this._pendingFollowUp = 'enter'; return;
                     } else if (verb === 'open') {
                         if (this.audio) this.audio.playDoor();
                         const lf = (this.app && this.app.lastFrame) || (window.__app && window.__app.lastFrame) || null;
@@ -3051,11 +3044,9 @@ class InputController {
 
         const rosette = document.getElementById('directional-aim-rosette');
         if (rosette) {
-            if (isTargetingPrompt && inPlay && !inTerminalOverlay && !isDead) {
-                rosette.classList.remove('hidden');
-            } else {
-                rosette.classList.add('hidden');
-            }
+            const promptDir = Boolean((frame.ui && frame.ui.prompt && frame.ui.prompt.kind === 'direction') || isTargetingPrompt);
+            if (promptDir && inPlay && !isDead) rosette.classList.remove('hidden');
+            else rosette.classList.add('hidden');
             const sectorToDir = [8, 9, 6, 3, 2, 1, 4, 7];
             const activeDir = sectorToDir[sector] || 8;
             const sectors = rosette.querySelectorAll('.rosette-sector');

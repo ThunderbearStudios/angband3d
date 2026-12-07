@@ -1,23 +1,14 @@
 const fs = require('fs');
+const path = require('path');
+const { resolveMonsterAtlasEntry } = require('../server/public/js/monster-atlas-resolver.js');
 
-const atlas = JSON.parse(fs.readFileSync('server/public/assets/sprites/monsters/monster_atlas.json', 'utf8'));
-const src = fs.readFileSync('server/public/js/dungeon3d.js', 'utf8');
-
-const start = src.indexOf('resolveMonsterAtlasEntry(name, glyph)');
-const end = src.indexOf('createMonsterBillboardMesh(', start);
-const methodCode = src.slice(start, end);
-const classCode = `
-class MockDungeon3D {
-    constructor() {
-        this.monsterAtlasData = atlas;
+const atlas = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server/public/assets/sprites/monsters/monster_atlas.json'), 'utf8'));
+const atlasCache = {};
+const d3d = {
+    resolveMonsterAtlasEntry(name, glyph) {
+        return resolveMonsterAtlasEntry(atlas, name, glyph, atlasCache);
     }
-    ${methodCode}
-}
-module.exports = MockDungeon3D;
-`;
-
-const MockDungeon3D = eval(`(function(atlas) { ${classCode} return MockDungeon3D; })`)(atlas);
-const d3d = new MockDungeon3D();
+};
 
 console.log('=== MULTI-REALM MONSTER COVERAGE AUDIT ===');
 

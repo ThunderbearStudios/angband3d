@@ -99,7 +99,8 @@
         const now = ctx.currentTime;
         const baseFreq = REALM_FILTER_HZ[_activeRealm] || 170;
         const depthCutoff = Math.max(95, Math.min(260, baseFreq - Math.min(50, _activeDepth) * 1.1));
-        const targetGain = Math.min(0.045, 0.018 * (a.masterVolume ?? 0.8) * (a.sfxVolume ?? 0.8));
+        const boost = Math.max(0, Math.min(0.03, a._acousticAmbienceBoost || 0));
+        const targetGain = Math.min(0.065, (0.018 + boost) * (a.masterVolume ?? 0.8) * (a.sfxVolume ?? 0.8));
 
         if (!_srcNode || !_gainNode || !_filterNode) {
             try {

@@ -572,12 +572,16 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        #app-container *,
         ::view-transition-group(*),
         ::view-transition-old(*),
         ::view-transition-new(*) {
             animation: none !important;
             scroll-behavior: auto !important;
         }
+    }
+
+    html.yasd-reduced-motion #app-container * {
+        animation: none;
+        scroll-behavior: auto;
     }
 }

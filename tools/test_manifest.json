@@ -60,7 +60,11 @@
     "test_wave4c_postfx_shaders_and_default_v2.js",
     "test_playtest_harness.js",
     "test_v13_3_3_panel_remediation.js",
-    "test_v13_3_4_menu_prompts.js"
+    "test_v13_3_4_menu_prompts.js",
+    "test_wave7_lookdev_and_mechanisms.js",
+    "test_v14_1_makeover.js",
+    "test_v14_2_mechanics_and_vfx.js",
+    "test_ryod_v4_overhaul.js"
   ],
   "playtest": [
     "playtest/cli.js"

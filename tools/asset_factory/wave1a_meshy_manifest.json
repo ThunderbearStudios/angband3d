@@ -1,0 +1,131 @@
+{
+  "wave": "1A_PILOT_SLICE",
+  "status": "EXECUTED_AND_INGESTED",
+  "credits_spent_so_far": 222,
+  "owner_balance_verified": 2658,
+  "pricing_source": "meshy_meshy.get_balance",
+  "pricing_units": {
+    "meshy_t2_5_geometry": 5,
+    "meshy_n1_texture_2k": 10,
+    "meshy_7_1_geometry": 20,
+    "meshy_7_texture_2k": 10,
+    "rig_model_includes_walk_run": 5,
+    "animate_model_per_action": 3
+  },
+  "concept_sheets": [
+    "assets_src/concepts/angband_iron_gothic_kit.jpg",
+    "assets_src/concepts/silq_first_age_delve_kit.jpg",
+    "assets_src/concepts/hengband_sengoku_shogunate_kit.jpg",
+    "assets_src/concepts/brogue_dcss_grotto_sanctum_kit.jpg"
+  ],
+  "assets": [
+    {
+      "id": "angband_gothic_door_set",
+      "family": "iron_gothic",
+      "realms": ["angband", "nethack", "rogue"],
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "target_polycount": 1800,
+      "credits": 15,
+      "ingest_cmd": "blender.exe --background --python tools/asset_factory/yasd_ingest.py -- --input assets_src/meshy_raw/angband_gothic_door.glb --name iron_gothic_door --glb-out server/public/assets/models/kits/iron_gothic/door_leaf.glb --height-m 2.30 --max-tris 1400 --pivot-mode hinge_left --max-tex-dim 1024"
+    },
+    {
+      "id": "angband_gothic_pillar",
+      "family": "iron_gothic",
+      "realms": ["angband", "nethack", "rogue"],
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "target_polycount": 1400,
+      "credits": 15,
+      "ingest_cmd": "blender.exe --background --python tools/asset_factory/yasd_ingest.py -- --input assets_src/meshy_raw/angband_gothic_pillar.glb --name iron_gothic_pillar --glb-out server/public/assets/models/kits/iron_gothic/pillar.glb --height-m 3.20 --max-tris 1400 --pivot-mode center --max-tex-dim 1024"
+    },
+    {
+      "id": "angband_chest_articulated",
+      "family": "iron_gothic",
+      "realms": ["angband", "nethack", "rogue"],
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "target_polycount": 1600,
+      "credits": 15,
+      "ingest_cmd": "blender.exe --background --python tools/asset_factory/yasd_ingest.py -- --input assets_src/meshy_raw/angband_chest.glb --name Chest_Wood --glb-out server/public/assets/models/items/chest_metal.glb --height-m 0.72 --max-tris 1600 --pivot-mode bottom_center --max-tex-dim 512"
+    },
+    {
+      "id": "angband_bear_trap",
+      "family": "shared",
+      "realms": ["angband", "silq", "hengband", "frogcomposband", "nethack", "dcss", "brogue", "rogue", "ryod"],
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "target_polycount": 1400,
+      "credits": 15,
+      "ingest_cmd": "blender.exe --background --python tools/asset_factory/yasd_ingest.py -- --input assets_src/meshy_raw/bear_trap.glb --name trap_jaws --glb-out server/public/assets/models/kits/shared/trap_jaws.glb --width-m 1.12 --max-tris 1400 --pivot-mode bottom_center --max-tex-dim 512"
+    },
+    {
+      "id": "silq_first_age_forge",
+      "family": "first_age_delve",
+      "realms": ["silq"],
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "target_polycount": 1800,
+      "credits": 15,
+      "ingest_cmd": "blender.exe --background --python tools/asset_factory/yasd_ingest.py -- --input assets_src/meshy_raw/silq_forge.glb --name forge_hearth --glb-out server/public/assets/models/kits/shared/forge_hearth.glb --height-m 1.15 --max-tris 1600 --pivot-mode bottom_center --max-tex-dim 1024"
+    },
+    {
+      "id": "hengband_torii_gate_door",
+      "family": "sengoku_shogunate",
+      "realms": ["hengband", "frogcomposband"],
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "target_polycount": 1600,
+      "credits": 15,
+      "ingest_cmd": "blender.exe --background --python tools/asset_factory/yasd_ingest.py -- --input assets_src/meshy_raw/heng_torii_frame.glb --name sengoku_door_frame --glb-out server/public/assets/models/kits/sengoku_shogunate/door_frame.glb --height-m 3.06 --max-tris 1600 --pivot-mode bottom_center --max-tex-dim 1024"
+    },
+    {
+      "id": "hero_viewmodel_longsword",
+      "family": "viewmodel",
+      "realms": ["all"],
+      "geometry_model": "meshy-7.1",
+      "texture_model": "meshy-7",
+      "target_polycount": 3500,
+      "credits": 30,
+      "ingest_cmd": "blender.exe --background --python tools/asset_factory/yasd_ingest.py -- --input assets_src/meshy_raw/hero_longsword.glb --name sword_pbr --glb-out server/public/assets/models/items/sword_pbr.glb --height-m 1.10 --max-tris 3500 --pivot-mode bottom_center --max-tex-dim 1024"
+    },
+    {
+      "id": "rigged_skeleton_knight_archetype",
+      "family": "bestiary_rigged",
+      "realms": ["angband", "nethack", "dcss", "rogue", "silq", "hengband", "frogcomposband", "brogue", "ryod"],
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "rigging": true,
+      "animations": ["walk_and_run_included", "idle", "attack", "death"],
+      "target_polycount": 3800,
+      "credits": 29,
+      "ingest_cmd": "blender.exe --background --python tools/asset_factory/yasd_ingest.py -- --input assets_src/meshy_raw/skeleton_knight_rigged.glb --name skeleton_knight --glb-out server/public/assets/models/monsters/bestiary/skeleton_knight.glb --height-m 1.85 --max-tris 3800 --pivot-mode bottom_center --preserve-rig --max-tex-dim 512"
+    },
+    {
+      "id": "rigged_oni_samurai_archetype",
+      "family": "bestiary_rigged",
+      "realms": ["hengband", "frogcomposband", "ryod"],
+      "geometry_model": "meshy-t2.5",
+      "texture_model": "meshy-n1",
+      "rigging": true,
+      "animations": ["walk_and_run_included", "idle", "attack", "death"],
+      "target_polycount": 3800,
+      "credits": 29,
+      "ingest_cmd": "blender.exe --background --python tools/asset_factory/yasd_ingest.py -- --input assets_src/meshy_raw/oni_samurai_rigged.glb --name ogre --glb-out server/public/assets/models/monsters/bestiary/ogre.glb --height-m 2.25 --max-tris 3800 --pivot-mode bottom_center --preserve-rig --max-tex-dim 512"
+    },
+    {
+      "id": "hero_balrog_boss",
+      "family": "bestiary_boss",
+      "realms": ["angband", "silq", "ryod"],
+      "geometry_model": "meshy-7.1",
+      "texture_model": "meshy-7",
+      "rigging": true,
+      "animations": ["walk_and_run_included", "idle", "attack", "death"],
+      "target_polycount": 5500,
+      "credits": 44,
+      "ingest_cmd": "blender.exe --background --python tools/asset_factory/yasd_ingest.py -- --input assets_src/meshy_raw/balrog_lord_rigged.glb --name balrog_lord --glb-out server/public/assets/models/monsters/bestiary/balrog_lord.glb --height-m 3.00 --max-tris 5500 --pivot-mode bottom_center --preserve-rig --max-tex-dim 1024"
+    }
+  ],
+  "total_estimated_credits": 222,
+  "remaining_balance_after_pilot": 2658
+}

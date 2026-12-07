@@ -1,4 +1,4 @@
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -32,8 +32,8 @@ const timestamps = [
 
 console.log('=== Extracting Keyframes from 275s Master Video ===');
 for (const ts of timestamps) {
-    const outPath = path.join(outDir, ts.name + '.png');
-    execSync(`"${ffmpeg}" -y -ss ${ts.time} -accurate_seek -i "${video}" -frames:v 1 -update 1 "${outPath}"`, { stdio: 'inherit' });
+    const outPath = path.resolve(outDir, ts.name + '.png');
+    execFileSync(ffmpeg, ['-y', '-ss', String(ts.time), '-accurate_seek', '-i', path.resolve(video), '-frames:v', '1', '-update', '1', outPath], { stdio: 'inherit', shell: false });
     const stat = fs.statSync(outPath);
     console.log(`[Extracted] ${ts.name}.png (${(stat.size / 1024).toFixed(1)} KB)`);
 }

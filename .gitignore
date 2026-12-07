@@ -113,3 +113,6 @@ GEMINI.md
 
 # Automated 9-realm playtest harness artifacts
 tools/playtest/runs/
+
+# Raw Meshy downloads & Blender factory working outputs
+/assets_src/

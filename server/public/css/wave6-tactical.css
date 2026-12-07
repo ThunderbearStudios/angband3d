@@ -57,26 +57,6 @@
 .w6-surv-badge.tone-danger { border-color: #ef4444; color: #fecaca; }
 .w6-surv-badge.tone-arc { border-color: #38bdf8; color: #bae6fd; }
 
-.w6-peek-controls {
-    position: fixed;
-    bottom: calc(74px + var(--safe-bottom, 0px));
-    right: calc(12px + var(--safe-right, 0px));
-    z-index: 36;
-    display: none;
-    gap: 6px;
-}
-.w6-peek-btn {
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: 8px;
-    background: rgba(17, 20, 26, 0.92);
-    border: 1px solid rgba(212, 175, 82, 0.48);
-    color: #e5c368;
-    font: 700 12px/1 var(--font-ui, sans-serif);
-    cursor: pointer;
-}
-.w6-peek-btn.active { background: #3b2a10; border-color: #f5d77f; color: #fff8e1; }
-
 .w6-merchant-overlay {
     position: fixed;
     inset: auto 16px 76px 16px;
@@ -122,10 +102,8 @@
 
 #app-container:has(#splash-overlay:not(.hidden)) .w6-threat-roster,
 #app-container:has(#splash-overlay:not(.hidden)) .w6-survival-strip,
-#app-container:has(#splash-overlay:not(.hidden)) .w6-peek-controls,
 #app-container:has(#main-menu-overlay:not(.hidden)) .w6-threat-roster,
-#app-container:has(#main-menu-overlay:not(.hidden)) .w6-survival-strip,
-#app-container:has(#main-menu-overlay:not(.hidden)) .w6-peek-controls {
+#app-container:has(#main-menu-overlay:not(.hidden)) .w6-survival-strip {
     display: none !important;
 }
 }

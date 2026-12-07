@@ -12,6 +12,17 @@
 })(typeof self !== 'undefined' ? self : this, function () {
     'use strict';
 
+    function applyCrtOptics(enabled) {
+        if (typeof document !== 'undefined' && document.documentElement) {
+            document.documentElement.classList.toggle('yasd-crt-optics-off', !enabled);
+        }
+        try { localStorage.setItem('yasd3d_crt_optics', enabled ? 'on' : 'off'); } catch (_) {}
+        const term = typeof window !== 'undefined' ? (window.__app?.terminal || window.terminal) : null;
+        if (term && typeof term.render === 'function' && term.lastTermData) {
+            try { term.render(term.lastTermData); } catch (_) {}
+        }
+    }
+
     function applyReducedMotion(enabled) {
         if (typeof document !== 'undefined' && document.documentElement) {
             document.documentElement.classList.toggle('yasd-reduced-motion', Boolean(enabled));
@@ -60,6 +71,7 @@
             '    <label class="yasd-set-row"><span>Handheld Touch Layout</span><select id="yasd-set-handheld"><option value="auto">Auto (Touch Phone)</option><option value="on">Force Handheld</option><option value="off">Force Desktop</option></select></label>',
             '    <label class="yasd-set-row"><span>Grimoire Card Deck [F10]</span><select id="yasd-set-grimoire"><option value="classic">Classic Terminal</option><option value="hybrid">Split Cards + Terminal</option><option value="cards">Full Cards Deck</option></select></label>',
             '    <label class="yasd-set-row"><span>Prompt &amp; Menu Style</span><select id="yasd-set-prompt-style"><option value="3d">3D Prompt Overlays</option><option value="classic">Classic 80x24 CRT Menus</option></select></label>',
+            '    <label class="yasd-set-row yasd-set-check"><span>Classic CRT Phosphor Optics (Scanlines &amp; Glass)</span><input type="checkbox" id="yasd-set-crt-optics" checked></label>',
             '    <label class="yasd-set-row yasd-set-check"><span>Camera-Relative Vi-Keys (HJKL / YUBN) [Alt+V]</span><input type="checkbox" id="yasd-set-vikeys"></label>',
             '    <label class="yasd-set-row yasd-set-check"><span>Auto-Pick Up Clicked Items (Global)</span><input type="checkbox" id="yasd-set-click-pickup" checked></label>',
             '    <label class="yasd-set-row yasd-set-check"><span>Subterranean Room-Tone Ambience</span><input type="checkbox" id="yasd-set-roomtone" checked></label>',
@@ -142,6 +154,7 @@
                 window.AudioAmbience.setEnabled(Boolean(e.target.checked), window.__app?.audio);
             }
         });
+        dlg.querySelector('#yasd-set-crt-optics')?.addEventListener('change', (e) => applyCrtOptics(Boolean(e.target.checked)));
         dlg.querySelector('#yasd-set-motion')?.addEventListener('change', (e) => applyReducedMotion(Boolean(e.target.checked)));
 
         return dlg;
@@ -181,6 +194,12 @@
         }
         const rtEl = d.querySelector('#yasd-set-roomtone');
         if (rtEl) rtEl.checked = !(window.AudioAmbience && typeof window.AudioAmbience.isEnabled === 'function' && !window.AudioAmbience.isEnabled());
+        const crtEl = d.querySelector('#yasd-set-crt-optics');
+        if (crtEl) {
+            let crtOn = true;
+            try { crtOn = localStorage.getItem('yasd3d_crt_optics') !== 'off'; } catch (_) {}
+            crtEl.checked = crtOn;
+        }
         const moEl = d.querySelector('#yasd-set-motion'); if (moEl) moEl.checked = motion;
     }
 
@@ -206,6 +225,7 @@
         const bindSettingsUi = () => {
             try {
                 if (localStorage.getItem('yasd3d_reduced_motion') === 'on') applyReducedMotion(true);
+                if (localStorage.getItem('yasd3d_crt_optics') === 'off') applyCrtOptics(false);
             } catch (_) {}
             const btn = document.getElementById('btn-open-settings');
             if (btn) btn.addEventListener('click', (e) => { if (e) e.preventDefault(); open(); });

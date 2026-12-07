@@ -515,9 +515,8 @@ class WebTerminal {
         const line = this.decodeText(rawLine);
         const sendKey = (key) => {
             if (key && key !== 'enter' && key !== 'space') this.setSelectedKey(key);
-            if (typeof window !== 'undefined' && window.sound && typeof window.sound.playParchmentTurn === 'function') {
-                window.sound.playParchmentTurn();
-            }
+            const snd = (typeof window !== 'undefined' && ((window.__app && window.__app.audio) || window.sound)) || null;
+            if (snd && typeof snd.playParchmentTurn === 'function') snd.playParchmentTurn();
             if (typeof this.onKeyClick === 'function') this.onKeyClick(key);
             else if (typeof this.onSelectKey === 'function') this.onSelectKey(key);
             else if (typeof window !== 'undefined' && typeof window.__sendTerminalKey === 'function') window.__sendTerminalKey(key);
@@ -770,18 +769,13 @@ class WebTerminal {
         const w = this.cols * this.charWidth;
         const h = this.rows * this.charHeight;
 
-        // WEB-SCOTOPIC-02 Dark-Slate Terminal Surface (#14171d comfort luminance band)
-        if (!this._cachedBgGrad || this._cachedBgW !== w || this._cachedBgH !== h) {
-            const bgGrad = this.ctx.createRadialGradient(w * 0.5, h * 0.45, w * 0.08, w * 0.5, h * 0.5, w * 0.78);
-            bgGrad.addColorStop(0, '#181c24');
-            bgGrad.addColorStop(0.68, '#14171d');
-            bgGrad.addColorStop(1, '#101318');
-            this._cachedBgGrad = bgGrad;
-            this._cachedBgW = w;
-            this._cachedBgH = h;
+        const crtRealm = (termData && termData.realm) || effFrame?.realm || (typeof window !== 'undefined' && (window.__activeRealm || window.activeRealm)) || 'angband';
+        if (TerminalLexer && typeof TerminalLexer.renderCrtBackdrop === 'function') {
+            TerminalLexer.renderCrtBackdrop(this.ctx, w, h, crtRealm, this);
+        } else {
+            this.ctx.fillStyle = '#14171d';
+            this.ctx.fillRect(0, 0, w, h);
         }
-        this.ctx.fillStyle = this._cachedBgGrad;
-        this.ctx.fillRect(0, 0, w, h);
 
         this.updateSelectableRegions(termData, mode);
 
@@ -825,10 +819,6 @@ class WebTerminal {
             this.canvas.style.cursor = hasHoverTarget ? 'pointer' : (this.zoomLevel > 1.02 ? 'grab' : 'default');
         }
 
-        // Subtle Slate-Brass Hairline Border
-        this.ctx.strokeStyle = 'rgba(212, 175, 55, 0.46)';
-        this.ctx.lineWidth = 1.5;
-        this.ctx.strokeRect(1, 1, w - 2, h - 2);
         this.ctx.textBaseline = 'top';
 
         const isHeng = (typeof window !== 'undefined') &&
@@ -978,6 +968,9 @@ class WebTerminal {
 
         // Draw 3D Camera Vision Cone & Direction Indicator when player '@' is present
         this.drawVisionCone(termData);
+        if (TerminalLexer && typeof TerminalLexer.renderCrtOpticsOverlay === 'function') {
+            TerminalLexer.renderCrtOpticsOverlay(this.ctx, w, h, crtRealm, this);
+        }
 
         // Viewport Scroll Alignment: Only auto-align when mode changes or on player tracking
         // (CRITICAL: Never reset scrollLeft while the user is actively dragging or viewing a menu!)

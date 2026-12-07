@@ -23,10 +23,10 @@
         frogcomposband: { quaff: 'q', read: 'r', use_staff: 'u', aim: 'z', fire: 'f', throw: 'v', wield: 'w', drop: 'd', cast: 'm', rest: 'R', open: 'o', disarm: 'D', tunnel: 'T', look: 'l', map: 'M', char_sheet: 'C' },
         hengband: { quaff: 'q', read: 'r', use_staff: 'u', aim: 'z', fire: 'f', throw: 'v', wield: 'w', drop: 'd', cast: 'm', rest: 'R', open: 'o', disarm: 'D', tunnel: 'T', look: 'l', map: 'M', char_sheet: 'C' },
         nethack: { quaff: 'q', read: 'r', use_staff: 'a', aim: 'z', fire: 'f', throw: 't', wield: 'w', drop: 'd', cast: 'Z', rest: '.', open: 'o', disarm: null, tunnel: null, look: ';', map: null, char_sheet: '@' },
-        dcss: { quaff: 'q', read: 'r', use_staff: 'V', aim: 'V', fire: 'f', throw: 'f', wield: 'w', drop: 'd', cast: 'z', rest: '5', open: 'o', disarm: null, tunnel: null, look: 'x', map: 'X', char_sheet: '%' },
+        dcss: { quaff: 'q', read: 'r', use_staff: 'V', aim: 'V', fire: 'f', throw: 'f', wield: 'w', drop: 'd', cast: 'z', rest: '5', open: 'O', disarm: null, tunnel: null, look: 'x', map: 'X', char_sheet: '%' },
         brogue: { quaff: 'q', read: 'r', use_staff: 'a', aim: 'a', fire: 't', throw: 't', wield: 'w', drop: 'd', cast: null, rest: 'z', open: 'o', disarm: null, tunnel: null, look: 'x', map: null, char_sheet: 'C' },
-        rogue: { quaff: 'q', read: 'r', use_staff: 'z', aim: 'z', fire: 't', throw: 't', wield: 'w', drop: 'd', cast: null, rest: '.', open: 'o', disarm: null, tunnel: null, look: null, map: null, char_sheet: 'C' },
-        ryod: { quaff: 'q', read: 'r', use_staff: 'a', aim: 'z', fire: 'f', throw: 't', wield: 'w', drop: 'd', cast: 'Z', rest: '5', open: 'o', disarm: null, tunnel: null, look: 'x', map: null, char_sheet: 'C' }
+        rogue: { quaff: 'q', read: 'r', use_staff: 'z', aim: 'z', fire: 't', throw: 't', wield: 'w', drop: 'd', cast: null, rest: '.', open: 'o', disarm: null, tunnel: null, look: ';', map: null, char_sheet: 'C' },
+        ryod: { quaff: 'q', read: 'r', use_staff: 'a', aim: 'a', fire: 'f', throw: 't', wield: 'w', drop: 'd', cast: 'm', rest: '.', open: 'o', disarm: 'D', tunnel: null, look: 'x', map: 'M', char_sheet: 'C' }
     });
 
     const DEFAULT_LABELS = Object.freeze({

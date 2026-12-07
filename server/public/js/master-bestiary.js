@@ -157,7 +157,7 @@
         baseGlyphProfile: 'silq',
         patterns: [
             { regex: /\b(balrog|rauko|gothmog|lungorthin|ururauko|sulrauko|ringrauko|kemenrauko|gwathrauko)\b/i, config: { templateKey: 'bestiary_balrog', scale: 2.25, weaponKey: 'ph_sledgehammer', isBalrog: true, isWingedFlame: true, isBoss: true, emissiveHex: '#ff3b00', taxonomy: 'Rauko / Balrog Titan' } },
-            { regex: /\b(morgoth|bauglir)\b/i, config: { templateKey: 'char_male_ranger', scale: 2.35, weaponKey: 'ph_sledgehammer', isMorgoth: true, isTitan: true, isBoss: true, tintHex: '#18181b', emissiveHex: '#450a0a', taxonomy: 'Dark Valar / Crowned Titan' } },
+            { regex: /\b(morgoth|bauglir)\b/i, config: { templateKey: 'char_male_ranger', modelTemplateKey: 'bestiary_morgoth', scale: 2.35, weaponKey: 'ph_sledgehammer', isMorgoth: true, isTitan: true, isBoss: true, tintHex: '#18181b', emissiveHex: '#450a0a', taxonomy: 'Dark Valar / Crowned Titan' } },
             { regex: /\bnessa\b/i, config: { templateKey: 'char_valkyrie', scale: 1.15, isFloating: true, weaponKey: 'item_spear', shieldKey: 'item_shield_raven', emissiveHex: '#fde047', isBoss: true, taxonomy: 'Vala / Nessa' } },
             { regex: /\b(smaug|ancalagon|glaurung|scatha)\b/i, config: { templateKey: 'bestiary_dragon', scale: 1.85, isBoss: true, useAsciiTint: true, taxonomy: 'Great Dragon / Boss' } },
             { regex: /\b(ungoliant|gloomweaver)\b/i, config: { templateKey: 'obj_spider', scale: 1.85, isBoss: true, taxonomy: 'Great Spider / Boss' } },
@@ -178,7 +178,7 @@
             { regex: /\bgorlim\b/i, config: { templateKey: 'char_male_ranger', scale: 1.0, weaponKey: 'ph_dagger', isBoss: true, taxonomy: 'Human / Traitor' } },
             { regex: /\bthuringwethil\b/i, config: { templateKey: 'bestiary_bat', scale: 1.25, isFloating: true, isBoss: true, taxonomy: 'Vampire Bat / Boss' } },
             { regex: /\bnameless\b/i, config: { templateKey: 'bestiary_horror', scale: 1.45, taxonomy: 'Nameless Thing' } },
-            { regex: /\b(sauron|gorthaur)\b/i, config: { templateKey: 'char_male_ranger', scale: 1.85, weaponKey: 'ph_mace', isSauron: true, isBoss: true, tintHex: '#1c1917', emissiveHex: '#b45309', taxonomy: 'Maia / Dark Lord' } },
+            { regex: /\b(sauron|gorthaur)\b/i, config: { templateKey: 'char_male_ranger', modelTemplateKey: 'bestiary_sauron', scale: 1.85, weaponKey: 'ph_mace', isSauron: true, isBoss: true, tintHex: '#1c1917', emissiveHex: '#b45309', taxonomy: 'Maia / Dark Lord' } },
             { regex: /\b(easterling|ulfast|ulwarth|uldor|ulfang)\b/i, config: { templateKey: 'char_male_ranger', scale: 1.02, weaponKey: 'item_longsword', shieldKey: 'ph_shield', taxonomy: 'Human / Easterling' } },
             { regex: /\b(thrall|captive)\b/i, config: { templateKey: 'char_male_peasant', scale: 0.96, weaponKey: 'item_staff_branch', taxonomy: 'Human / Thrall' } },
             { regex: /\bbeleg\b/i, config: { templateKey: 'char_male_ranger', scale: 1.06, weaponKey: 'item_bow', isBoss: true, taxonomy: 'Elf / Hero (Beleg)' } },
@@ -209,9 +209,9 @@
             { regex: /八岐大蛇|\borochi\b/i, config: { templateKey: 'bestiary_dragon', scale: 1.85, isBoss: true, taxonomy: 'Great Serpent / Orochi' } },
             { regex: /酒呑童子|\bshuten\b/i, config: { templateKey: 'bestiary_ogre', scale: 1.50, weaponKey: 'ph_sledgehammer', tintHex: '#991b1b', isBoss: true, taxonomy: 'Oni / Shuten-douji' } },
             { regex: /鬼|\boni\b/i, config: { templateKey: 'bestiary_ogre', scale: 1.45, weaponKey: 'ph_sledgehammer', taxonomy: 'Oni / Ogre' } },
-            { regex: /天狗|\btengu\b/i, config: { templateKey: 'bestiary_owl', scale: 1.20, isFloating: true, taxonomy: 'Avian / Tengu' } },
+            { regex: /天狗|\btengu\b/i, config: { templateKey: 'bestiary_owl', modelTemplateKey: 'bestiary_tengu', scale: 1.20, isFloating: true, taxonomy: 'Avian / Tengu' } },
             { regex: /河童|\bkappa\b/i, config: { templateKey: 'obj_frog', scale: 1.05, taxonomy: 'Amphibian / Kappa' } },
-            { regex: /九尾|\b(kitsune|nine-tailed)\b/i, config: { templateKey: 'bestiary_fox', scale: 1.22, taxonomy: 'Canine / Kitsune' } },
+            { regex: /九尾|\b(kitsune|nine-tailed)\b/i, config: { templateKey: 'bestiary_fox', modelTemplateKey: 'bestiary_kitsune', scale: 1.22, taxonomy: 'Canine / Kitsune' } },
             { regex: /子犬/, config: { templateKey: 'bestiary_shiba', scale: 0.78, taxonomy: 'Canine / Companion' } },
             { regex: /野良犬|番犬/, config: { templateKey: 'bestiary_husky', scale: 0.82, taxonomy: 'Canine / Dog' } },
             { regex: /犬|ハウンド|狼/, config: { templateKey: 'bestiary_wolf', scale: 1.0, taxonomy: 'Canine' } },
@@ -261,8 +261,8 @@
             { regex: /\b(dingo|coyote|jackal|fox)\b/i, config: { templateKey: 'bestiary_fox', scale: 0.88, taxonomy: 'Canine / Wild' } },
             { regex: /\b(winter wolf|winter wolf cub|warg|\bwolf\b)\b/i, config: { templateKey: 'bestiary_wolf', scale: 1.05, taxonomy: 'Canine / Wolf' } },
             { regex: /\b(hell hound pup|hell hound|cerberus)\b/i, config: { templateKey: 'bestiary_hellhound', scale: 1.15, emissiveHex: '#ff4500', taxonomy: 'Canine / Hellhound' } },
-            { regex: /\b(kitten)\b/i, config: { templateKey: 'bestiary_lion', scale: 0.34, taxonomy: 'Feline / Companion' } },
-            { regex: /\b(housecat)\b/i, config: { templateKey: 'bestiary_lion', scale: 0.42, taxonomy: 'Feline / Companion' } },
+            { regex: /\b(kitten)\b/i, config: { templateKey: 'bestiary_lion', modelTemplateKey: 'bestiary_town_cat', scale: 0.34, taxonomy: 'Feline / Companion' } },
+            { regex: /\b(housecat)\b/i, config: { templateKey: 'bestiary_lion', modelTemplateKey: 'bestiary_town_cat', scale: 0.42, taxonomy: 'Feline / Companion' } },
             { regex: /\b(large cat|jaguar|lynx|panther|tiger|leopard)\b/i, config: { templateKey: 'bestiary_lion', scale: 0.95, taxonomy: 'Feline / Big Cat' } },
             { regex: /\b(pony|horse|warhorse)\b/i, config: { templateKey: 'bestiary_horse', scale: 1.05, taxonomy: 'Equine / Steed' } },
             { regex: /\bunicorn\b/i, config: { templateKey: 'bestiary_horse', scale: 1.08, taxonomy: 'Equine / Unicorn' } },
@@ -316,11 +316,12 @@
             { regex: /\b(spriggan|boggart|the enchantress|agnes)\b/i, config: { templateKey: 'bestiary_goblin', scale: 0.72, weaponKey: 'ph_dagger', taxonomy: 'Fey / Spriggan' } },
             { regex: /\bdeep elf\b/i, config: { templateKey: 'char_male_ranger', scale: 1.0, weaponKey: 'item_bow', taxonomy: 'Elf / Deep Elf' } },
             { regex: /\b(merfolk|siren|ilsuiw)\b/i, config: { templateKey: 'bestiary_naga', scale: 1.08, weaponKey: 'item_spear', taxonomy: 'Aquatic / Merfolk' } },
-            { regex: /\b(tengu|sojobo)\b/i, config: { templateKey: 'bestiary_owl', scale: 1.15, isFloating: true, taxonomy: 'Avian / Tengu' } },
+            { regex: /\b(tengu|sojobo)\b/i, config: { templateKey: 'bestiary_owl', modelTemplateKey: 'bestiary_tengu', scale: 1.15, isFloating: true, taxonomy: 'Avian / Tengu' } },
             { regex: /\b(minotaur|asterion)\b/i, config: { templateKey: 'bestiary_minotaur', scale: 1.32, weaponKey: 'ph_axe', taxonomy: 'Monstrosity / Minotaur' } },
             { regex: /\b(centaur|yaktaur|nessos)\b/i, config: { templateKey: 'bestiary_centaur', scale: 1.22, weaponKey: 'item_bow', taxonomy: 'Hybrid / Centaur' } },
             { regex: /\b(octopode|kraken)\b/i, config: { templateKey: 'bestiary_kraken', scale: 1.35, isFloating: true, taxonomy: 'Aquatic / Cephalopod' } },
-            { regex: /\borb guardian\b/i, config: { templateKey: 'bestiary_guardian', scale: 1.25, weaponKey: 'ph_sledgehammer', taxonomy: 'Construct / Guardian' } },
+            { regex: /\borb guardian\b/i, config: { templateKey: 'bestiary_guardian', modelTemplateKey: 'bestiary_orb_guardian', scale: 1.25, weaponKey: 'ph_sledgehammer', taxonomy: 'Construct / Guardian' } },
+            { regex: /\b(pandemonium lord|cerebov|lom lobon|mnoleg|gloorx vloq)\b/i, config: { templateKey: 'bestiary_balrog', modelTemplateKey: 'bestiary_pan_lord', scale: 1.55, weaponKey: 'ph_sledgehammer', isBoss: true, taxonomy: 'Demon / Pandemonium Lord' } },
             { regex: /\b(executioner|pandemonium lord|tzitzimitl|balrug|hellion|tormentor|cacodemon|neqoxec|brimstone fiend|ice fiend|cerebov|lom lobon|mnoleg|gloorx vloq|asmodeus|ereskigal|dispater|antaeus)\b/i, config: { templateKey: 'bestiary_balrog', scale: 1.48, weaponKey: 'ph_sledgehammer', taxonomy: 'Demon / Fiend' } },
             { regex: /\b(boulder beetle|boring beetle|radroach)\b/i, config: { templateKey: 'bestiary_beetle', scale: 1.05, taxonomy: 'Insect / Beetle' } },
             { regex: /\b(cane toad|blink frog|giant frog|bullfrog|prince ribbit)\b/i, config: { templateKey: 'obj_frog', scale: 0.98, taxonomy: 'Amphibian / Frog' } },
@@ -339,7 +340,7 @@
             { regex: /\b(goblin|goblin conjurer|goblin mystic|goblin warlord)\b/i, config: { templateKey: 'bestiary_goblin', scale: 0.85, weaponKey: 'item_spear', taxonomy: 'Goblin' } },
             { regex: /\b(goblin totem|ogre totem|arrow turret|flame turret|spark turret|dart turret|sentinel|guardian)\b/i, config: { templateKey: 'bestiary_statue', scale: 1.15, taxonomy: 'Construct / Totem' } },
             { regex: /\bmonkey\b/i, config: { templateKey: 'bestiary_puglin', scale: 0.72, taxonomy: 'Beast / Monkey' } },
-            { regex: /\btentacle horror\b/i, config: { templateKey: 'bestiary_horror', scale: 1.32, taxonomy: 'Aberration / Horror' } },
+            { regex: /\btentacle horror\b/i, config: { templateKey: 'bestiary_horror', modelTemplateKey: 'bestiary_tentacle_horror', scale: 1.32, taxonomy: 'Aberration / Horror' } },
             { regex: /\bunderworm\b/i, config: { templateKey: 'bestiary_worm_mass', scale: 1.18, taxonomy: 'Worm / Underworm' } },
             { regex: /\bkraken\b/i, config: { templateKey: 'bestiary_kraken', scale: 1.35, isFloating: true, taxonomy: 'Aquatic / Kraken' } },
             { regex: /\b(eel|bog monster)\b/i, config: { templateKey: 'bestiary_aquatic', scale: 1.22, isFloating: true, taxonomy: 'Aquatic Horror' } },
@@ -385,10 +386,10 @@
     REALM_MANIFESTS['angband'] = {
         baseGlyphProfile: 'angband',
         patterns: [
-            { regex: /\bmorgoth\b/i, config: { templateKey: 'char_male_ranger', scale: 2.35, weaponKey: 'ph_sledgehammer', isMorgoth: true, isTitan: true, isBoss: true, tintHex: '#18181b', emissiveHex: '#450a0a', taxonomy: 'Dark Valar / Crowned Titan' } },
-            { regex: /\bsauron\b/i, config: { templateKey: 'char_male_ranger', scale: 1.85, weaponKey: 'ph_mace', isSauron: true, isBoss: true, tintHex: '#1c1917', emissiveHex: '#b45309', taxonomy: 'Maia / Dark Lord' } },
+            { regex: /\bmorgoth\b/i, config: { templateKey: 'char_male_ranger', modelTemplateKey: 'bestiary_morgoth', scale: 2.35, weaponKey: 'ph_sledgehammer', isMorgoth: true, isTitan: true, isBoss: true, tintHex: '#18181b', emissiveHex: '#450a0a', taxonomy: 'Dark Valar / Crowned Titan' } },
+            { regex: /\bsauron\b/i, config: { templateKey: 'char_male_ranger', modelTemplateKey: 'bestiary_sauron', scale: 1.85, weaponKey: 'ph_mace', isSauron: true, isBoss: true, tintHex: '#1c1917', emissiveHex: '#b45309', taxonomy: 'Maia / Dark Lord' } },
             { regex: /\b(gothmog|lungorthin|balrogs?|great cthulhu|cthulhu|kronos)\b/i, config: { templateKey: 'bestiary_balrog', scale: 1.85, weaponKey: 'ph_sledgehammer', isBalrog: true, isWingedFlame: true, isBoss: true, emissiveHex: '#ff3b00', taxonomy: 'Balrog / Arch-Fiend' } },
-            { regex: /\bwitch[- ]?king\b/i, config: { templateKey: 'bestiary_wraith', scale: 1.48, weaponKey: 'item_longsword', isBoss: true, isFloating: true, emissiveHex: '#6366f1', taxonomy: 'Undead / Ringwraith King' } },
+            { regex: /\bwitch[- ]?king\b/i, config: { templateKey: 'bestiary_wraith', modelTemplateKey: 'bestiary_witch_king', scale: 1.48, weaponKey: 'item_longsword', isBoss: true, isFloating: true, emissiveHex: '#6366f1', taxonomy: 'Undead / Ringwraith King' } },
             { regex: /\boberon\b/i, config: { templateKey: 'char_male_guard', scale: 1.45, weaponKey: 'item_rune_blade', isBoss: true, emissiveHex: '#f59e0b', taxonomy: 'Amber King / Boss' } },
             { regex: /\b(ungoliant|shelob)\b/i, config: { templateKey: 'obj_spider', scale: 1.80, isBoss: true, taxonomy: 'Great Spider / Boss' } },
             { regex: /\btitans?\b/i, config: { templateKey: 'bestiary_ogre', scale: 1.75, weaponKey: 'ph_sledgehammer', isBoss: true, taxonomy: 'Greater Titan' } },
@@ -422,7 +423,7 @@
             { regex: /\bshadow shogun\b/i, config: { templateKey: 'char_male_ranger', scale: 1.24, weaponKey: 'ph_katana', tintHex: '#18181b', taxonomy: 'Samurai / Shogun' } },
             { regex: /\bshadow-captain hanzo\b/i, config: { templateKey: 'char_male_rogue', scale: 1.08, weaponKey: 'ph_katana', taxonomy: 'Shinobi / Captain' } },
             { regex: /\b(general ibaraki|crimson oni warlord)\b/i, config: { templateKey: 'bestiary_ogre', scale: 1.48, weaponKey: 'ph_sledgehammer', tintHex: '#991b1b', isBoss: true, taxonomy: 'Oni / Warlord' } },
-            { regex: /\b(aether-warden solaris|orb guardian)\b/i, config: { templateKey: 'bestiary_frost_construct', scale: 1.35, emissiveHex: '#c084fc', isBoss: true, taxonomy: 'Construct / Aether Guardian' } },
+            { regex: /\b(aether-warden solaris|orb guardian)\b/i, config: { templateKey: 'bestiary_frost_construct', modelTemplateKey: 'bestiary_orb_guardian', scale: 1.35, emissiveHex: '#c084fc', isBoss: true, taxonomy: 'Construct / Aether Guardian' } },
             { regex: /\b(arch-automaton omega|compliance golem|forgemaster talos)\b/i, config: { templateKey: 'bestiary_golem', scale: 1.42, isBoss: true, taxonomy: 'Construct / Automaton' } },
             { regex: /\b(calibrated turret|flame turret)\b/i, config: { templateKey: 'bestiary_statue', scale: 1.15, emissiveHex: '#f97316', taxonomy: 'Construct / Turret' } },
             { regex: /\bclockwork scarab\b/i, config: { templateKey: 'bestiary_beetle', scale: 0.90, tintHex: '#d97706', taxonomy: 'Construct / Scarab' } },
@@ -555,7 +556,7 @@
         'T': { templateKey: 'bestiary_troll', scale: 1.45, weaponKey: 'item_greatclub', taxonomy: 'Great Troll' },
         'u': { templateKey: 'char_male_ranger', scale: 1.02, weaponKey: 'item_bow', taxonomy: 'Dark Elf / Glamhoth' },
         'v': { templateKey: 'char_male_priest', scale: 1.08, isFloating: true, taxonomy: 'Vampire' },
-        'V': { templateKey: 'char_male_ranger', scale: 1.75, weaponKey: 'ph_sledgehammer', isMorgoth: true, isBoss: true, taxonomy: 'Valar / Morgoth' },
+        'V': { templateKey: 'char_male_ranger', modelTemplateKey: 'bestiary_morgoth', scale: 1.75, weaponKey: 'ph_sledgehammer', isMorgoth: true, isBoss: true, taxonomy: 'Valar / Morgoth' },
         'w': { templateKey: 'bestiary_wraith', scale: 1.08, isFloating: true, weaponKey: null, _seedWeapons: null, taxonomy: 'Shadow / Phantom' },
         'W': { templateKey: 'bestiary_wraith', scale: 1.15, isFloating: true, weaponKey: null, _seedWeapons: null, taxonomy: 'Wraith' },
         'y': { templateKey: 'bestiary_bird', scale: 0.92, isFloating: true, tintHex: '#18181b', isCorvid: true, taxonomy: 'Gorcrow / Crebain' },
@@ -675,7 +676,7 @@
         'z': { templateKey: 'bestiary_zombie', scale: 1.0, taxonomy: 'Zombie' },
         'D': { templateKey: 'bestiary_dragon', scale: 1.55, taxonomy: 'Dragon' },
         'T': { templateKey: 'bestiary_troll', scale: 1.28, weaponKey: 'item_greatclub', taxonomy: 'Troll' },
-        'H': { templateKey: 'bestiary_horror', scale: 1.32, taxonomy: 'Tentacle Horror' },
+        'H': { templateKey: 'bestiary_horror', modelTemplateKey: 'bestiary_tentacle_horror', scale: 1.32, taxonomy: 'Tentacle Horror' },
         'I': { templateKey: 'bestiary_vortex', scale: 1.15, isFloating: true, emissiveHex: '#ff4500', taxonomy: 'Elemental / Ifrit' },
         'G': { templateKey: 'bestiary_golem', scale: 1.22, taxonomy: 'Golem' }
     };
@@ -750,9 +751,17 @@
         if (/\b(cat|kitten|housecat|panther|tiger|lion|leopard|cougar|cheetah|lynx|jaguar|puma|smilodon|sabre-tooth|feline|manticore)\b/.test(lower)) {
             const isKitten = /\bkitten\b/.test(lower);
             const isSmall = isKitten || /\b(housecat|wild cat|scrawny cat)\b/.test(lower);
+            const isAlleyCat = /\b(cat|kitten|housecat|scrawny cat|wild cat|alley cat)\b/.test(lower) && !/\b(large cat|sabre-tooth|smilodon|tiger|lion|panther|leopard|cougar|cheetah|lynx|jaguar|puma|manticore)\b/.test(lower);
             const isLarge = /\b(sabre-tooth|smilodon|tiger|lion|manticore)\b/.test(lower);
             const catTint = /\b(black|panther)\b/.test(lower) ? '#1f2937' : (/\bwhite\b/.test(lower) ? '#f1f5f9' : (/\btiger\b/.test(lower) ? '#ea580c' : null));
-            return { templateKey: 'bestiary_lion', scale: isKitten ? 0.34 : (isSmall ? 0.44 : (isLarge ? 1.18 : 0.95)), tintHex: catTint, useAsciiTint: false, taxonomy: 'Feline' };
+            return {
+                templateKey: 'bestiary_lion',
+                modelTemplateKey: isAlleyCat ? 'bestiary_town_cat' : undefined,
+                scale: isKitten ? 0.34 : (isSmall ? 0.44 : (isLarge ? 1.18 : 0.95)),
+                tintHex: catTint,
+                useAsciiTint: false,
+                taxonomy: 'Feline'
+            };
         }
 
         // 3. Bears & Heavy Quadrupeds
@@ -1275,8 +1284,11 @@
             const isBearded = /\b(farmer|miner|beggar|drunk|battle-scarred|elder|old|veteran|sailor)\b/.test(lower);
             const isHunched = /\b(leper|idiot|beggar|mangy|blubbering|pitiful|boil-covered)\b/.test(lower);
             const isUnarmed = /\b(idiot|leper|beggar|urchin|blubbering)\b/.test(lower);
+            const isBeggarArchetype = /\b(beggar|leper|urchin|idiot|vagrant|mangy|pitiful|blubbering|boil-covered|filthy)\b/.test(lower);
+            const isDrunkArchetype = !isBeggarArchetype && /\b(drunk|singing|bard|minstrel|jester|fool|madman|lunatic)\b/.test(lower);
             return {
                 templateKey: isBearded ? 'char_male_peasant_bearded' : 'char_male_peasant',
+                modelTemplateKey: isBeggarArchetype ? 'char_town_beggar' : (isDrunkArchetype ? 'char_town_drunk' : undefined),
                 scale: 0.98,
                 hunched: isHunched,
                 weaponKey: null,

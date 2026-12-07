@@ -97,9 +97,13 @@
 
     function applySplitShadows(d3d, canSunShadow) {
         if (!d3d) return;
-        const wallCast = Boolean(canSunShadow && (!isEnabled() || !d3d.renderBudget || d3d.renderBudget.gpuTier !== 'mobile-saver'));
+        const gpuTier = d3d.renderBudget && String(d3d.renderBudget.gpuTier || '').toLowerCase();
+        const wallCast = Boolean(canSunShadow && (!isEnabled() || gpuTier !== 'mobile-saver'));
+        const highTreeCast = Boolean(canSunShadow && gpuTier === 'ultra');
         if (d3d.wallMesh) d3d.wallMesh.castShadow = wallCast;
-        if (d3d.permWallMesh) d3d.permWallMesh.castShadow = false;
+        if (d3d.permWallMesh) d3d.permWallMesh.castShadow = wallCast;
+        if (d3d.treeTrunkMesh) d3d.treeTrunkMesh.castShadow = highTreeCast;
+        if (d3d.treeLeavesMesh) d3d.treeLeavesMesh.castShadow = highTreeCast;
         if (d3d.upperWallMesh) d3d.upperWallMesh.castShadow = false;
         if (d3d.upperPermWallMesh) d3d.upperPermWallMesh.castShadow = false;
         if (d3d.floorMesh) d3d.floorMesh.castShadow = false;

@@ -206,7 +206,8 @@
     function optimizeModelForGpuTier(rootObject, gpuTier = 'integrated') {
         if (!rootObject || typeof rootObject !== 'object') return null;
         const tier = String(gpuTier || 'integrated').toLowerCase();
-        const isIntegrated = (tier === 'integrated' || tier === 'mobile-saver');
+        const isMobileSaver = (tier === 'mobile-saver');
+        const isIntegrated = (tier === 'integrated' || isMobileSaver);
         const isUltra = (tier === 'ultra');
         let meshesVisited = 0;
 
@@ -217,10 +218,16 @@
                 node.castShadow = isUltra;
                 node.receiveShadow = isUltra;
                 if (node.material) {
-                    if (isIntegrated) {
+                    if (isMobileSaver) {
                         node.material.metalness = 0.0;
-                        node.material.roughness = Math.max(0.82, Number(node.material.roughness) || 0.88);
+                        node.material.roughness = Math.max(0.84, Number(node.material.roughness) || 0.88);
                         node.material.envMapIntensity = 0.0;
+                        node.material._archivalBakedUhd620 = true;
+                        node.material._gpuOptimizedUhd620 = true;
+                    } else if (isIntegrated) {
+                        node.material.metalness = Math.min(0.75, Math.max(0.0, Number(node.material.metalness) || 0.0));
+                        node.material.roughness = Math.max(0.32, Math.min(0.92, Number(node.material.roughness) || 0.65));
+                        node.material.envMapIntensity = 0.48;
                         node.material._archivalBakedUhd620 = true;
                         node.material._gpuOptimizedUhd620 = true;
                     } else {

@@ -283,10 +283,10 @@ index 000000000..0350760fc
 +endmacro()
 diff --git a/src/main-bridge.c b/src/main-bridge.c
 new file mode 100644
-index 000000000..77ef0d9c6
+index 000000000..3e41433ff
 --- /dev/null
 +++ b/src/main-bridge.c
-@@ -0,0 +1,2728 @@
+@@ -0,0 +1,2869 @@
 +/**
 + * \file main-bridge.c
 + * \brief JSON state bridge front end, for driving Angband from an external client.
@@ -310,6 +310,7 @@ index 000000000..77ef0d9c6
 +#include "buildid.h"
 +#include "cave.h"
 +#include "cmd-core.h"
++#include "game-event.h"
 +#include "game-world.h"
 +#include "init.h"
 +#include "main.h"
@@ -398,6 +399,113 @@ index 000000000..77ef0d9c6
 +static int obj_count;
 +static struct bridge_door_state door_buf[BRIDGE_MAX_ENTITIES];
 +static int door_count;
++
++#define BRIDGE_MAX_VFX_EVENTS 32
++
++struct bridge_vfx_event {
++	char kind[16];
++	char elem[32];
++	int ox, oy;
++	int x, y;
++	int radius;
++};
++
++static struct bridge_vfx_event vfx_event_buf[BRIDGE_MAX_VFX_EVENTS];
++static int vfx_event_count = 0;
++static bool vfx_hooks_registered = false;
++
++static void bridge_on_vfx_event(game_event_type type, game_event_data *data, void *user)
++{
++	(void)user;
++	if (!data) return;
++	if (type == EVENT_BOLT) {
++		if (!data->bolt.seen) return;
++		const char *ename = proj_idx_to_name(data->bolt.proj_type);
++		const char *esafe = ename ? ename : "magic";
++		const char *kind = data->bolt.beam ? "beam" : "bolt";
++		if (vfx_event_count > 0) {
++			struct bridge_vfx_event *prev = &vfx_event_buf[vfx_event_count - 1];
++			if (strcmp(prev->kind, kind) == 0 && strcmp(prev->elem, esafe) == 0 &&
++				prev->x == data->bolt.ox && prev->y == data->bolt.oy) {
++				prev->x = data->bolt.x;
++				prev->y = data->bolt.y;
++				return;
++			}
++		}
++		if (vfx_event_count >= BRIDGE_MAX_VFX_EVENTS) return;
++		struct bridge_vfx_event *ev = &vfx_event_buf[vfx_event_count++];
++		snprintf(ev->kind, sizeof(ev->kind), "%s", kind);
++		snprintf(ev->elem, sizeof(ev->elem), "%s", esafe);
++		ev->ox = data->bolt.ox;
++		ev->oy = data->bolt.oy;
++		ev->x = data->bolt.x;
++		ev->y = data->bolt.y;
++		ev->radius = 0;
++	} else if (type == EVENT_EXPLOSION) {
++		if (data->explosion.num_grids <= 0) return;
++		bool any_seen = false;
++		int max_r = 0;
++		for (int i = 0; i < data->explosion.num_grids; i++) {
++			if (data->explosion.player_sees_grid && data->explosion.player_sees_grid[i]) {
++				any_seen = true;
++			}
++			if (data->explosion.distance_to_grid && data->explosion.distance_to_grid[i] > max_r) {
++				max_r = data->explosion.distance_to_grid[i];
++			}
++		}
++		if (!any_seen) return;
++		const char *ename = proj_idx_to_name(data->explosion.proj_type);
++		const char *esafe = ename ? ename : "magic";
++		if (max_r == 0 && vfx_event_count > 0) {
++			struct bridge_vfx_event *prev = &vfx_event_buf[vfx_event_count - 1];
++			if (strcmp(prev->kind, "beam") == 0 ||
++				(strcmp(prev->kind, "bolt") == 0 &&
++				 prev->x == data->explosion.centre.x &&
++				 prev->y == data->explosion.centre.y)) {
++				return;
++			}
++		}
++		const char *kind = (max_r >= 1) ? "ball" : "impact";
++		if (vfx_event_count > 0 && strcmp(kind, "ball") == 0) {
++			struct bridge_vfx_event *prev = &vfx_event_buf[vfx_event_count - 1];
++			if (strcmp(prev->kind, "ball") == 0 && strcmp(prev->elem, esafe) == 0 &&
++				prev->x == data->explosion.centre.x && prev->y == data->explosion.centre.y) {
++				if (max_r > prev->radius) prev->radius = max_r;
++				return;
++			}
++		}
++		if (vfx_event_count >= BRIDGE_MAX_VFX_EVENTS) return;
++		struct bridge_vfx_event *ev = &vfx_event_buf[vfx_event_count++];
++		snprintf(ev->kind, sizeof(ev->kind), "%s", kind);
++		snprintf(ev->elem, sizeof(ev->elem), "%s", esafe);
++		ev->ox = data->explosion.centre.x;
++		ev->oy = data->explosion.centre.y;
++		ev->x = data->explosion.centre.x;
++		ev->y = data->explosion.centre.y;
++		ev->radius = max_r;
++	} else if (type == EVENT_MISSILE) {
++		if (!data->missile.seen) return;
++		int px = (player) ? player->grid.x : data->missile.x;
++		int py = (player) ? player->grid.y : data->missile.y;
++		if (vfx_event_count > 0) {
++			struct bridge_vfx_event *prev = &vfx_event_buf[vfx_event_count - 1];
++			if (strcmp(prev->kind, "missile") == 0 && prev->ox == px && prev->oy == py) {
++				prev->x = data->missile.x;
++				prev->y = data->missile.y;
++				return;
++			}
++		}
++		if (vfx_event_count >= BRIDGE_MAX_VFX_EVENTS) return;
++		struct bridge_vfx_event *ev = &vfx_event_buf[vfx_event_count++];
++		snprintf(ev->kind, sizeof(ev->kind), "%s", "missile");
++		snprintf(ev->elem, sizeof(ev->elem), "%s", "missile");
++		ev->ox = px;
++		ev->oy = py;
++		ev->x = data->missile.x;
++		ev->y = data->missile.y;
++		ev->radius = 0;
++	}
++}
 +
 +static const char hex_digits[] = "0123456789abcdef";
 +
@@ -2078,6 +2186,12 @@ index 000000000..77ef0d9c6
 +		orig_get_item_hook = get_item_hook;
 +		get_item_hook = bridge_get_item_hook;
 +	}
++	if (!vfx_hooks_registered) {
++		event_add_handler(EVENT_BOLT, bridge_on_vfx_event, NULL);
++		event_add_handler(EVENT_EXPLOSION, bridge_on_vfx_event, NULL);
++		event_add_handler(EVENT_MISSILE, bridge_on_vfx_event, NULL);
++		vfx_hooks_registered = true;
++	}
 +}
 +
 +static void bridge_get_row0_text(char *buf, size_t buflen)
@@ -2621,6 +2735,33 @@ index 000000000..77ef0d9c6
 +	bj_key(fp, "messages");
 +	emit_messages(fp);
 +	fputc(',', fp);
++
++	if (vfx_event_count > 0) {
++		bj_key(fp, "events");
++		fputc('[', fp);
++		for (int i = 0; i < vfx_event_count; i++) {
++			const struct bridge_vfx_event *ev = &vfx_event_buf[i];
++			if (i > 0) fputc(',', fp);
++			fputc('{', fp);
++			bj_kv_string(fp, "kind", ev->kind);
++			fputc(',', fp);
++			bj_kv_string(fp, "elem", ev->elem);
++			fputc(',', fp);
++			bj_kv_int(fp, "ox", ev->ox);
++			fputc(',', fp);
++			bj_kv_int(fp, "oy", ev->oy);
++			fputc(',', fp);
++			bj_kv_int(fp, "x", ev->x);
++			fputc(',', fp);
++			bj_kv_int(fp, "y", ev->y);
++			fputc(',', fp);
++			bj_kv_int(fp, "r", ev->radius);
++			fputc('}', fp);
++		}
++		fputc(']', fp);
++		fputc(',', fp);
++		vfx_event_count = 0;
++	}
 +
 +	bj_key(fp, "term");
 +	emit_term(fp);

@@ -23,6 +23,7 @@ const MODULES = [
     { id: '/public/js/ryod-compiler.js', rel: 'server/public/js/ryod-compiler.js' },
     { id: '/server/src/cartridges/realm-content-pool.js', alias: '/public/js/realm-content-pool.js' },
     { id: '/server/src/cartridges/ryod-compiler.js', alias: '/public/js/ryod-compiler.js' },
+    { id: '/server/src/cartridges/ryod-v4-content.js', rel: 'server/src/cartridges/ryod-v4-content.js', optional: true },
     { id: '/server/src/cartridges/ryod-systems.js', rel: 'server/src/cartridges/ryod-systems.js', optional: true },
     { id: '/server/src/cartridges/cartridge-core.js', rel: 'server/src/cartridges/cartridge-core.js' },
     { id: '/variants/nethack/bin/nethack-bridge.js', rel: 'variants/nethack/bin/nethack-bridge.js' },
@@ -49,12 +50,14 @@ for (const m of MODULES) {
     const fullPath = path.join(ROOT, m.rel);
     if (m.optional && !fs.existsSync(fullPath)) continue;
     const code = stripShebang(fs.readFileSync(fullPath, 'utf8'));
-    const dir = path.posix.dirname(m.id);
-    moduleEntries.push(
-        `    ${JSON.stringify(m.id)}: function(module, exports, require, __filename, __dirname, Buffer, process) {\n` +
-        `${code}\n` +
-        `    }`
-    );
+    const wrappedMod = `__RYOD_MOD__=function(module, exports, require, __filename, __dirname, Buffer, process) {\n${code}\n};`;
+    const minMod = esbuild.transformSync(wrappedMod, {
+        loader: 'js',
+        minify: true,
+        target: 'es2020',
+        legalComments: 'none'
+    }).code.replace(/^__RYOD_MOD__\s*=\s*/, '').replace(/;\s*$/, '');
+    moduleEntries.push(`    ${JSON.stringify(m.id)}: ${minMod}`);
 }
 
 const bundleSource = `/**

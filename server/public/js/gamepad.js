@@ -208,7 +208,7 @@
                 return;
             }
             if (intent.id === 'terminal_toggle') {
-                if (window.RealmGrimoireDeck?._menuActive) { window.RealmGrimoireDeck.toggleMode(); window.__app?.updateTerminalToolbar?.(); }
+                const deck = window.RealmGrimoireDeck?.getInstance?.() || window.RealmGrimoireDeck; if (deck?._menuActive) { deck.toggleMode?.(); window.__app?.updateTerminalToolbar?.(); }
                 else window.__app?.toggleTerminalView?.();
                 return;
             }

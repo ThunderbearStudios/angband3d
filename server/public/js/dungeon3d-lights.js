@@ -12,6 +12,18 @@
 
     const MAX_LIGHTS = 16;
 
+    const REALM_SCONCE_COLORS = Object.freeze({
+        angband:        [1.12, 0.64, 0.24],
+        silq:           [0.72, 0.88, 1.12],
+        hengband:       [1.15, 0.46, 0.26],
+        frogcomposband: [0.96, 0.56, 1.12],
+        nethack:        [1.04, 0.72, 0.34],
+        dcss:           [1.06, 0.82, 0.44],
+        brogue:         [0.42, 0.98, 0.84],
+        rogue:          [1.16, 0.78, 0.26],
+        ryod:           [0.98, 0.64, 1.05]
+    });
+
     function isEnabled() {
         const flags = root && root.YASD_FLAGS;
         return !flags || flags.DYNAMIC_LIGHT_ARRAY_16 !== false;
@@ -50,12 +62,15 @@
             for (let x = 0; x < ew; x++) {
                 const u = x / ew;
                 const theta = u * Math.PI * 2.0;
-                const warmLobe = Math.pow(Math.max(0, Math.cos(theta - 0.7)), 4.0) * Math.exp(-Math.pow((v - 0.48) * 3.4, 2));
+                const warmLobe = Math.pow(Math.max(0, Math.cos(theta - 0.7)), 8.0) * Math.exp(-Math.pow((v - 0.48) * 4.2, 2));
+                const softKey = Math.pow(Math.max(0, Math.cos(theta - 0.7)), 2.5) * Math.exp(-Math.pow((v - 0.50) * 3.0, 2));
                 const coolLobe = Math.pow(Math.max(0, Math.cos(theta + 2.4)), 2.5) * Math.exp(-Math.pow((v - 0.44) * 3.6, 2));
+                const overheadBand = Math.exp(-Math.pow((v - 0.16) * 4.0, 2)) * 0.28;
+                const floorBounce = Math.exp(-Math.pow((v - 0.84) * 4.0, 2)) * 0.22;
                 const idx = (y * ew + x) * 4;
                 for (let c = 0; c < 3; c++) {
-                    const base = pal.horizon[c] * eqBand + pal.skyTop[c] * skyMix + pal.ground[c] * gndMix;
-                    const hdrVal = base + pal.keyWarm[c] * warmLobe * 0.95 * peakBoost + pal.fillCool[c] * coolLobe * 0.48;
+                    const base = pal.horizon[c] * eqBand + pal.skyTop[c] * (skyMix + overheadBand) + pal.ground[c] * (gndMix + floorBounce);
+                    const hdrVal = base + pal.keyWarm[c] * (warmLobe * 1.15 * peakBoost + softKey * 0.32) + pal.fillCool[c] * coolLobe * 0.56;
                     if (useHalf) {
                         data[idx + c] = floatToHalf(Math.max(0, hdrVal));
                     } else {
@@ -122,11 +137,28 @@
         if (!d3d || !isEnabled()) return 0;
         const st = ensureState(d3d);
         if (!st) return 0;
+        if (Array.isArray(sconces)) d3d._lastSconcesRef = sconces;
+        else sconces = d3d._lastSconcesRef || [];
 
         const cs = d3d.cellSize || 2.0;
-        const refX = player && typeof player.x === 'number' ? player.x * cs : (d3d.camera ? d3d.camera.position.x : 0);
-        const refZ = player && typeof player.y === 'number' ? player.y * cs : (d3d.camera ? d3d.camera.position.z : 0);
+        const hasCam = d3d.camera && d3d.camera.position && Number.isFinite(d3d.camera.position.x) && Number.isFinite(d3d.camera.position.z);
+        const refX = hasCam ? d3d.camera.position.x : (player && typeof player.x === 'number' ? player.x * cs : 0);
+        const refZ = hasCam ? d3d.camera.position.z : (player && typeof player.y === 'number' ? player.y * cs : 0);
 
+        const realmKey = String((d3d && d3d.realm) || 'angband').toLowerCase();
+        const baseRgb = REALM_SCONCE_COLORS[realmKey] || REALM_SCONCE_COLORS.angband;
+        const btHex = d3d && d3d.currentBiome && typeof d3d.currentBiome.torchColor === 'number' ? d3d.currentBiome.torchColor : null;
+        const sconceRgb = st._sconceRgb || (st._sconceRgb = [1, 1, 1]);
+        if (btHex !== null) {
+            const br = ((btHex >> 16) & 255) / 255;
+            const bg = ((btHex >> 8) & 255) / 255;
+            const bb = (btHex & 255) / 255;
+            sconceRgb[0] = baseRgb[0] * 0.5 + br * 0.6;
+            sconceRgb[1] = baseRgb[1] * 0.5 + bg * 0.6;
+            sconceRgb[2] = baseRgb[2] * 0.5 + bb * 0.6;
+        } else {
+            sconceRgb[0] = baseRgb[0]; sconceRgb[1] = baseRgb[1]; sconceRgb[2] = baseRgb[2];
+        }
         const cands = [];
         if (Array.isArray(sconces)) {
             for (let i = 0; i < sconces.length; i++) {
@@ -137,7 +169,7 @@
                 const lz = Number.isFinite(s.mountZ) ? s.mountZ : s.z;
                 if (!Number.isFinite(lx) || !Number.isFinite(lz)) continue;
                 const distSq = (lx - refX) * (lx - refX) + (lz - refZ) * (lz - refZ);
-                cands.push({ x: lx, y: ly, z: lz, invR2: 1.0 / 34.0, r: 1.05, g: 0.62, b: 0.24, distSq });
+                cands.push({ x: lx, y: ly, z: lz, invR2: 1.0 / 34.0, r: sconceRgb[0], g: sconceRgb[1], b: sconceRgb[2], distSq });
             }
         }
         if (Array.isArray(extras)) {
@@ -171,6 +203,34 @@
         return count;
     }
 
+    function updateDynamicVfxLights(d3d) {
+        if (!d3d || !d3d._yasdLightState) return 0;
+        const projs = d3d.activeProjectiles;
+        const hasProjs = Array.isArray(projs) && projs.length > 0;
+        if (!hasProjs && !d3d._hadVfxLightsLastFrame) return 0;
+        const extras = [];
+        if (hasProjs) {
+            for (let i = 0; i < projs.length && extras.length < 6; i++) {
+                const pr = projs[i];
+                if (!pr || !pr.group || !pr.group.position) continue;
+                const c = pr.colorHex != null ? pr.colorHex : 0xff7722;
+                const boost = (pr.kind === 'detonation' || pr.kind === 'beam') ? 1.45 : 1.05;
+                extras.push({
+                    x: pr.group.position.x,
+                    y: pr.group.position.y,
+                    z: pr.group.position.z,
+                    radius: pr.kind === 'detonation' ? 7.2 : 5.4,
+                    r: (((c >> 16) & 255) / 255) * boost,
+                    g: (((c >> 8) & 255) / 255) * boost,
+                    b: ((c & 255) / 255) * boost
+                });
+            }
+        }
+        d3d._hadVfxLightsLastFrame = extras.length > 0;
+        const refP = (d3d.lastFrame && d3d.lastFrame.player) || { x: d3d.playerGridX || 0, y: d3d.playerGridY || 0 };
+        return syncFromScene(d3d, refP, d3d._lastSconcesRef || [], extras);
+    }
+
     function getFragHeaderGlsl() {
         return [
             `uniform int uYasdLightCount;`,
@@ -184,6 +244,12 @@
             '#include <lights_fragment_end>',
             'if (uYasdLightCount > 0) {',
             '    vec3 yasdDynSum = vec3(0.0);',
+            '    vec3 yasdSpecSum = vec3(0.0);',
+            '    vec3 yasdViewDir = normalize(cameraPosition - vWorldPos);',
+            '    float yasdRough = clamp(roughnessFactor, 0.08, 1.0);',
+            '    float yasdSpecPow = mix(96.0, 6.0, yasdRough);',
+            '    float yasdSpecGain = 0.14 + 0.52 * (1.0 - yasdRough);',
+            '    vec3 yasdF0 = mix(vec3(0.04), diffuseColor.rgb, clamp(metalnessFactor, 0.0, 1.0));',
             '    float yasdLightFow = clamp(max(yasdInstShade.r, max(yasdInstShade.g, yasdInstShade.b)) * 1.15, 0.12, 1.0);',
             `    for (int li = 0; li < ${MAX_LIGHTS}; li++) {`,
             '        if (li >= uYasdLightCount) break;',
@@ -196,21 +262,28 @@
             '            vec3 ld = toL * inversesqrt(max(0.001, d2));',
             '            float ndl = max(0.18, dot(yasdN, ld));',
             '            yasdDynSum += uYasdLightCol[li] * (att * ndl * 0.42);',
+            '            vec3 halfV = normalize(ld + yasdViewDir);',
+            '            float ndh = max(0.0, dot(yasdN, halfV));',
+            '            float specTerm = pow(ndh, yasdSpecPow) * yasdSpecGain;',
+            '            yasdSpecSum += uYasdLightCol[li] * (att * specTerm * 0.58);',
             '        }',
             '    }',
             '    reflectedLight.directDiffuse += diffuseColor.rgb * yasdDynSum * yasdLightFow;',
+            '    reflectedLight.directSpecular += yasdF0 * yasdSpecSum * yasdLightFow;',
             '}'
         ].join('\n');
     }
 
     return {
         MAX_LIGHTS,
+        REALM_SCONCE_COLORS,
         isEnabled,
         createHdrEquirectData,
         ensureState,
         createUniforms,
         syncMaterialUniforms,
         syncFromScene,
+        updateDynamicVfxLights,
         getFragHeaderGlsl,
         getLightsAccumGlsl
     };

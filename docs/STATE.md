@@ -1,22 +1,8 @@
-# Execution State (Read First, Update Last)
+# YASD 3D Project State (`v14.2.0`)
 
-## Active Task
-**v14.0.1 — Wave 6 Hotfix: 360° Wall/Floor/Vein Frustum Culling, Vein Continuity & Nearest-Tile GPU FoW — COMPLETE**
-
-- **Checklist** (`v14.0.1`):
-  - [x] **Waves 0–4C**: Rootless Podman (`yasd3d.service` in `yasd3d.slice` CPUs `4-5,12-13`, off `games.slice`), `vault.db` SQLite WAL, Cloudflare Edge Worker + Cloud Run failover, Protocol v1.3, `@layer` CSS, Three.js `r187` default (`?flag_RENDERER_THREE_V2=0` `r128` fallback), HRTF SFX, Opus `.ogg` Jukebox, HDR PostFX.
-  - [x] **Wave 6 (`v14.0.0`)**: Perf Loop (`row.t`, GPU FoW `DataTexture`, binary heap A* & Dijkstra Explore), `.ktx2.glb` sidecars (`36.03 MB` Town VRAM), `splash-critical.css` (`1.92 KB .br`), HTTP `103` Early Hints, `fcb.wasm`, `16-light` shader array, `targetxy`, R2 `v14.0.0` + Edge Worker live.
-  - [x] **Wave 6 Hotfix (`v14.0.1`)**: Fixed `InstancedMesh` `frustumCulled = false` across world/vein (`dungeon3d-chunks.js`) and pillar/decal/hazard (`dungeon3d-decals.js`) meshes, stopped mutating shared `geometry.boundingBox`/`Sphere`, removed 40% vein-wall hole thinning (`keepVeinDetail`), switched `dungeon3d-fow-tex.js` to `NearestFilter` + `0.45*cs` wall inset + dimension-change clear, respected outdoors/blind state in `tickSmoothVisibility`, and added 360° wall-visibility guards to `verify_visual_and_perf_gate.js` + `test_9realm_soak_wave6.js`.
-
-## Completed Workstreams
-| WS | Scope | Status |
-| :--- | :--- | :--- |
-| WS0–Wave 4C | 9 Realms, OVH/Edge, Protocol v1.3, `@layer` CSS, Three.js `r187` Default | `[x]` |
-| Wave 6A–6F | `v14.0.0` Perf Loop, KTX2/GLB VRAM, Cold Boot, FCB WASM, Visuals/Audio, `targetxy` | `[x]` |
-| Wave 6.1 | `v14.0.1` 360° Wall Frustum Culling, Vein Continuity & GPU FoW Fix | `[x]` |
-
-## Mandatory Verification Gate (`v14.0.1`)
-1. `node tools/build_client.js && node tools/precompress_assets.js`
-2. `node tools/check_loc_budget.js && node tools/check_version_sync.js`
-3. `node tools/run_tests.js --tier fast` | `node server/test/server_test.js`
-4. `node tools/verify_visual_and_perf_gate.js` | `node tools/test_9realm_soak_wave6.js` | `node tools/pre_push_ci_gate.js`
+## Current Release — `v14.2.0` 9-Realm Pure-Presentation & VFX Authenticity Overhaul
+- **Bundles & Branding**: `CACHE_NAME = 'angband3d-v14.2.0'`, `ASSET_CACHE = 'angband3d-assets-v5'`; `boot+game.br` = **284,390 B** (`<= 286,720 B`), `splash.min.css.br` = **2.29 KB**. Articulated Candidate B crest (`yasd3d_logo_fast.jpg` + `backplate/head.webp`, looking-around rig + Amulet pendulum + scroll sheen in `splash-shader.js`), `outfit-latin.woff2` splash preload, transparent `yasd3d_mark.png`/`badge`/`thunderbear_logo.png`, all-art 9-realm plates (`dcss` Minotaur, `frogcomposband` Doré, `angband` Martin, `hengband` Kuniyoshi, `rogue` Piranesi, `nethack`/`brogue`/`silq`/`ryod`, all `<= 120 KB`), GPU-composited living vials + pulses (`hud.js` + `wave7-ui-overhaul.css`), forged SVG menu icons & spec chips.
+- **Realm-Unique Action Menu & Explore Routing**: Retired `#w6-realm-unique-bar`; integrated **Realm Unique** into `#action-more-popover` & `command-palette.js` (`<= 320` LOC); universal built-in `input-autonav.js` Dijkstra auto-explore (`Explore [Alt+E]`, DCSS `o`, Brogue `e`) + camera/FOV smoothing (`dungeon3d.js`).
+- **Engine Bridge & Cartridge Telemetry**: `main-bridge.c` (`angband.exe` + `0001-bridge-frontend.patch`) VFX capture; cartridge `_vfxEvents -> frame.events`, discovered `frame.traps[]`, `master-item-registry.js`, `master-bestiary.js`, `dungeon3d-lights.js`, `audio.js`.
+- **RYOD 4.0 Chimera Architect**: `ryod-v4-content.js` + `ryod-systems.js` (30 boons, 8 synergies, 6 Devil Pacts + Heat, elemental reactions + knockback physics, 4 non-box topologies + 8 vaults, 6 rule-breaking avatars, Rival/Bones ghosts), `/api/ryod/{weave,daily-leaderboard,bones}` (`ryod-routes.js`), Forge World-Weaver UI, worker bundle `497.7 KB`.
+- **Verification**: `check_loc_budget.js` (`0` exceeded), `test_wave3b_css_architecture.js`, `test_ws82_prelaunch_9pillars.js` (`14/14`), `run_tests.js --tier fast` (`65/65`, incl. `test_ryod_v4_overhaul.js`), `test_wave6a_perf_loop.js` (`5/5`), `verify_visual_and_perf_gate.js`, `pre_push_ci_gate.js` PASS (`server_test` `24/24`, `smoke_test` `11/11`, `9realm_menu_prompts_e2e` `10/10`, `9realm_soak_wave6`).

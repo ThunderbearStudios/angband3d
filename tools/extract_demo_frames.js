@@ -1,10 +1,10 @@
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
 const ffmpeg = 'C:\\msys64\\mingw64\\bin\\ffmpeg.exe';
-const video = path.join(__dirname, '..', 'server', 'public', 'assets', 'video', 'angband3d_demo.mp4');
-const outDir = path.join(__dirname, '..', 'server', 'public', 'assets', 'video', 'frames');
+const video = path.resolve(__dirname, '..', 'server', 'public', 'assets', 'video', 'angband3d_demo.mp4');
+const outDir = path.resolve(__dirname, '..', 'server', 'public', 'assets', 'video', 'frames');
 
 if (!fs.existsSync(outDir)) {
     fs.mkdirSync(outDir, { recursive: true });
@@ -26,7 +26,7 @@ const times = [
 ];
 
 times.forEach(item => {
-    const out = path.join(outDir, item.name);
-    execSync(`"${ffmpeg}" -y -ss ${item.t} -i "${video}" -vframes 1 "${out}"`, { stdio: 'pipe' });
+    const out = path.resolve(outDir, item.name);
+    execFileSync(ffmpeg, ['-y', '-ss', String(item.t), '-i', path.resolve(video), '-vframes', '1', out], { stdio: 'pipe', shell: false });
     console.log(`Extracted ${item.name} (${(fs.statSync(out).size / 1024).toFixed(1)} KB)`);
 });
