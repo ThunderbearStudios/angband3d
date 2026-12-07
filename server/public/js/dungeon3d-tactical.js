@@ -936,7 +936,8 @@
             if (!tape) {
                 tape = document.createElement('div');
                 tape.id = 'yasd-compass-tape';
-                tape.style.cssText = 'position:absolute;top:54px;left:50%;transform:translateX(-50%);width:min(340px,44vw);height:26px;background:rgba(14,17,24,0.90);border:1px solid rgba(148,163,184,0.34);border-radius:13px;pointer-events:none;z-index:95;overflow:hidden;font-family:"Fira Code",monospace;box-shadow:0 2px 10px rgba(0,0,0,0.45);';
+                tape.className = 'yasd-compass-tape';
+                tape.style.cssText = 'position:absolute;background:rgba(14,17,24,0.90);border:1px solid rgba(148,163,184,0.34);border-radius:13px;pointer-events:none;overflow:hidden;font-family:"Fira Code",monospace;box-shadow:0 2px 10px rgba(0,0,0,0.45);';
                 const parent = (d3d.renderer && d3d.renderer.domElement && d3d.renderer.domElement.parentElement) || document.body;
                 parent.appendChild(tape);
             }
@@ -1194,10 +1195,10 @@
 
         drawComposableStatusPills(ctx, m, curY, isTargeted, isBossOrUnique, isSensed) {
             const pills = [];
-            if (m.asleep) pills.push({ icon: '💤', label: 'Zzz...', color: '#a8d8ff', bg: 'rgba(56, 189, 248, 0.22)' });
+            if (m.asleep || m.sleeping) pills.push({ icon: '💤', label: 'Zzz...', color: '#a8d8ff', bg: 'rgba(56, 189, 248, 0.22)' });
             else if (m.unwary) pills.push({ icon: '👁', label: 'Unwary', color: '#fde047', bg: 'rgba(250, 204, 21, 0.22)' });
             if (m.paralyzed || m.held) pills.push({ icon: '⛓', label: 'Held', color: '#f472b6', bg: 'rgba(244, 114, 182, 0.24)' });
-            if (m.afraid) pills.push({ icon: '💨', label: 'Fleeing', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.22)' });
+            if (m.afraid || m.fleeing || m.is_fleeing) pills.push({ icon: '💨', label: 'Fleeing', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.22)' });
             if (m.stunned) pills.push({ icon: '💫', label: 'Stun', color: '#facc15', bg: 'rgba(250, 204, 21, 0.22)' });
             if (m.confused) pills.push({ icon: '🌀', label: 'Confused', color: '#c084fc', bg: 'rgba(192, 132, 252, 0.22)' });
             if (m.fast || m.hasted) pills.push({ icon: '⚡', label: 'Fast', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.22)' });
@@ -1207,6 +1208,14 @@
             } else if (m.friendly || m.peaceful || m.attitude === 'friendly') {
                 pills.push({ icon: '🕊', label: 'Peaceful', color: '#7dd3fc', bg: 'rgba(125, 211, 252, 0.22)' });
             }
+            if (m.telegraph) pills.push({ icon: '⚠', label: 'Tele', color: '#dc2626', bg: 'rgba(220, 38, 38, 0.28)' });
+            if (Number(m.bossPhase || 0) >= 2) pills.push({ icon: '🔥', label: 'P' + m.bossPhase, color: '#ef4444', bg: 'rgba(185, 28, 28, 0.28)' });
+            if (m.isRival) pills.push({ icon: '⚔', label: 'RIV', color: '#f59e0b', bg: 'rgba(217, 119, 6, 0.26)' });
+            if (m.isBonesGhost) pills.push({ icon: '👻', label: 'GHOST', color: '#67e8f9', bg: 'rgba(8, 145, 178, 0.26)' });
+            if (m.burning) pills.push({ icon: '🔥', label: 'BRN', color: '#fb923c', bg: 'rgba(234, 88, 12, 0.24)' });
+            if (m.chilled) pills.push({ icon: '❄', label: 'ICE', color: '#38bdf8', bg: 'rgba(2, 132, 199, 0.24)' });
+            if (m.silenced) pills.push({ icon: '🔇', label: 'SIL', color: '#c084fc', bg: 'rgba(109, 40, 217, 0.24)' });
+            if (m.poisoned) pills.push({ icon: '☠', label: 'PSN', color: '#4ade80', bg: 'rgba(21, 128, 61, 0.24)' });
             if (m.summoner) pills.push({ icon: '📯', label: 'Summon', color: '#fb923c', bg: 'rgba(251, 146, 60, 0.22)' });
             if (m.breath || m.breathes) pills.push({ icon: '🔥', label: 'Breath', color: '#f87171', bg: 'rgba(248, 113, 113, 0.22)' });
             if (isTargeted) pills.push({ icon: '⌖', label: 'Target', color: '#ffd700', bg: 'rgba(255, 215, 0, 0.25)' });
@@ -1556,7 +1565,8 @@
                 if (/\bwand\b/.test(lowerW) || wTval === 65) return 'wand';
                 if (/\brod\b/.test(lowerW) || wTval === 66) return 'rod';
                 if (/\b(staff|quarterstaff)\b/.test(lowerW) || wTval === 55) return /\b(gnarled|branch|druid|wood)\b/.test(lowerW) ? 'staff_branch' : 'staff';
-                if (/\b(scythe|sickle|glaive|halberd|lochaber)\b/.test(lowerW)) return 'axe';
+                if (/\b(halberd)\b/.test(lowerW)) return 'halberd';
+                if (/\b(scythe|sickle|glaive|lochaber)\b/.test(lowerW)) return 'axe';
                 if (lowerW.includes('whip') || lowerW.includes('bullwhip') || lowerW.includes('scourge') || lowerW.includes('cat-o')) return 'whip';
                 if (lowerW.includes('katana') || lowerW.includes('wakizashi') || lowerW.includes('nodachi') || lowerW.includes('ninja-to') || lowerW.includes('tanto')) return 'katana';
                 if (lowerW.includes('dagger') || lowerW.includes('knife') || lowerW.includes('main gauche') || lowerW.includes('misericorde') || lowerW.includes('stiletto') || lowerW.includes('dirk')) return 'dagger';
@@ -1565,7 +1575,8 @@
                 if (lowerW.includes('saber') || lowerW.includes('sabre') || lowerW.includes('scimitar') || lowerW.includes('cutlass') || lowerW.includes('falchion') || lowerW.includes('tulwar')) return 'saber';
                 if (lowerW.includes('hatchet')) return 'hatchet';
                 if (lowerW.includes('axe') || lowerW.includes('cleaver')) return 'axe';
-                if (lowerW.includes('morning star') || lowerW.includes('morningstar') || lowerW.includes('flail') || lowerW.includes('ball-and-chain')) return 'morningstar';
+                if (lowerW.includes('flail') || lowerW.includes('ball-and-chain')) return 'flail';
+                if (lowerW.includes('morning star') || lowerW.includes('morningstar') || lowerW.includes('evening star') || lowerW.includes('eveningstar')) return 'morningstar';
                 if (lowerW.includes('club') || lowerW.includes('cudgel')) return 'club';
                 if (lowerW.includes('mace') || lowerW.includes('scepter')) return 'mace';
                 if (/\b(sledge|maul|great hammer|grond)\b/.test(lowerW)) return 'sledgehammer';
@@ -3751,7 +3762,12 @@
             d3d._setDressingInitStarted = true;
             const specs = [
                 { url: '/assets/models/props/CandleStick_Triple.gltf', targetH: 0.78, color: 0xcaa24c },
-                { url: '/assets/models/props/bone_A.gltf', targetH: 0.32, color: 0xd6d3c8 }
+                { url: '/assets/models/props/bone_A.gltf', targetH: 0.32, color: 0xd6d3c8 },
+                { url: '/assets/models/props/Barrel.gltf', targetH: 0.84, color: 0x9c7248 },
+                { url: '/assets/models/props/Crate_Wooden.gltf', targetH: 0.76, color: 0xa67c52 },
+                { url: '/assets/models/props/Cauldron.gltf', targetH: 0.68, color: 0x4b5563 },
+                { url: '/assets/models/props/BookStand.gltf', targetH: 0.92, color: 0x8c6239 },
+                { url: '/assets/models/props/WeaponStand.gltf', targetH: 1.05, color: 0x7c8594 }
             ];
             const loader = (typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
             if (!loader || typeof loader.load !== 'function') return;

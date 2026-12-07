@@ -49,7 +49,9 @@ const FEAT = Object.freeze({
     ANVIL: 46,
     CAGE: 47,
     GAS_VENT: 48,
-    RUNE_VAULT: 49
+    RUNE_VAULT: 49,
+    LORE_STELE: 50,
+    DILEMMA_SHRINE: 51
 });
 
 function parseCliArgs(argv, defaultSaveDir) {
@@ -168,7 +170,7 @@ class UniversalCartridgeEngine {
         if (!cliOpts.isNew && this.loadSave()) {
             this.addMessage(`Welcome back to ${spec.title}, ${this.state.player.name}!`, 14);
         } else {
-            const startRoleIdx = cliOpts.randomBirth ? this.rand(spec.roles.length) : 0;
+            const startRoleIdx = (cliOpts.randomBirth && this.realm !== 'ryod') ? this.rand(spec.roles.length) : 0;
             this.initNewState(startRoleIdx);
             if (cliOpts.reviewBirth && cliOpts.isNew && !cliOpts.customBirth) {
                 this.applyStartingOptimization(this.state.statFocus || 'optimal', this.state.kitBoon || 'signature');
@@ -739,46 +741,12 @@ class UniversalCartridgeEngine {
         this.state.player.y = cy + 1;
         this.state.map = map;
 
-        this.state.monsters = [
-            {
-                id: 8001,
-                race: 'Town Elder Chronicler',
-                glyph: 't',
-                attr: 14,
-                x: cx - 3,
-                y: cy + 1,
-                hp: 99,
-                hp_max: 99,
-                ac: 10,
-                dmg: 0,
-                exp: 0,
-                speed: 100,
-                lore: this.spec.elderRumor || 'Keeper of the Sanctuary Town chronicles. Bump to hear the Act I Omen.',
-                isPet: false,
-                peaceful: true,
-                captive: false,
-                townRole: 'elder'
-            },
-            {
-                id: 8002,
-                race: 'Sanctuary Quartermaster',
-                glyph: 'p',
-                attr: 11,
-                x: cx + 10,
-                y: cy - 3,
-                hp: 99,
-                hp_max: 99,
-                ac: 10,
-                dmg: 0,
-                exp: 0,
-                speed: 100,
-                lore: 'Master of supplies. Bump to trade 20 gold for Healing Potions & Rations.',
-                isPet: false,
-                peaceful: true,
-                captive: false,
-                townRole: 'quartermaster'
-            }
-        ];
+        this.state.monsters = (this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine)
+            ? RyodSystems.StoryEngine.spawnTownStoryCast(this, cx, cy)
+            : [
+                [8001, 'Town Elder Chronicler', 't', 14, cx - 3, cy + 1, this.spec.elderRumor || 'Sanctuary Chronicler.', 'elder'],
+                [8002, 'Sanctuary Quartermaster', 'p', 11, cx + 10, cy - 3, 'Master of supplies.', 'quartermaster']
+            ].map(([id, race, glyph, attr, x, y, lore, townRole]) => ({ id, race, glyph, attr, x, y, hp: 99, hp_max: 99, ac: 10, dmg: 0, exp: 0, speed: 100, lore, isPet: false, peaceful: true, captive: false, townRole }));
 
         this.state.objects = [
             { kind: 'potion', name: 'potion of healing', glyph: '!', attr: 11, heal: 28, x: cx + 9, y: cy - 4, count: 1, weight: 10, tval: 71, sval: 28 },
@@ -1181,6 +1149,9 @@ class UniversalCartridgeEngine {
             if (!this.state.visitedActs[milestone.actNumber]) {
                 this.state.visitedActs[milestone.actNumber] = true;
                 this.addMessage(milestone.banner, 14);
+                if (this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
+                    RyodSystems.StoryEngine.onActOrBossNarrative(this, 'act_chapter', milestone);
+                }
             }
             const slainMap = this.state.slainActBosses || {};
             if (milestone.boss && !slainMap[depth]) {
@@ -1209,6 +1180,9 @@ class UniversalCartridgeEngine {
                     actNumber: milestone.boss.actNumber
                 });
             }
+        }
+        if (this.realm === 'ryod' && depth === 1 && RyodSystems && RyodSystems.StoryEngine) {
+            RyodSystems.StoryEngine.onActOrBossNarrative(this, 'act_chapter', (this.spec.actMilestones && (this.spec.actMilestones[1] || this.spec.actMilestones[0])) || { actNumber: 1 });
         }
 
         // Boss Rush Blitz mutator: spawn an elite Floor Champion on non-milestone floors
@@ -1434,6 +1408,10 @@ class UniversalCartridgeEngine {
             RyodSystems.flushPendingVaultEntities(this);
         }
         if (this.realm === 'ryod' && RyodSystems) {
+            if (RyodSystems.StoryEngine) {
+                RyodSystems.StoryEngine.placeFloorStoryLandmarks(this, shuffledRooms, depth, FEAT);
+                RyodSystems.StoryEngine.applyRivalActPayoff(this, shuffledRooms, depth);
+            }
             if (typeof RyodSystems.spawnRivalAdventurer === 'function') RyodSystems.spawnRivalAdventurer(this, rooms, depth);
             if (typeof RyodSystems.spawnBonesGhosts === 'function') RyodSystems.spawnBonesGhosts(this, rooms, depth);
         }
@@ -1630,6 +1608,7 @@ class UniversalCartridgeEngine {
                 }
                 this.checkExperience({ silent: true });
                 this.recalcPlayerDefenses();
+                if (this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) RyodSystems.StoryEngine.ensureStoryState(this);
                 this.updateVisibility();
                 return true;
             }
@@ -1674,7 +1653,7 @@ class UniversalCartridgeEngine {
         if (this.state.phase === 'setup') {
             const inReview = this.state.setupStage === 'review';
             if (lower === '*') {
-                const randIdx = this.rand(this.spec.roles.length);
+                const randIdx = (this.realm === 'ryod') ? 0 : this.rand(this.spec.roles.length);
                 this.initNewState(randIdx);
                 this.applyStartingOptimization('optimal', 'signature');
                 this.state.setupStage = null;
@@ -1803,6 +1782,7 @@ class UniversalCartridgeEngine {
                 this.state.pendingVerb = null;
                 this.state.pendingPrompt = '';
                 this.state.selectedItem = null;
+                if (this.state.storyState) this.state.storyState.activeDilemma = null;
                 return;
             }
             if (this.state.menuMode === 'inven' || this.state.menuMode === 'equip') {
@@ -2014,6 +1994,17 @@ class UniversalCartridgeEngine {
                 }
                 return;
             }
+            if (this.state.menuMode === 'dilemma_shrine') {
+                const dIdx = { '1': 0, a: 0, '2': 1, b: 1, '3': 2, c: 2 }[lower];
+                if (dIdx !== undefined && RyodSystems && RyodSystems.StoryEngine) {
+                    RyodSystems.StoryEngine.resolveShrineDilemma(this, dIdx, RyodSystems);
+                } else {
+                    if (this.state.storyState) this.state.storyState.activeDilemma = null;
+                    this.state.menuMode = 'none';
+                    this.state.pendingPrompt = '';
+                }
+                return;
+            }
             if (this.state.menuMode === 'boons_view') {
                 this.state.menuMode = 'none';
                 this.state.pendingPrompt = '';
@@ -2125,6 +2116,12 @@ class UniversalCartridgeEngine {
             return;
         }
 
+        if (this.realm === 'ryod' && (k === 'N' || k === '#truename') && RyodSystems && RyodSystems.StoryEngine) {
+            if (RyodSystems.StoryEngine.invokeNemesisTrueName(this)) {
+                this.advanceTurn();
+            }
+            return;
+        }
         if (this.realm === 'ryod' && k === 'B') {
             this.state.menuMode = 'boons_view';
             this.state.pendingPrompt = 'Chimera Aspect Boons, Synergies & Devil Pacts ([ESC] Close)';
@@ -2194,7 +2191,15 @@ class UniversalCartridgeEngine {
         if (k === '0' && this.realm === 'ryod') {
             let adjAnvil = false;
             const used = this.state.usedAnvils || {};
-            for (let dy = -1; dy <= 1; dy++) {
+            if (cell.feat === FEAT.LORE_STELE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
+            RyodSystems.StoryEngine.readLoreStele(this, cell);
+            this.advanceTurn();
+            return true;
+        }
+        if (cell.feat === FEAT.DILEMMA_SHRINE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
+            return RyodSystems.StoryEngine.openShrineDilemma(this, cell);
+        }
+        for (let dy = -1; dy <= 1; dy++) {
                 for (let dx = -1; dx <= 1; dx++) {
                     const nx = p.x + dx, ny = p.y + dy;
                     if (nx >= 0 && ny >= 0 && nx < MAP_W && ny < MAP_H && this.state.map[ny][nx].feat === FEAT.ANVIL) {
@@ -2464,7 +2469,15 @@ class UniversalCartridgeEngine {
                 this.interactContextualFeature();
                 return;
             }
-            for (let dy = -1; dy <= 1; dy++) {
+            if (cell.feat === FEAT.LORE_STELE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
+            RyodSystems.StoryEngine.readLoreStele(this, cell);
+            this.advanceTurn();
+            return true;
+        }
+        if (cell.feat === FEAT.DILEMMA_SHRINE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
+            return RyodSystems.StoryEngine.openShrineDilemma(this, cell);
+        }
+        for (let dy = -1; dy <= 1; dy++) {
                 for (let dx = -1; dx <= 1; dx++) {
                     const nx = p.x + dx, ny = p.y + dy;
                     if (nx >= 0 && ny >= 0 && nx < MAP_W && ny < MAP_H) {
@@ -3528,6 +3541,14 @@ class UniversalCartridgeEngine {
             this.advanceTurn();
             return true;
         }
+        if (cell.feat === FEAT.LORE_STELE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
+            RyodSystems.StoryEngine.readLoreStele(this, cell);
+            this.advanceTurn();
+            return true;
+        }
+        if (cell.feat === FEAT.DILEMMA_SHRINE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
+            return RyodSystems.StoryEngine.openShrineDilemma(this, cell);
+        }
         for (let dy = -1; dy <= 1; dy++) {
             for (let dx = -1; dx <= 1; dx++) {
                 const nx = p.x + dx, ny = p.y + dy;
@@ -3661,6 +3682,9 @@ class UniversalCartridgeEngine {
 
         const mon = this.state.monsters.find(m => m.x === tx && m.y === ty);
         if (mon) {
+            if (mon.townRole && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine && RyodSystems.StoryEngine.handleTownNpcTalk(this, mon)) {
+                return;
+            }
             if (mon.townRole === 'elder') {
                 p.pw = p.pwMax;
                 this.addMessage(`The Town Elder speaks: "${this.spec.elderRumor || 'Beware the guardian of the deep floor!'}"`, 14);
@@ -4002,6 +4026,13 @@ class UniversalCartridgeEngine {
         if (cell.feat === FEAT.ALTAR && cell.deity) {
             this.addMessage(`There is a glowing altar of ${cell.deity} here. (Press [p] to pray)`, 14);
         }
+        if (this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
+            if (cell.feat === FEAT.LORE_STELE && !cell.loreRead) {
+                RyodSystems.StoryEngine.readLoreStele(this, cell);
+            } else if (cell.feat === FEAT.DILEMMA_SHRINE && !cell.dilemmaUsed) {
+                RyodSystems.StoryEngine.openShrineDilemma(this, cell);
+            }
+        }
         this.updateVisibility();
         this.advanceTurn();
     }
@@ -4077,9 +4108,15 @@ class UniversalCartridgeEngine {
         } else {
             this.addMessage(`You slay ${mon.isBoss ? '' : 'the '}${mon.race}!`, 10);
         }
+        if (mon.isRival && !mon.isPet && this.realm === 'ryod' && this.state.storyState) {
+            this.state.storyState.rivalState = 'slain';
+        }
         if (mon.isBoss) {
             this.state.slainActBosses = this.state.slainActBosses || {};
             this.state.slainActBosses[this.state.depth] = true;
+            if (this.realm === 'ryod' && !mon.isNemesis && RyodSystems && RyodSystems.StoryEngine) {
+                RyodSystems.StoryEngine.onActOrBossNarrative(this, 'guardian_slain', mon);
+            }
             if (!this.state._tookBossDmgThisFloor && this.state.runStats) {
                 this.state.runStats.flawlessBosses = (this.state.runStats.flawlessBosses || 0) + 1;
             }
@@ -4947,6 +4984,13 @@ class UniversalCartridgeEngine {
                 });
                 rows.push({ g: pad80(''), a: attr80('01') });
                 rows.push({ g: pad80('  Press [1-2] or [a-b] to seal a Devil Pact (+Boon Draft!), or [ESC] to refuse.'), a: attr80('0b') });
+            } else if (this.state.menuMode === 'dilemma_shrine') {
+                const dil = this.state.storyState && this.state.storyState.activeDilemma;
+                rows.push({ g: pad80(`  [${dil ? dil.title : 'Crossroads Shrine'}]`), a: attr80('0e') });
+                if (dil && dil.vignette) rows.push({ g: pad80(`  ${dil.vignette.slice(0, 76)}`), a: attr80('0b') });
+                (dil && dil.choices ? dil.choices : []).forEach((c, i) => {
+                    rows.push({ g: pad80(`  ${i + 1}) ${c.label.slice(0, 72)}`), a: attr80(i === 0 ? '0c' : (i === 1 ? '0a' : '0d')) });
+                });
             } else if (this.state.menuMode === 'rival_parley') {
                 const rv = this.state.pendingRival;
                 rows.push({ g: pad80(`  ${rv ? rv.race : 'Rival Adventurer'} blocks your path with a gleaming pack.`), a: attr80('0b') });
@@ -5565,6 +5609,13 @@ class UniversalCartridgeEngine {
                         confused: Boolean(m.confused > 0),
                         fleeing: Boolean(m.fleeing || m.afraid),
                         poisoned: Boolean(m.poisoned > 0),
+                        burning: Boolean(m.burning > 0),
+                        chilled: Boolean(m.chilled > 0),
+                        silenced: Boolean(m.silenced > 0),
+                        telegraph: Boolean(m.telegraph || m.telegraphing),
+                        isRival: Boolean(m.isRival),
+                        isBonesGhost: Boolean(m.isBonesGhost),
+                        bossPhase: m.bossPhase || 0,
                         paralyzed: Boolean(m.paralyzed > 0),
                         hasted: Boolean(m.hasted > 0 || (m.speed != null && m.speed > 120))
                     };

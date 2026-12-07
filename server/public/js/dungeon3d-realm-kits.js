@@ -277,7 +277,9 @@
         bind('trap_pit', 'trapPitMesh', false);
         bind('cobweb_drape', 'webMesh', false);
         bind('rubble_cluster', 'rubbleMesh', true);
-        bind('forge_hearth', 'forgeMesh', false);
+        if (String(d3d.realm || '').toLowerCase() !== 'ryod') {
+            bind('forge_hearth', 'forgeMesh', false);
+        }
         bind('stairs_down', 'stairsMesh', false);
         bind('stairs_up', 'stairsUpMesh', false);
         bind('door_broken', 'doorBrokenMesh', false);
@@ -439,6 +441,30 @@
         return d3d._cagePromise;
     }
 
+    function ensureStoryLandmarks(d3d) {
+        if (!d3d || !d3d.scene || (d3d.steleMesh && d3d.dilemmaMesh)) return true;
+        const T = (root && root.THREE) || (typeof THREE !== 'undefined' ? THREE : null);
+        if (!T) return false;
+        const mk = (geo, col, em, ei, rg, mt) => {
+            const m = new T.InstancedMesh(geo, new T.MeshStandardMaterial({ color: col, emissive: em, emissiveIntensity: ei, roughness: rg, metalness: mt }), 8);
+            m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+            m.count = 0; m.frustumCulled = false;
+            d3d.scene.add(m);
+            return m;
+        };
+        if (!d3d.steleMesh) {
+            const g = new T.CylinderGeometry(0.18, 0.28, 1.65, 6);
+            g.translate(0, 0.825, 0);
+            d3d.steleMesh = mk(g, 0x334155, 0x0ea5e9, 0.42, 0.42, 0.35);
+        }
+        if (!d3d.dilemmaMesh) {
+            const g = new T.BoxGeometry(0.86, 1.15, 0.52);
+            g.translate(0, 0.575, 0);
+            d3d.dilemmaMesh = mk(g, 0x3b2f4a, 0xa855f7, 0.38, 0.46, 0.28);
+        }
+        return true;
+    }
+
     return {
         REALM_TO_FAMILY,
         FAMILY_SLOTS,
@@ -449,6 +475,7 @@
         syncWallFixture,
         syncForRealm,
         ensureCageMesh,
+        ensureStoryLandmarks,
         dispose
     };
 });

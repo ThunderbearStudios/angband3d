@@ -13,12 +13,14 @@
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
         let V4 = null;
+        let StoryEngine = null;
         try { V4 = require('./ryod-v4-content'); } catch (_) {}
-        module.exports = factory(V4);
+        try { StoryEngine = require('./ryod-story-engine'); } catch (_) {}
+        module.exports = factory(V4, StoryEngine);
     } else {
-        root.RyodSystems = factory(root.RyodV4Content || null);
+        root.RyodSystems = factory(root.RyodV4Content || null, root.RyodStoryEngine || null);
     }
-})(typeof self !== 'undefined' ? self : this, function (V4) {
+})(typeof self !== 'undefined' ? self : this, function (V4, StoryEngine) {
     'use strict';
 
     const Content = V4 || {
@@ -1538,7 +1540,13 @@
         const rm = rooms[rooms.length - 2];
         if ((s.monsters || []).some(m => m.x === rm.cx && m.y === rm.cy)) return null;
         const rivalNames = ['Valerius the Relic-Hunter', 'Lyra of the Silver Pact', 'Kaelen the Ash-Stalker', 'Sora the Wandering Ronin'];
-        const name = rivalNames[(depth + (engine.baseSeed || 0)) % rivalNames.length];
+        const name = (StoryEngine && typeof StoryEngine.resolvePersistentRivalIdentity === 'function')
+            ? StoryEngine.resolvePersistentRivalIdentity(engine, depth)
+            : rivalNames[(depth + (engine.baseSeed || 0)) % rivalNames.length];
+        if (StoryEngine) {
+            const st = StoryEngine.ensureStoryState(engine);
+            if (st && (st.rivalState === 'slain' || st.rivalState === 'allied' || st.rivalPayoffDone)) return null;
+        }
         const rival = { id: 9500 + depth, race: name, glyph: '@', attr: 11, x: rm.cx, y: rm.cy, hp: 40 + depth * 6, hp_max: 40 + depth * 6, ac: 4, dmg: 10 + depth, exp: 80 + depth * 15, speed: 115, isRival: true, peaceful: true, lore: 'A rival delver racing you for the vault relics.' };
         s.monsters.push(rival);
         log(engine, `⚔️ Rival Adventurer "${name}" has entered Floor ${depth}! Bump to parley.`, 11);
@@ -1564,6 +1572,9 @@
         } else {
             rival.peaceful = false; rival.isBoss = true;
             log(engine, `⚔️ "${rival.race}" draws steel! Duel to the death for their relic stash!`, 12);
+        }
+        if (StoryEngine && typeof StoryEngine.applyRivalOutcome === 'function') {
+            StoryEngine.applyRivalOutcome(engine, choiceIdx, rival);
         }
         return true;
     }
@@ -1695,6 +1706,6 @@
         checkAvatarScaleEvolution, getAvatarHoardAcBonus,
         spawnRivalAdventurer, resolveRivalParley, openPactShrine, acceptDevilPact,
         spawnBonesGhosts, computeRunSummary,
-        isInnateFlyer
+        isInnateFlyer, StoryEngine
     };
 });

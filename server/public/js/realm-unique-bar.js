@@ -86,11 +86,15 @@
             chips.push({ id: 'discoveries', label: 'Discovered', key: 'D', hint: 'List discovered items [D]' });
             chips.push({ id: 'eat', label: 'Eat', key: 'e', hint: 'Eat food ration [e]' });
         } else if (r === 'ryod') {
+            chips.push({ id: 'ryod_codex', label: '📖 Codex [~]', key: 'ryod:codex', hint: 'Open Campaign Codex [~]' });
+            if (frame && frame.ryodStory && frame.ryodStory.trueNameUnlocked && !frame.ryodStory.trueNameInvoked) {
+                chips.push({ id: 'ryod_truename', label: '🗣️ True Name [N]', key: 'N', hint: 'Invoke Nemesis True Name [N]' });
+            }
             chips.push({ id: 'boons', label: 'Boons', key: 'B', hint: 'Inspect Chimera Boons & Devil Pacts [B]' });
             chips.push({ id: 'avatar', label: 'Avatar', key: 'U', hint: 'Unleash Avatar Innate Power [U]' });
             chips.push({ id: 'cast', label: 'Powers', key: 'm', hint: 'Songs, Stances, Powers & Deity [m]' });
             chips.push({ id: 'smith', label: 'Anvil', key: '0', hint: 'Forge/Temper weapon on Mithril Anvil [0]' });
-            chips.push({ id: 'pray', label: 'Pray / Pact', key: 'p', hint: 'Interact with Altar, Pact Shrine, Fountain or Cage [p]' });
+            chips.push({ id: 'pray', label: 'Pray / Pact', key: 'p', hint: 'Interact with Altar, Pact Shrine, Lore Stele, Fountain or Cage [p]' });
         }
 
         return { realm: r, badge: meta.badge, title: meta.title, chips };
@@ -111,6 +115,13 @@
     }
 
     function dispatchChip(chip) {
+        if (chip && chip.key === 'ryod:codex') {
+            if (root && root.RyodStoryUI && typeof root.RyodStoryUI.openCodex === 'function') {
+                root.RyodStoryUI.openCodex();
+                return true;
+            }
+            return false;
+        }
         const app = root && (root.__app || root.app);
         if (!app) return false;
         const net = app.network || app.net;

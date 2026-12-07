@@ -433,12 +433,13 @@
                 u.uCameraPos.value.copy(d3d.camera.position);
                 u.uSize.value = (d3d.renderBudget && (d3d.renderBudget.tier === 'phone' || d3d.renderBudget.gpuTier === 'mobile-saver')) ? 28.0 : 38.0;
                 const prof = REALM_PARTICLE_PROFILES[realm] || REALM_PARTICLE_PROFILES.angband;
+                const biomeTorchHex = (realm === 'ryod' && d3d.currentBiome && typeof d3d.currentBiome.torchColor === 'number') ? d3d.currentBiome.torchColor : null;
                 if (depth >= 50 && (realm === 'angband' || realm === 'nethack' || realm === 'dcss')) {
                     u.uColor.value.setHex(0xff8e42);
                     u.uOpacity.value = Math.min(0.40, prof.opacity + 0.06);
                     u.uDriftSpeed.value = Math.max(prof.drift, 0.22);
                 } else {
-                    u.uColor.value.setHex(prof.color);
+                    u.uColor.value.setHex(biomeTorchHex !== null ? biomeTorchHex : prof.color);
                     u.uOpacity.value = prof.opacity;
                     u.uDriftSpeed.value = prof.drift;
                 }
@@ -458,7 +459,10 @@
         if (d3d._sconceHaloSystem && d3d._sconceHaloSystem.mat && d3d._sconceHaloSystem.mat.uniforms) {
             d3d._sconceHaloSystem.mat.uniforms.uTime.value = timeSec;
             if (d3d._sconceHaloSystem.mat.uniforms.uColor) {
-                d3d._sconceHaloSystem.mat.uniforms.uColor.value.setHex(REALM_SCONCE_HALO_COLORS[realm] || 0xff9b3d);
+                const haloHex = (realm === 'ryod' && d3d.currentBiome && typeof d3d.currentBiome.torchColor === 'number')
+                    ? d3d.currentBiome.torchColor
+                    : (REALM_SCONCE_HALO_COLORS[realm] || 0xff9b3d);
+                d3d._sconceHaloSystem.mat.uniforms.uColor.value.setHex(haloHex);
             }
         }
     }

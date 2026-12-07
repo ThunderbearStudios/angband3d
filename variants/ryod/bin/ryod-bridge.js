@@ -349,8 +349,24 @@ class RyodEngine extends UniversalCartridgeEngine {
                 }
             }
         }
+        if (RyodSystems && RyodSystems.StoryEngine && typeof RyodSystems.StoryEngine.buildFrameStorySummary === 'function') {
+            frame.ryodStory = RyodSystems.StoryEngine.buildFrameStorySummary(this);
+        }
         if (p && (p.dead || p.winner) && RyodSystems && typeof RyodSystems.computeRunSummary === 'function') {
-            frame.ryodSummary = RyodSystems.computeRunSummary(this);
+            const sum = RyodSystems.computeRunSummary(this);
+            if (frame.ryodStory) {
+                sum.rivalState = frame.ryodStory.rivalState;
+                sum.tabletsCount = (frame.ryodStory.discoveredTablets || []).length;
+                sum.trueNameInvoked = Boolean(frame.ryodStory.trueNameInvoked);
+                sum.dilemmas = frame.ryodStory.dilemmasResolved || [];
+                sum.slainActs = frame.ryodStory.slainActs || [];
+                sum.worldTitle = frame.ryodStory.title;
+                sum.cause = p.diedFrom || '';
+                sum.heroName = p.name;
+                sum.heroDesc = `${p.race} ${p.class}`.trim();
+                sum.nemesisName = this.spec && this.spec.nemesisName;
+            }
+            frame.ryodSummary = sum;
         }
         return frame;
     }

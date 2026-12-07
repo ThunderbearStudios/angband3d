@@ -341,6 +341,9 @@ class ChronicleLLMBridge {
             locationText = (depth === 0)
                 ? `Sanctuary Outpost of ${worldTitle}`
                 : `${worldTitle} Depth ${depth} [RYOD_WORLD: "${worldTitle}", Boss: "${bossName}", Relic: "${relicName}", Mutator: "${mutId}"]`;
+            const cr = (typeof window !== 'undefined' && window.ChronicleRyod) || (typeof ChronicleRyod !== 'undefined' ? ChronicleRyod : null);
+            const supp = (cr && typeof cr.buildLlmStorySupplement === 'function') ? cr.buildLlmStorySupplement(bp, { player, event }) : '';
+            if (supp) locationText += ` ${supp}`;
         }
         const weaver = (typeof window !== 'undefined' && window.ChronicleStoryWeaver) ? window.ChronicleStoryWeaver : (typeof ChronicleStoryWeaver !== 'undefined' ? ChronicleStoryWeaver : null);
         let weaverSupplement = '';

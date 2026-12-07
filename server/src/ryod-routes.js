@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const https = require('https');
 const RyodCompiler = require('./cartridges/ryod-compiler');
+const RyodStoryBibles = require('../public/js/ryod-story-bibles');
 
 function sendJson(res, status, obj) {
     if (res.headersSent) return;
@@ -70,7 +71,9 @@ function buildProceduralWeave(prompt, seed) {
         ],
         acts: base.acts
     };
-    const blueprint = RyodCompiler.normalizeConfig({ ...base, mapLayout, wovenStory });
+    const preBp = RyodCompiler.normalizeConfig({ ...base, mapLayout, wovenStory });
+    const storyBible = RyodStoryBibles.buildProceduralStoryBible({ ...preBp, wovenStory, title: wovenStory.title, subtitle: wovenStory.subtitle });
+    const blueprint = RyodCompiler.normalizeConfig({ ...preBp, storyBible });
     return { source: 'procedural', blueprint };
 }
 
@@ -87,18 +90,45 @@ function callGeminiWeave(prompt, deps) {
             mutatorId: { type: 'STRING' },
             title: { type: 'STRING' },
             subtitle: { type: 'STRING' },
+            premise: { type: 'STRING' },
+            prologue: { type: 'STRING' },
+            lorekeeperName: { type: 'STRING' },
+            lorekeeperTitle: { type: 'STRING' },
+            tradition: { type: 'STRING' },
+            elderName: { type: 'STRING' },
             elderRumor: { type: 'STRING' },
+            smithName: { type: 'STRING' },
+            seerName: { type: 'STRING' },
+            rivalName: { type: 'STRING' },
+            rivalTitle: { type: 'STRING' },
+            rivalMotive: { type: 'STRING' },
+            relicName: { type: 'STRING' },
+            relicLore: { type: 'STRING' },
             nemesisName: { type: 'STRING' },
+            nemesisTrueName: { type: 'STRING' },
+            nemesisWeakness: { type: 'STRING' },
             nemesisTaunt: { type: 'STRING' },
-            actGuardians: { type: 'ARRAY', items: { type: 'STRING' } }
+            nemesisWhispers: { type: 'ARRAY', items: { type: 'STRING' } },
+            actTitles: { type: 'ARRAY', items: { type: 'STRING' } },
+            actGuardians: { type: 'ARRAY', items: { type: 'STRING' } },
+            loreTablets: {
+                type: 'ARRAY',
+                items: {
+                    type: 'OBJECT',
+                    properties: { title: { type: 'STRING' }, text: { type: 'STRING' } },
+                    required: ['title', 'text']
+                }
+            },
+            dilemmaTitle: { type: 'STRING' },
+            dilemmaVignette: { type: 'STRING' }
         },
-        required: ['biome', 'mapLayout', 'heroOrigin', 'title', 'subtitle', 'nemesisName', 'nemesisTaunt']
+        required: ['biome', 'mapLayout', 'heroOrigin', 'title', 'subtitle', 'premise', 'nemesisName', 'nemesisTrueName', 'nemesisTaunt']
     };
     const body = JSON.stringify({
         contents: [{
             role: 'user',
             parts: [{
-                text: `Generate a coherent roguelike dungeon campaign JSON for this theme prompt: "${String(prompt || '').slice(0, 280)}".\nChoose biome from: obsidian, bioluminescent, fungal_spores, clockwork_abyss, astral_void, frosted_crypt, sunken_ruins.\nChoose mapLayout from: classic, caverns, cathedral, clockwork, magma_islands.\nChoose heroOrigin from: warrior, mage, rogue, ranger, priest, samurai, valkyrie, red_dragon, beholder, arch_lich, vampire_scion, iron_golem, minotaur.\nChoose powerDiscipline from: arcane, shadow, piety, martial, primal.\nChoose victoryMode from: boss_kill, three_runes, ascension, relic_ascent.`
+                text: `Generate a deeply literary, cohesive roguelike campaign Story Bible JSON for theme: "${String(prompt || '').slice(0, 280)}".\nChoose biome from: obsidian, bioluminescent, catacombs, shadow_keep, chaos_rift, frozen_wastes, gilded_treasury.\nChoose mapLayout from: classic, caverns, cathedral, clockwork, magma_islands.\nChoose heroOrigin from: warrior, mage, rogue, ranger, priest, red_dragon, beholder, arch_lich, vampire_scion, iron_golem, minotaur.\nChoose powerDiscipline from: arcane, songs, piety, martial, blood_shadow.\nChoose victoryMode from: boss_kill, three_runes, ascension, relic_ascent.\nProvide a complete cast (elderName, smithName, seerName, rivalName/Title/Motive), lorekeeperName/Title, relicName/Lore, 5 actTitles, 4 actGuardians, nemesisTrueName + 3 whispers, 6 short loreTablets, and 1 moral shrine dilemma.`
             }]
         }],
         generationConfig: {
@@ -233,7 +263,7 @@ function createRyodRoutes(deps = {}) {
                             nemesisTaunt: String(rawAi.nemesisTaunt || '').slice(0, 140),
                             actGuardians: Array.isArray(rawAi.actGuardians) ? rawAi.actGuardians.slice(0, 4) : undefined
                         };
-                        const blueprint = RyodCompiler.normalizeConfig({
+                        const preBp = RyodCompiler.normalizeConfig({
                             seed,
                             biome: rawAi.biome,
                             mapLayout: rawAi.mapLayout,
@@ -243,6 +273,46 @@ function createRyodRoutes(deps = {}) {
                             mutatorId: rawAi.mutatorId,
                             wovenStory
                         });
+                        const aiBibleRaw = {
+                            title: rawAi.title || preBp.title,
+                            subtitle: rawAi.subtitle || preBp.subtitle,
+                            premise: rawAi.premise || rawAi.elderRumor,
+                            prologue: rawAi.prologue,
+                            lorekeeper: {
+                                name: rawAi.lorekeeperName,
+                                title: rawAi.lorekeeperTitle,
+                                tradition: rawAi.tradition
+                            },
+                            relic: { name: rawAi.relicName, lore: rawAi.relicLore },
+                            townCast: {
+                                elder: { name: rawAi.elderName },
+                                smith: { name: rawAi.smithName },
+                                seer: { name: rawAi.seerName }
+                            },
+                            rival: {
+                                name: rawAi.rivalName,
+                                title: rawAi.rivalTitle,
+                                motive: rawAi.rivalMotive
+                            },
+                            acts: Array.isArray(rawAi.actTitles) && rawAi.actTitles.length === 5
+                                ? rawAi.actTitles.map((t, i) => ({
+                                    act: ['I', 'II', 'III', 'IV', 'V'][i],
+                                    title: t,
+                                    guardianName: (Array.isArray(rawAi.actGuardians) && rawAi.actGuardians[i]) || (i === 4 ? rawAi.nemesisName : undefined)
+                                }))
+                                : undefined,
+                            loreTablets: rawAi.loreTablets,
+                            nemesis: {
+                                name: rawAi.nemesisName,
+                                trueName: rawAi.nemesisTrueName,
+                                weaknessDesc: rawAi.nemesisWeakness,
+                                whispers: rawAi.nemesisWhispers,
+                                phase2Taunt: rawAi.nemesisTaunt
+                            },
+                            shrineDilemmas: rawAi.dilemmaTitle ? [{ title: rawAi.dilemmaTitle, vignette: rawAi.dilemmaVignette }] : undefined
+                        };
+                        const storyBible = RyodStoryBibles.sanitizeStoryBible(aiBibleRaw, preBp);
+                        const blueprint = RyodCompiler.normalizeConfig({ ...preBp, storyBible });
                         result = { source: 'gemini-3.8-flash', blueprint };
                     } catch (_) {
                         result = null;
@@ -342,6 +412,86 @@ function createRyodRoutes(deps = {}) {
                 });
                 return true;
             }
+        }
+
+        if (pathname === '/api/ryod/epilogue' && req.method === 'POST') {
+            if (checkRateLimit(req, res)) return true;
+            readJsonBody(req, 16384).then(async (body) => {
+                const runData = (body && body.runData && typeof body.runData === 'object') ? body.runData : body;
+                const sb = (body && body.storyBible && typeof body.storyBible === 'object') ? body.storyBible : null;
+                if (!runData || !runData.heroName) {
+                    sendJson(res, 400, { error: 'runData.heroName is required' });
+                    return;
+                }
+                const epiKey = crypto.createHash('sha256').update(JSON.stringify({
+                    h: runData.heroName, w: runData.worldTitle, d: runData.depth, win: Boolean(runData.winner),
+                    rv: runData.rivalState, tn: Boolean(runData.trueNameInvoked), t: runData.tabletsCount
+                })).digest('hex').slice(0, 24);
+                if (memWeaveCache.has(`epi:${epiKey}`)) {
+                    sendJson(res, 200, { ...memWeaveCache.get(`epi:${epiKey}`), cached: true });
+                    return;
+                }
+                const apiKey = String(req.headers['x-api-key'] || process.env.GEMINI_API_KEY || '').trim();
+                let epilogue = null;
+                if (apiKey || (typeof hasVertexCandidate === 'function' && hasVertexCandidate())) {
+                    try {
+                        const schema = {
+                            type: 'OBJECT',
+                            properties: {
+                                title: { type: 'STRING' },
+                                epitaph: { type: 'STRING' },
+                                badge: { type: 'STRING' },
+                                paragraphs: { type: 'ARRAY', items: { type: 'STRING' } }
+                            },
+                            required: ['title', 'epitaph', 'paragraphs']
+                        };
+                        const epBody = JSON.stringify({
+                            contents: [{ role: 'user', parts: [{ text: `Write a vivid 3-paragraph literary roguelike campaign epilogue JSON for run: ${JSON.stringify(runData).slice(0, 1800)}` }] }],
+                            generationConfig: { maxOutputTokens: 1024, temperature: 0.75, responseMimeType: 'application/json', responseSchema: schema }
+                        });
+                        const callEp = (urlStr, headers) => new Promise((resolve, reject) => {
+                            const r = https.request(urlStr, { method: 'POST', agent: geminiHttpsAgent, timeout: 6000, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(epBody), ...headers } }, (resp) => {
+                                const ch = []; resp.on('data', d => ch.push(d));
+                                resp.on('end', () => {
+                                    if (resp.statusCode < 200 || resp.statusCode >= 300) return reject(new Error(`Gemini status ${resp.statusCode}`));
+                                    try {
+                                        const parsed = JSON.parse(Buffer.concat(ch).toString('utf8'));
+                                        const txt = parsed?.candidates?.[0]?.content?.parts?.[0]?.text;
+                                        resolve(JSON.parse(txt));
+                                    } catch (e) { reject(e); }
+                                });
+                            });
+                            r.on('timeout', () => r.destroy(new Error('Gemini timeout')));
+                            r.on('error', reject);
+                            r.write(epBody); r.end();
+                        });
+                        let rawEp = null;
+                        if (apiKey) rawEp = await callEp('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent', { 'x-goog-api-key': apiKey });
+                        else if (hasVertexCandidate() && getGcpAuthContext) {
+                            const { token, projectId } = await getGcpAuthContext({ forceRefresh: false });
+                            rawEp = await callEp(`https://aiplatform.googleapis.com/v1beta1/projects/${encodeURIComponent(projectId)}/locations/global/publishers/google/models/gemini-3.8-flash:generateContent`, { Authorization: `Bearer ${token}` });
+                        }
+                        if (rawEp && Array.isArray(rawEp.paragraphs) && rawEp.paragraphs.length >= 2) {
+                            const clean = s => String(s || '').replace(/[<>]/g, '').trim();
+                            epilogue = {
+                                source: 'gemini-3.8-flash',
+                                title: clean(rawEp.title).slice(0, 72) || `${runData.worldTitle || 'Forged Realm'} Chronicle`,
+                                epitaph: clean(rawEp.epitaph).slice(0, 120),
+                                badge: clean(rawEp.badge || (runData.winner ? 'VICTORY CHRONICLE' : 'FALLEN MYTH')).slice(0, 32),
+                                paragraphs: rawEp.paragraphs.slice(0, 3).map(p => clean(p).slice(0, 420))
+                            };
+                        }
+                    } catch (_) { epilogue = null; }
+                }
+                if (!epilogue) {
+                    epilogue = RyodStoryBibles.composeDeterministicEpilogue(runData, sb);
+                }
+                memWeaveCache.set(`epi:${epiKey}`, epilogue);
+                sendJson(res, 200, { ...epilogue, cached: false });
+            }).catch((err) => {
+                sendJson(res, err.status || 400, { error: err.message || 'Invalid epilogue request' });
+            });
+            return true;
         }
 
         return false;

@@ -1246,4 +1246,22 @@ html.yasd-handheld.is-portrait #app-container #handheld-autonav-stop {
 html.yasd-handheld.is-portrait .ftue-coachmark-pill {
     top: calc(76px + var(--hh-safe-top));
 }
+
+html.yasd-handheld.is-portrait #yasd-compass-tape {
+    top: calc(74px + var(--hh-safe-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(220px, 58vw);
+    height: 22px;
+    z-index: 33;
+}
+
+html.yasd-handheld.is-portrait .w6-survival-strip {
+    top: calc(100px + var(--hh-safe-top));
+    left: 6px;
+    right: auto;
+    transform: none;
+    justify-content: flex-start;
+    max-width: calc(100vw - 12px);
+}
 }

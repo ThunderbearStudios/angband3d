@@ -99,6 +99,7 @@ const JS_BUNDLES = {
     ],
     'chronicle.min.js': [
         'js/chronicle/chronicle-store.js',
+        'js/chronicle/chronicle-ryod.js',
         'js/chronicle/chronicle-grounder.js',
         'js/chronicle/chronicle-filter.js',
         'js/chronicle/chronicle-story-weaver.js',
@@ -108,6 +109,7 @@ const JS_BUNDLES = {
         'js/chronicle/chronicle-manager.js'
     ],
     'ryod-forge.min.js': [
+        'js/ryod-story-bibles.js',
         'js/ryod-compiler.js',
         'js/ryod-forge.js'
     ],
@@ -116,6 +118,7 @@ const JS_BUNDLES = {
     ],
     'tactical-hud.min.js': [
         'js/audio-acoustics.js',
+        'js/ryod-story-ui.js',
         'js/yasd-autopsy.js',
         'js/survival-strip-adapter.js',
         'js/threat-roster.js',

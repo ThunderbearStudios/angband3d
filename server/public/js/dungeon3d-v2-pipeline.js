@@ -117,10 +117,10 @@
             if (r === 'brogue' || r === 'frogcomposband' || /meadow|glade|forest/.test(name)) return 'town_verdant';
             return 'town_western';
         }
-        if (/volcan|magma|lava|gehennom|hell|angband_deep|morgoth|inferno/.test(name) || Number(depth) >= 65) return 'volcanic';
-        if (/frost|ice|glacier|cocytus|winter/.test(name) || (r === 'silq' && Number(depth) <= 6)) return 'frost';
-        if (/swamp|mire|bog|lair|fung|marsh/.test(name) || r === 'brogue' || (r === 'dcss' && Number(depth) <= 6)) return 'swamp';
-        if (/sanct|temple|hall|vault|palace|silq|sengoku|onmyo/.test(name) || r === 'silq' || r === 'hengband') return 'sanctuary';
+        if (/volcan|magma|lava|gehennom|hell|angband_deep|morgoth|inferno|obsidian|shadow_keep|sengoku|eastern|chaos|abyss/.test(name) || Number(depth) >= 65) return /abyss|void|pandemonium|chaos|zot|astral/.test(name) ? 'abyss' : (/shadow_keep|sengoku|eastern/.test(name) ? 'sanctuary' : 'volcanic');
+        if (/frost|ice|glacier|cocytus|winter|frozen|glacial|silq/.test(name) || (r === 'silq' && Number(depth) <= 6)) return 'frost';
+        if (/bioluminescent|cavern|fung|swamp|mire|bog|lair|marsh/.test(name) || r === 'brogue' || (r === 'dcss' && Number(depth) <= 6)) return 'swamp';
+        if (/gilded|marble|cathedral|holy|sanct|temple|hall|vault|palace|silq|sengoku|onmyo/.test(name) || r === 'silq' || r === 'hengband') return 'sanctuary';
         if (/abyss|void|pandemonium|chaos|zot|astral/.test(name) || Number(depth) >= 40) return 'abyss';
         return 'catacombs';
     }
@@ -257,7 +257,7 @@
         disposePostFx(d3d);
         const budget = d3d.renderBudget || {};
         const gpuTier = String(budget.gpuTier || 'integrated').toLowerCase();
-        const isAllowedTier = Boolean(d3d._forcePostFx || ((gpuTier === 'performance' || gpuTier === 'ultra') && budget.tier !== 'phone') || (gpuTier === 'integrated' && root && root.GRAPHICS_CONFIG && root.GRAPHICS_CONFIG.postFx === true));
+        const isAllowedTier = Boolean(d3d._forcePostFx || ((gpuTier === 'discrete' || gpuTier === 'performance' || gpuTier === 'ultra') && budget.tier !== 'phone') || (gpuTier === 'integrated' && root && root.GRAPHICS_CONFIG && root.GRAPHICS_CONFIG.postFx === true));
         const userEnabled = !(root && root.GRAPHICS_CONFIG && root.GRAPHICS_CONFIG.postFx === false);
         if (!isAllowedTier || !userEnabled) {
             d3d._postFx = { enabled: false, tier: gpuTier, bloomPass: null, gtaoPass: null, composer: null };
@@ -297,7 +297,7 @@
         }
 
         const halfRes = (typeof T.Vector2 === 'function') ? new T.Vector2(Math.max(1, w >> 1), Math.max(1, h >> 1)) : { x: Math.max(1, w >> 1), y: Math.max(1, h >> 1) };
-        const bloomPass = new T.UnrealBloomPass(halfRes, 0.36, 0.48, 0.88);
+        const bloomPass = new T.UnrealBloomPass(halfRes, 0.28, 0.45, 0.78);
         composer.addPass(bloomPass);
 
         const outputPass = new T.OutputPass();

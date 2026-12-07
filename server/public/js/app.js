@@ -217,7 +217,7 @@ function __initApp() {
             lorekeeper: 'Master of the Original Dungeons of Doom'
         },
         ryod: {
-            name: 'Roll Your Own Dungeon 3.0',
+            name: 'Roll Your Own Dungeon 5.0',
             shortName: 'RYOD Toybox',
             tagline: 'Daily Blitz • 1-Click Adventures • Stackable Wild Twists',
             desc: 'Launch Today\'s Daily Blitz, jump into 6 curated 1-click Adventures, or customize any 3D Arena, Hero or Monster Avatar (Dragon, Beholder, Arch-Lich), and up to 3 Wild Twists.',

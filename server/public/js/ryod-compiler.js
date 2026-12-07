@@ -245,16 +245,20 @@
             acts: Array.isArray(ws.acts) && ws.acts.length === 5 ? ws.acts : undefined
         } : undefined;
         const bonesGhosts = Array.isArray(raw.bonesGhosts) ? raw.bonesGhosts.slice(0, 3) : undefined;
+        const sbRaw = (raw.storyBible && typeof raw.storyBible === 'object') ? raw.storyBible : null;
+        const sbHelper = (typeof RyodStoryBibles !== 'undefined' && RyodStoryBibles) || (typeof window !== 'undefined' && window.RyodStoryBibles) || null;
+        const storyModuleId = raw.storyModuleId ? String(raw.storyModuleId).slice(0, 48) : (sbRaw && sbRaw.moduleId ? String(sbRaw.moduleId).slice(0, 48) : undefined);
 
-        const title = String(raw.customTitle || (wovenStory && wovenStory.title) || storySpec.title).slice(0, 64);
-        const subtitle = String(raw.customSubtitle || (wovenStory && wovenStory.subtitle) || storySpec.subtitle).slice(0, 96);
-        const goalItemName = String(raw.customGoalItem || storySpec.goalItemName).slice(0, 64);
-        const nemesisName = String(raw.customNemesisName || (wovenStory && wovenStory.nemesisName) || storySpec.nemesis.name).slice(0, 64);
-        const elderRumor = String(raw.customElderRumor || (wovenStory && wovenStory.elderRumor) || storySpec.elderRumor).slice(0, 220);
+        const title = String(raw.customTitle || (wovenStory && wovenStory.title) || (sbRaw && sbRaw.title) || storySpec.title).slice(0, 64);
+        const subtitle = String(raw.customSubtitle || (wovenStory && wovenStory.subtitle) || (sbRaw && sbRaw.subtitle) || storySpec.subtitle).slice(0, 96);
+        const goalItemName = String(raw.customGoalItem || (sbRaw && sbRaw.relic && sbRaw.relic.name) || storySpec.goalItemName).slice(0, 64);
+        const nemesisName = String(raw.customNemesisName || (wovenStory && wovenStory.nemesisName) || (sbRaw && sbRaw.nemesis && sbRaw.nemesis.name) || storySpec.nemesis.name).slice(0, 64);
+        const elderRumor = String(raw.customElderRumor || (wovenStory && wovenStory.elderRumor) || (sbRaw && sbRaw.townCast && sbRaw.townCast.elder && sbRaw.townCast.elder.linesByAct && sbRaw.townCast.elder.linesByAct[0]) || storySpec.elderRumor).slice(0, 220);
 
         const acts = Array.isArray(raw.customActs) && raw.customActs.length === 5
             ? raw.customActs
             : ((wovenStory && wovenStory.acts) || storySpec.acts);
+        const storyBible = sbRaw ? (sbHelper && typeof sbHelper.sanitizeStoryBible === 'function' ? sbHelper.sanitizeStoryBible(sbRaw, { title, subtitle, biome: biomeId, nemesisName, elderRumor, goalItemName, storyModuleId, acts }) : sbRaw) : undefined;
 
         const resolvedAid = raw.avatarId || resolveAvatarId(heroOriginId);
         const normalized = {
@@ -310,6 +314,8 @@
             heatMultiplier,
             ...(wovenStory ? { wovenStory } : {}),
             ...(bonesGhosts ? { bonesGhosts } : {}),
+            ...(storyModuleId ? { storyModuleId } : {}),
+            ...(storyBible ? { storyBible } : {}),
             acts
         };
 
@@ -330,7 +336,7 @@
         let chosenArch = archetypes[rng() % archetypes.length];
         const overrides = { seed };
 
-        if (prompt) {
+        if (prompt && !(typeof __YASD_WORKER_BUNDLE__ !== 'undefined' && __YASD_WORKER_BUNDLE__)) {
             if (/vampire|undead|crypt|lich|necromanc|bone|gothic|cathedral/.test(prompt)) {
                 chosenArch = archetypes.find(a => a.id === 'gothic_necropolis') || chosenArch;
             } else if (/samurai|ninja|ronin|shogun|oni|katana|eastern|temple/.test(prompt)) {
@@ -394,6 +400,7 @@
      * Compact URL-safe Permalink Codec (`?realm=ryod&bp=...`)
      */
     function encodePermalink(rawConfig) {
+        if (typeof __YASD_WORKER_BUNDLE__ !== 'undefined' && __YASD_WORKER_BUNDLE__) return null;
         const c = normalizeConfig(rawConfig);
         const compact = [
             c.archetypeId,
@@ -440,6 +447,7 @@
     }
 
     function decodePermalink(token) {
+        if (typeof __YASD_WORKER_BUNDLE__ !== 'undefined' && __YASD_WORKER_BUNDLE__) return null;
         try {
             let json = '';
             if (typeof Buffer !== 'undefined') {
@@ -657,11 +665,12 @@
         for (let actNum = 1; actNum <= 5; actNum++) {
             const fl = actFloors[actNum];
             const actMeta = bp.acts[actNum - 1] || storySpec.acts[actNum - 1];
+            const sbAct = bp.storyBible && Array.isArray(bp.storyBible.acts) ? bp.storyBible.acts[actNum - 1] : null;
             let boss = null;
             if (actNum === 5) {
                 boss = {
                     ...storySpec.nemesis,
-                    name: bp.nemesisName || storySpec.nemesis.name,
+                    name: bp.nemesisName || (sbAct && sbAct.guardianName) || storySpec.nemesis.name,
                     hp: Math.round(storySpec.nemesis.hp * diffMult),
                     dmg: Math.round(storySpec.nemesis.dmg * diffMult),
                     isBoss: true,
@@ -670,7 +679,7 @@
                 };
             } else if (actNum >= 2 && storySpec.actGuardians && storySpec.actGuardians[actNum - 1]) {
                 const g = storySpec.actGuardians[actNum - 1];
-                const customGuard = bp.wovenStory && Array.isArray(bp.wovenStory.actGuardians) && bp.wovenStory.actGuardians[actNum - 2];
+                const customGuard = (sbAct && sbAct.guardianName) || (bp.wovenStory && Array.isArray(bp.wovenStory.actGuardians) && bp.wovenStory.actGuardians[actNum - 2]);
                 boss = {
                     ...g,
                     name: customGuard || g.name,
@@ -683,10 +692,10 @@
             }
             actMilestones[fl] = {
                 actNumber: actNum,
-                actRoman: actMeta.act,
-                title: actMeta.title,
-                lens: actMeta.lens,
-                banner: actMeta.banner,
+                actRoman: (sbAct && sbAct.act) || actMeta.act,
+                title: (sbAct && sbAct.title) ? `Act ${(sbAct.act || actMeta.act)}: ${sbAct.title}` : actMeta.title,
+                lens: (sbAct && sbAct.subtitle) || actMeta.lens,
+                banner: (sbAct && sbAct.omen) ? `ACT ${(sbAct.act || actMeta.act)} — ${String(sbAct.title || '').toUpperCase()}: ${sbAct.omen}` : actMeta.banner,
                 boss
             };
         }
@@ -750,6 +759,8 @@
             evolvingAllies: Boolean(bp.evolvingAllies),
             stampedVaults: bp.stampedVaults !== false,
             unidentifiedAppearances: Boolean(bp.unidentifiedAppearances),
+            storyModuleId: bp.storyModuleId || (bp.storyBible && bp.storyBible.moduleId) || null,
+            storyBible: bp.storyBible || null,
             ryodHash: bp.ryodHash,
             ryodBlueprint: bp,
             title: `${bp.title} [${bp.ryodHash}]`,
@@ -770,12 +781,12 @@
             dailyDate: bp.dailyDate || undefined,
             d20Fate: bp.d20Fate || 15,
             d20FateTitle: bp.d20Fate === 20 ? 'Vault Relic Boon & Shrine Blessing' : (bp.d20Fate >= 15 ? 'Explorer Cache & Speed' : (bp.d20Fate === 1 ? 'Nemesis Shade Hunt & 2× Score' : (bp.d20Fate <= 7 ? 'Hardscrabble Provisions' : 'Adventurer Gold'))),
-            d20FateDescription: bp.d20Fate === 20
+            d20FateDescription: (typeof __YASD_WORKER_BUNDLE__ !== 'undefined' && __YASD_WORKER_BUNDLE__) ? '' : (bp.d20Fate === 20
                 ? 'Starts with blessed relic ring, supreme healing, and persistent shrine favor.'
                 : (bp.d20Fate >= 15 ? 'Starts with 45 gold, potion of speed, and magic mapping scroll.'
                 : (bp.d20Fate === 1 ? 'Hunted across floors by a deadly Nemesis Shade, but all score/XP is doubled (2× multiplier)!'
                 : (bp.d20Fate <= 7 ? 'Starts with meager hardscrabble provisions.'
-                : 'Starts with 15 gold and a standard healing draught.'))),
+                : 'Starts with 15 gold and a standard healing draught.')))),
             d20FateType: bp.d20Fate === 20 ? 'nat20_boon' : (bp.d20Fate >= 15 ? 'high_boon' : (bp.d20Fate === 1 ? 'nat1_dare' : (bp.d20Fate <= 7 ? 'low_burden' : 'standard'))),
             nemesisName: bp.nemesisName,
             customNemesisName: bp.customNemesisName || undefined,
@@ -792,7 +803,7 @@
             goalBadge: bp.goalItemName,
             healingPotionName: 'potion of healing',
             foodName: 'iron ration',
-            welcomeMessage: `Welcome to ${bp.title} (${biomeSpec.label})! ${bp.acts[0].banner}`,
+            welcomeMessage: `Welcome to ${bp.title} — ${String(biomeSpec.label || '').replace(/\s*\(([^)]+)\)/, ', $1')}! ${bp.acts[0].banner}`,
             lore: `${bp.subtitle} — ${bp.elderRumor}`,
             roles,
             allies: bp.captiveAllies ? Pool.CAPTIVE_ALLIES.map(a => ({ ...a })) : [],
@@ -822,7 +833,7 @@
         };
     }
 
-    const MASTERWORK_PRESETS = [
+    const MASTERWORK_PRESETS = (typeof __YASD_WORKER_BUNDLE__ !== 'undefined' && __YASD_WORKER_BUNDLE__) ? [] : [
         {
             id: 'first_age_anvil',
             title: 'The First Age Mithril Forge',
@@ -951,7 +962,7 @@
         }
     ];
 
-    const ARCADE_ADVENTURES = [
+    const ARCADE_ADVENTURES = (typeof __YASD_WORKER_BUNDLE__ !== 'undefined' && __YASD_WORKER_BUNDLE__) ? [] : [
         {
             id: 'dragon_hoard',
             crest: '🐉',
@@ -1049,6 +1060,7 @@
     ];
 
     function rollDailyBlitzBlueprint(dateStr) {
+        if (typeof __YASD_WORKER_BUNDLE__ !== 'undefined' && __YASD_WORKER_BUNDLE__) return null;
         const utc = (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr).trim()))
             ? String(dateStr).trim()
             : new Date().toISOString().slice(0, 10);

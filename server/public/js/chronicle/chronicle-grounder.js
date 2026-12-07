@@ -253,18 +253,20 @@ class ChronicleGrounder {
                 };
             case 'ryod': {
                 const bp = (typeof window !== 'undefined' && window.__activeRyodBlueprint) || null;
+                const cr = (typeof window !== 'undefined' && window.ChronicleRyod) || (typeof ChronicleRyod !== 'undefined' ? ChronicleRyod : null);
+                const rs = (cr && typeof cr.resolveBlueprintStory === 'function') ? cr.resolveBlueprintStory(bp) : null;
                 const s = (bp && bp.story) || {};
-                const wTitle = (bp && bp.title) || 'The Forged Sanctuary';
-                const lkName = s.lorekeeperName || 'The Sovereign Architect';
-                const lkTitle = s.lorekeeperTitle || 'Keeper of the Forged Realm & World-Spine';
-                const tradKey = s.tradition || 'westmarch';
+                const wTitle = (rs && rs.title) || (bp && bp.title) || 'The Forged Sanctuary';
+                const lkName = (rs && rs.lorekeeperName) || s.lorekeeperName || 'The Sovereign Architect';
+                const lkTitle = (rs && rs.lorekeeperTitle) || s.lorekeeperTitle || 'Keeper of the Forged Realm & World-Spine';
+                const tradKey = (rs && rs.tradition) || s.tradition || 'westmarch';
                 const tradObj = this.TRADITIONS[tradKey] || this.TRADITIONS.westmarch;
                 return {
                     realm: 'ryod',
                     chronicler: `${lkName}, ${lkTitle}`,
                     lorekeeperName: lkName,
                     lorekeeperTitle: lkTitle,
-                    setting: `${wTitle} — ${s.premise || 'an ancient subterranean dungeon forged across realms'}`,
+                    setting: `${wTitle} — ${(rs && rs.subtitle) || s.premise || 'an ancient subterranean dungeon forged across realms'}`,
                     traditionKey: tradKey,
                     style: tradObj.style,
                     dialogueStyle: 'Immersive mythic fantasy grounded in the forged world spine, its faction threats, and the final relic quest',

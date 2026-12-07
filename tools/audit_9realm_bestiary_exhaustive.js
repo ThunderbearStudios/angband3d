@@ -31,6 +31,13 @@ if (fs.existsSync(hengTranslatePath)) {
 
 const d3dSrc = fs.readFileSync(path.join(ROOT, 'server/public/js/dungeon3d.js'), 'utf8');
 const VALID_TEMPLATE_KEYS = new Set([...d3dSrc.matchAll(/templateKey === '([^']+)'/g)].map(m => m[1]));
+Object.entries(mb.EXTRA_GLB_SPECS || {}).forEach(([k, spec]) => {
+    VALID_TEMPLATE_KEYS.add(k);
+    const glbPath = path.join(ROOT, 'server/public', String(spec.url || '').replace(/^\//, ''));
+    if (!fs.existsSync(glbPath)) {
+        throw new Error(`EXTRA_GLB_SPECS['${k}'] missing on disk: ${glbPath}`);
+    }
+});
 
 function stripJsonc(s) {
     let out = '';

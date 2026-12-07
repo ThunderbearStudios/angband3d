@@ -797,6 +797,7 @@
 
         // 7. Birds / Avian
         if (/\b(bird|crow|raven|crebain|gorcrow|craban|eagle|falcon|hawk|grimhawk|kestrel|owl|vulture|buzzard|condor|harpy|roc|seagull|crane|heron|swan|flamingo|stork|emu|ostrich|phoenix|cockatrice|chickatrice|pyrolisk|tengu|griffin|griffon)\b/.test(lower)) {
+            if (/\b(clockwork|mechanical|brass|bronze|iron)\b.*\b(owl|bird|automaton|construct|sentinel|guardian)\b|\bclockwork\b(?!.*\bbee\b)/.test(lower)) return { templateKey: 'bestiary_clockwork', scale: 1.05, isFloating: true, taxonomy: 'Construct / Clockwork' };
             if (/\b(owl|tengu|griffin|griffon|harpy)\b/.test(lower)) return { templateKey: 'bestiary_owl', scale: 1.05, isFloating: true, taxonomy: 'Avian / Owl' };
             if (/\bpyrolisk\b/.test(lower)) return { templateKey: 'bestiary_cockatrice', scale: 0.94, emissiveHex: '#ea580c', isCockatrice: true, taxonomy: 'Reptile / Pyrolisk' };
             if (/\b(cockatrice|chickatrice)\b/.test(lower)) return { templateKey: 'bestiary_cockatrice', scale: 0.92, tintHex: null, isCockatrice: true, taxonomy: 'Reptile / Petrifier' };
@@ -945,7 +946,10 @@
         }
 
         // 26. Skeletons & Undead Skulls
-        if (/\b(skull druj|floating skull|flaming skull|burning skull|demilich)\b/.test(lower)) {
+        if (/\b(cacodemon|flaming skull|burning skull|demon skull|hell skull|horned skull)\b/.test(lower)) {
+            return { templateKey: 'bestiary_demon_skull', scale: 1.08, isFloating: true, taxonomy: 'Demon / Skull' };
+        }
+        if (/\b(skull druj|floating skull|demilich)\b/.test(lower)) {
             return { templateKey: 'bestiary_skull', scale: 1.05, isFloating: true, taxonomy: 'Undead / Skull' };
         }
         if (/\b(skeleton|skeletal|druj|bone|osteon)\b/.test(lower)) {
@@ -1023,14 +1027,15 @@
         if (/\b(mind flayer|illithid|ulitharid|alhoon)\b/.test(lower)) {
             return { templateKey: 'bestiary_mind_flayer', scale: 1.06, isFloating: true, weaponKey: 'item_staff', isMindFlayer: true, tintHex: '#581c87', taxonomy: 'Illithid / Mind Flayer' };
         }
-        if (/\b(demon|imp|quasit|homunculus|devil|fiend|balrog|rauko|succubus|incubus|erinyes|marilith|vrock|hezrou|glabrezu|nalfeshnee|balor|pit fiend|lemure|maneh|dretch|hellion|tormentor|cacodemon|executioner|cthulhu)\b/.test(lower)) {
-            const isMajor = /\b(balrog|rauko|balor|pit fiend|marilith|glabrezu|nalfeshnee|arch-demon|demon lord|greater|executioner|cthulhu)\b/.test(lower);
+        if (/\b(demon|imp|quasit|homunculus|devil|fiend|balrog|rauko|succubus|incubus|erinyes|marilith|vrock|hezrou|glabrezu|nalfeshnee|balor|pit fiend|lemure|maneh|dretch|hellion|tormentor|cacodemon|executioner|cthulhu|barlgura)\b/.test(lower)) {
+            const isMajor = /\b(balrog|rauko|balor|arch-demon|demon lord|greater|executioner|cthulhu|cyberdemon)\b/.test(lower);
+            const isLesserFiend = !isMajor && /\b(pit fiend|marilith|vrock|hezrou|glabrezu|nalfeshnee|barlgura|shadow demon)\b/.test(lower);
             return {
-                templateKey: isMajor ? 'bestiary_balrog' : 'bestiary_imp',
-                scale: isMajor ? 1.48 : 0.88,
-                weaponKey: isMajor ? 'ph_sledgehammer' : null,
+                templateKey: isMajor ? 'bestiary_balrog' : (isLesserFiend ? 'bestiary_demon_lesser' : 'bestiary_imp'),
+                scale: isMajor ? 1.48 : (isLesserFiend ? 1.24 : 0.88),
+                weaponKey: isMajor ? 'ph_sledgehammer' : (isLesserFiend ? 'ph_axe' : null),
                 isBalrog: /\b(balrog|rauko)\b/.test(lower),
-                taxonomy: isMajor ? 'Major Demon' : 'Minor Demon'
+                taxonomy: isMajor ? 'Major Demon' : (isLesserFiend ? 'Lesser Demon' : 'Minor Demon')
             };
         }
 
@@ -1146,6 +1151,14 @@
                 scale: 1.28,
                 _seedWeapons: ['item_greatclub', 'ph_sledgehammer', 'ph_axe', 'item_morningstar'],
                 taxonomy: 'Troll'
+            };
+        }
+        if (/\b(minotaur warrior|bull-headed)\b/.test(lower)) {
+            return {
+                templateKey: 'bestiary_minotaur_classic',
+                scale: 1.32,
+                weaponKey: 'ph_axe',
+                taxonomy: 'Monstrosity / Minotaur'
             };
         }
         if (/\bminotaur\b/.test(lower)) {
@@ -1565,6 +1578,13 @@
     // ---------------------------------------------------------------------------
     // 8. Public API & Universal Module Export
     // ---------------------------------------------------------------------------
+    const EXTRA_GLB_SPECS = Object.freeze({
+        bestiary_clockwork: Object.freeze({ url: '/assets/models/monsters/bestiary/clockwork_owl.glb', fallbackKey: 'bestiary_owl', targetHeight: 1.35, isHeightOnly: true, yawOffset: 0, maxFootprint: 1.45 }),
+        bestiary_demon_skull: Object.freeze({ url: '/assets/models/monsters/bestiary/demon_skull.glb', fallbackKey: 'bestiary_skull', targetHeight: 1.25, isHeightOnly: true, yawOffset: 0, maxFootprint: 1.35 }),
+        bestiary_demon_lesser: Object.freeze({ url: '/assets/models/monsters/bestiary/balrog.glb', fallbackKey: 'bestiary_imp', targetHeight: 1.75, isHeightOnly: true, yawOffset: 0, maxFootprint: 1.65 }),
+        bestiary_minotaur_classic: Object.freeze({ url: '/assets/models/monsters/bestiary/minotaur.glb', fallbackKey: 'bestiary_minotaur', targetHeight: 1.68, isHeightOnly: true, yawOffset: 0, maxFootprint: 1.65 })
+    });
+
     const MASTER_BESTIARY = {
         resolve,
         resolveInspectionTaxonomy,
@@ -1576,6 +1596,7 @@
         resolveColorHex,
         REALM_MANIFESTS,
         REALM_GLYPH_TABLES,
+        EXTRA_GLB_SPECS,
         _cache
     };
 

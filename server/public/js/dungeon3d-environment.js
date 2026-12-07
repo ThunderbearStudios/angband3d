@@ -304,10 +304,12 @@ Dungeon3DProto._loadPolyHavenEnvironmentModels = function _loadPolyHavenEnvironm
         envTasks.push(this.ensurePbrSetReady('cliff_side'));
     }
     this._lastTerrainSig = null;
-    if ((!curEnvRealm || curEnvRealm === 'silq' || curEnvRealm === 'ryod') && !this._forgeModelLoaded && !this._forgeModelLoading) {
+    if (curEnvRealm === 'ryod' && !this._forgeModelLoaded && !this._forgeModelLoading) {
+        const expectedRealm = curEnvRealm;
         this._forgeModelLoading = true;
         addGltfTask('/assets/models/items/Anvil_Log.gltf', (gltf) => {
             this._forgeModelLoading = false;
+            if (String(this.realm || '').toLowerCase() !== expectedRealm) return;
             if (!gltf || !gltf.scene || !this.forgeMesh) return;
             gltf.scene.updateMatrixWorld(true);
             const geos = [];
@@ -568,6 +570,7 @@ Dungeon3DProto.setHoverScreenCoords = function setHoverScreenCoords(clientX, cli
 
 const _STORE_NAMES = ['General Store', 'Armoury', 'Weapon Smith', 'Temple', 'Alchemy Shop', 'Magic Shop', 'Black Market', 'Home', 'Hall of Records'];
 Dungeon3DProto.describeMapFeature = function describeMapFeature(frame, x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return null;
     const row = frame?.map?.rows?.[y];
     if (!row) return null;
     const glyph = (row.g && x >= 0 && x < row.g.length) ? row.g[x] : ' ';
@@ -579,6 +582,13 @@ Dungeon3DProto.describeMapFeature = function describeMapFeature(frame, x, y) {
         const idx = (glyph >= '1' && glyph <= '9') ? (Number(glyph) - 1) : ((feat >= 7 && feat <= 14) ? feat - 7 : feat - 32);
         return { type: 'store', name: fname || _STORE_NAMES[idx] || 'Town Shop', glyph, x, y, feat };
     }
+    if (feat === 60 || (this.realm === 'silq' && glyph === '0')) return { type: 'forge', name: fname || 'Forge of the First Age', glyph: '0', x, y, feat };
+    if (this.realm === 'ryod' && feat === 46) return { type: 'forge', name: fname || 'Mithril Anvil (Craft / Temper)', glyph: '0', x, y, feat };
+    if ((this.realm === 'ryod' || this.realm === 'brogue') && feat === 47) return { type: 'cage', name: fname || 'Captive Cage (Free Ally)', glyph, x, y, feat };
+    if ((this.realm === 'ryod' || this.realm === 'brogue') && feat === 48) return { type: 'trap', name: fname || 'Pressurized Gas Vent', glyph: '^', x, y, feat };
+    if (this.realm === 'ryod' && feat === 49) return { type: 'rune_vault', name: fname || 'Rune Vault Pedestal', glyph: ';', x, y, feat };
+    if (this.realm === 'ryod' && feat === 50) return { type: 'lore_stele', name: fname || 'Lore Stele (Read Tablet [p])', glyph: '&', x, y, feat };
+    if (this.realm === 'ryod' && feat === 51) return { type: 'dilemma_shrine', name: fname || 'Dilemma Shrine (Kneel [p])', glyph: '_', x, y, feat };
     if (feat === 2 || glyph === '+') return { type: 'door', name: fname || 'Closed Door', glyph: '+', x, y, feat };
     if (glyph === '>' || glyph === '<') return { type: 'stair', dir: glyph, name: glyph === '>' ? 'Down Stairs' : 'Up Stairs', glyph, x, y, feat };
     if (glyph === '^') return { type: 'trap', name: fname || 'Trap', glyph: '^', x, y, feat };

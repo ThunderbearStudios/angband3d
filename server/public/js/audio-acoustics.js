@@ -18,6 +18,16 @@
         cavern:   { duration: 1.75, decay: 2.2, wet: 0.34 }
     });
 
+    const RYOD_BIOME_PROFILE = Object.freeze({
+        obsidian:        { filterHz: 185, wetBias: 0.04 },
+        bioluminescent:  { filterHz: 235, wetBias: 0.09 },
+        catacombs:       { filterHz: 155, wetBias: 0.08 },
+        shadow_keep:     { filterHz: 175, wetBias: 0.05 },
+        chaos_rift:      { filterHz: 260, wetBias: 0.07 },
+        frozen_wastes:   { filterHz: 215, wetBias: 0.10 },
+        gilded_treasury: { filterHz: 200, wetBias: 0.06 }
+    });
+
     function isEnabled() {
         const flags = root && root.YASD_FLAGS;
         return !flags || flags.AUDIO_ACOUSTICS_V1 !== false;
@@ -108,9 +118,18 @@
             sound._activeAcousticRoom = roomKind;
             try {
                 sound.reverbConvolver.buffer = irs[roomKind];
-                const wet = IR_PROFILES[roomKind].wet;
-                sound.reverbWetGain.gain.setTargetAtTime(wet, sound.ctx.currentTime, 0.25);
+                const bp = root && root.__activeRyodBlueprint;
+                const prof = (frame.realm === 'ryod' && bp && RYOD_BIOME_PROFILE[bp.biome]) || null;
+                const wet = IR_PROFILES[roomKind].wet + (prof ? prof.wetBias : 0);
+                sound.reverbWetGain.gain.setTargetAtTime(Math.min(0.48, wet), sound.ctx.currentTime, 0.25);
             } catch (_) {}
+        }
+        if (frame.realm === 'ryod' || (root && root.__activeRyodBlueprint)) {
+            const bp = root && root.__activeRyodBlueprint;
+            const prof = (bp && RYOD_BIOME_PROFILE[bp.biome]) || RYOD_BIOME_PROFILE.obsidian;
+            if (sound._ambienceFilter && sound._ambienceFilter.frequency) {
+                try { sound._ambienceFilter.frequency.setTargetAtTime(prof.filterHz, sound.ctx.currentTime, 0.35); } catch (_) {}
+            }
         }
 
         const prox = scanNearestHazards(frame.map, px, py);
@@ -272,14 +291,43 @@
         } catch (_) {}
     }
 
+    function playRyodStoryStinger(sound, kind) {
+        if (!sound || !sound.enabled || !sound.ctx || !sound.unlocked) return false;
+        const ctx = sound.ctx, dest = sound.masterGain || sound.sfxGain || ctx.destination;
+        if (!dest) return false;
+        const MOTIFS = {
+            act_chapter:     { type: 'triangle', notes: [220, 277.18, 329.63, 440], step: 0.14, gain: 0.08 },
+            lore_tablet:     { type: 'sine',     notes: [523.25, 659.25, 783.99], step: 0.10, gain: 0.07 },
+            true_name:       { type: 'sawtooth', notes: [196, 293.66, 392, 587.33], step: 0.11, gain: 0.07 },
+            nemesis_whisper: { type: 'sine',     notes: [146.83, 138.59, 110], step: 0.18, gain: 0.09 }
+        };
+        const m = MOTIFS[kind] || MOTIFS.lore_tablet;
+        const t0 = ctx.currentTime;
+        try {
+            m.notes.forEach((hz, idx) => {
+                const osc = ctx.createOscillator(), g = ctx.createGain(), start = t0 + idx * m.step;
+                osc.type = m.type;
+                osc.frequency.setValueAtTime(hz, start);
+                g.gain.setValueAtTime(0.001, start);
+                g.gain.linearRampToValueAtTime(m.gain, start + 0.025);
+                g.gain.exponentialRampToValueAtTime(0.0008, start + m.step + 0.28);
+                osc.connect(g); g.connect(dest);
+                osc.start(start); osc.stop(start + m.step + 0.30);
+            });
+            return true;
+        } catch (_) { return false; }
+    }
+
     return {
         IR_PROFILES,
+        RYOD_BIOME_PROFILE,
         isEnabled,
         ensureBuffers,
         classifyRoomRadius,
         scanNearestHazards,
         syncFromFrame,
         playSurfaceFootstep,
+        playRyodStoryStinger,
         syncProximityLoops
     };
 });

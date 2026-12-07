@@ -268,330 +268,16 @@
         } catch (_) {}
     }
 
+    // # ROOT-CAUSE: Unlayered <style id="ryod-forge-styles"> and flat HTML clashed with Wave 7 @layer modals CSS tokens.
+    function cleanLabel(str) {
+        return String(str || '')
+            .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
     function injectStyles() {
-        if (typeof document === 'undefined' || document.getElementById('ryod-forge-styles')) return;
-        const style = document.createElement('style');
-        style.id = 'ryod-forge-styles';
-        style.textContent = `
-            @keyframes ryodDieTumble {
-                0% { transform: rotate(0deg) scale(1); }
-                30% { transform: rotate(-18deg) scale(1.12); }
-                65% { transform: rotate(14deg) scale(1.06); }
-                100% { transform: rotate(0deg) scale(1); }
-            }
-            .ryod-forge-overlay {
-                position: fixed; inset: 0; z-index: 10200;
-                background: rgba(6, 8, 13, 0.94);
-                display: flex; align-items: center; justify-content: center; padding: 8px;
-            }
-            .ryod-forge-overlay.hidden { display: none !important; }
-            .ryod-forge-card {
-                width: min(980px, 96vw); max-height: min(92dvh, 860px);
-                background: radial-gradient(120% 90% at 50% 0%, rgba(212, 175, 55, 0.08) 0%, transparent 58%), linear-gradient(180deg, rgba(18, 21, 30, 0.99) 0%, rgba(9, 11, 16, 0.99) 100%);
-                border: 1px solid rgba(212, 175, 55, 0.56); border-top: 2px solid #e5c158; border-radius: 10px;
-                box-shadow: 0 24px 64px rgba(0, 0, 0, 0.94), inset 0 1px 0 rgba(255, 236, 179, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
-                display: flex; flex-direction: column; overflow: hidden; color: #dce0e8;
-                font-family: var(--font-ui, 'Outfit', sans-serif);
-            }
-            .ryod-forge-header {
-                display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0;
-                padding: 10px 16px; border-bottom: 1px solid rgba(212, 175, 55, 0.24);
-                background: linear-gradient(180deg, rgba(22, 26, 38, 0.96) 0%, rgba(13, 16, 24, 0.98) 100%);
-            }
-            .ryod-forge-title {
-                font-family: var(--font-title, 'Cinzel', serif); font-size: 1.04rem;
-                font-weight: 800; color: #e5c158; letter-spacing: 0.9px; margin: 0;
-                text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
-            }
-            .ryod-forge-subtitle { font-size: 0.73rem; color: #9ca3b2; margin-top: 1px; }
-            .ryod-forge-body {
-                flex: 1 1 auto; min-height: 0;
-                padding: 10px 16px; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 9px;
-            }
-            .ryod-forge-card button:focus-visible,
-            .ryod-forge-card [role="button"]:focus-visible,
-            .ryod-forge-card select:focus-visible,
-            .ryod-forge-card summary:focus-visible,
-            .ryod-forge-card label[tabindex]:focus-visible {
-                outline: 2px solid #fde68a;
-                outline-offset: 2px;
-                box-shadow: 0 0 0 3px rgba(245, 215, 127, 0.28);
-            }
-            .ryod-dice-tray {
-                display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-                background: linear-gradient(180deg, rgba(22, 26, 38, 0.95) 0%, rgba(12, 15, 22, 0.98) 100%);
-                border: 1px solid rgba(212, 175, 55, 0.44); border-radius: 8px; padding: 7px 11px;
-                box-shadow: inset 0 1px 0 rgba(255, 236, 179, 0.1), 0 4px 14px rgba(0, 0, 0, 0.65);
-            }
-            .ryod-d20-badge {
-                display: inline-flex; align-items: center; gap: 6px;
-                background: linear-gradient(180deg, #1b202e 0%, #0e121b 100%); border: 1px solid rgba(212, 175, 55, 0.65);
-                color: #f5d77f; font-weight: 800; font-size: 0.81rem;
-                padding: 6px 11px; border-radius: 6px; min-width: 124px; cursor: pointer;
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.7);
-                transition: border-color 0.14s ease, transform 0.14s ease;
-            }
-            .ryod-d20-badge:hover { border-color: #fde68a; color: #fff6d6; transform: translateY(-1px); }
-            .ryod-rolling .ryod-d20-badge, .ryod-rolling .ryod-select-input {
-                animation: ryodDieTumble 0.26s ease;
-            }
-            .ryod-btn-roll-all {
-                background: linear-gradient(180deg, #3b2a10 0%, #1c1306 100%);
-                color: #fde68a; font-weight: 800; border: 1px solid rgba(245, 215, 127, 0.82);
-                border-radius: 6px; padding: 6px 13px; font-size: 0.81rem; cursor: pointer;
-                box-shadow: inset 0 1px 0 rgba(255, 236, 179, 0.22), 0 2px 8px rgba(0, 0, 0, 0.75);
-                transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
-            }
-            .ryod-btn-roll-all:hover {
-                border-color: #fff6d6; color: #ffffff; transform: translateY(-1px);
-                box-shadow: 0 4px 14px rgba(212, 175, 55, 0.35), inset 0 1px 0 rgba(255, 236, 179, 0.3);
-            }
-            .ryod-prompt-mini {
-                flex: 1; min-width: 170px; background: #0d1018;
-                border: 1px solid rgba(148, 163, 184, 0.36); color: #dce0e8;
-                border-radius: 6px; padding: 6px 10px; font-size: 0.77rem;
-                box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8);
-            }
-            .ryod-prompt-mini:focus {
-                border-color: #e5c158; outline: none; box-shadow: 0 0 10px rgba(212, 175, 55, 0.28);
-            }
-            .ryod-preset-bar {
-                display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 2px;
-            }
-            .ryod-preset-pill {
-                background: linear-gradient(180deg, #1c2230 0%, #10141e 100%);
-                border: 1px solid rgba(212, 175, 55, 0.35); border-radius: 999px;
-                padding: 3px 9px; font-size: 0.69rem; color: #cbd5e1; cursor: pointer;
-                transition: all 0.15s ease;
-            }
-            .ryod-preset-pill:hover { border-color: #f5d77f; color: #fde68a; background: #262115; }
-            .ryod-preset-pill.active {
-                background: linear-gradient(180deg, #d4af37 0%, #a8841a 100%);
-                border-color: #ffd700; color: #0a0d14; font-weight: 800;
-                box-shadow: 0 0 10px rgba(212, 175, 55, 0.45);
-            }
-            .ryod-masterwork-strip {
-                display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 6px;
-                padding: 4px 8px; background: #0e121b; border: 1px solid rgba(212, 175, 55, 0.44); border-radius: 6px;
-            }
-            .ryod-masterwork-label {
-                font-family: var(--font-title, 'Cinzel', serif); font-size: 0.69rem; font-weight: 800;
-                color: #d4af37; letter-spacing: 0.5px; margin-right: 4px;
-            }
-            .ryod-masterwork-pill {
-                background: linear-gradient(180deg, #1b202e 0%, #0e121b 100%);
-                border: 1px solid rgba(212, 175, 55, 0.4); border-radius: 4px;
-                padding: 3px 8px; font-size: 0.68rem; color: #d4af37; cursor: pointer;
-                transition: all 0.14s ease;
-            }
-            .ryod-masterwork-pill:hover {
-                border-color: #e5c158; color: #fff6d6; background: #262115; transform: translateY(-1px);
-            }
-            .ryod-masterwork-pill.active {
-                background: linear-gradient(180deg, #d4af37 0%, #a8841a 100%);
-                border-color: #ffd700; color: #0e121b; font-weight: 800;
-            }
-            .ryod-naming-row {
-                display: flex; gap: 8px; align-items: center; width: 100%;
-            }
-            .ryod-dice-grid {
-                display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; width: 100%;
-            }
-            @media (max-width: 780px) { .ryod-dice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-            @media (max-width: 540px) { .ryod-dice-grid { grid-template-columns: minmax(0, 1fr); } }
-            .ryod-die-card {
-                min-width: 0; overflow: hidden;
-                background: linear-gradient(165deg, rgba(26, 31, 45, 0.96) 0%, rgba(14, 17, 26, 0.98) 100%);
-                border: 1px solid rgba(212, 175, 55, 0.34); border-left: 3px solid rgba(212, 175, 55, 0.68);
-                border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.65);
-                transition: border-color 0.15s ease, box-shadow 0.15s ease;
-            }
-            .ryod-die-card:hover {
-                border-color: rgba(245, 215, 127, 0.65); border-left-color: #f5d77f;
-            }
-            .ryod-die-card.locked {
-                border-color: rgba(245, 215, 127, 0.88); border-left-color: #fde68a;
-                background: linear-gradient(165deg, rgba(38, 34, 26, 0.96) 0%, rgba(18, 21, 31, 0.98) 100%);
-                box-shadow: inset 0 0 14px rgba(212, 175, 55, 0.16), 0 4px 12px rgba(0, 0, 0, 0.7);
-            }
-            .ryod-die-top {
-                display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0;
-            }
-            .ryod-die-label {
-                font-family: var(--font-title, 'Cinzel', serif); font-size: 0.69rem;
-                font-weight: 800; color: #e5c158; letter-spacing: 0.4px;
-                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
-            }
-            .ryod-die-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-            .ryod-mini-btn {
-                background: linear-gradient(180deg, #23293a 0%, #131722 100%); color: #dce0e8;
-                border: 1px solid rgba(212, 175, 55, 0.42); border-radius: 5px;
-                padding: 2px 7px; font-size: 0.67rem; font-weight: 700; cursor: pointer;
-                white-space: nowrap; flex-shrink: 0;
-                transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
-            }
-            .ryod-mini-btn:hover { background: linear-gradient(180deg, #322918 0%, #1b160d 100%); border-color: #f5d77f; color: #fde68a; }
-            .ryod-mini-btn.locked {
-                background: linear-gradient(180deg, #3b2a10 0%, #1c1306 100%); color: #fde68a; border-color: #f5d77f;
-            }
-            .ryod-stepper-row {
-                min-width: 0; width: 100%; box-sizing: border-box;
-                display: flex; align-items: center; gap: 4px;
-                background: #0d1018; border: 1px solid rgba(148, 163, 184, 0.28);
-                border-radius: 6px; padding: 4px 6px;
-                box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8);
-            }
-            .ryod-step-arrow {
-                background: transparent; border: none; color: #e5c158;
-                font-size: 0.78rem; font-weight: 800; cursor: pointer; padding: 1px 5px;
-            }
-            .ryod-step-arrow:hover { color: #fde68a; }
-            .ryod-select-input {
-                flex: 1 1 0%; width: 0; min-width: 0; background: transparent; border: none;
-                color: #e8ecf4; font-size: 0.76rem; font-weight: 600;
-                cursor: pointer; outline: none; font-family: inherit;
-                overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-            }
-            .ryod-select-input option {
-                background: #0e121b; color: #dce0e8; font-weight: 600; padding: 6px;
-            }
-            .ryod-die-subRow {
-                display: flex; align-items: center; justify-content: space-between; gap: 4px;
-                font-size: 0.68rem; color: #9ca3b2; flex-wrap: wrap;
-            }
-            .ryod-die-desc {
-                flex: 1; min-width: 80px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-            }
-            .ryod-sub-pill {
-                background: linear-gradient(180deg, #1e2434 0%, #111520 100%); border: 1px solid rgba(148, 163, 184, 0.36);
-                color: #cbd5e1; border-radius: 6px; padding: 2px 7px; font-size: 0.66rem;
-                font-weight: 600; cursor: pointer; white-space: nowrap;
-                transition: border-color 0.12s ease, color 0.12s ease;
-            }
-            .ryod-sub-pill:hover { border-color: #e5c158; color: #fde68a; }
-            .ryod-summary-strip {
-                background: linear-gradient(180deg, rgba(22, 26, 38, 0.95) 0%, rgba(12, 15, 22, 0.98) 100%);
-                border: 1px solid rgba(212, 175, 55, 0.42); border-radius: 8px;
-                padding: 7px 12px; display: flex; flex-direction: column; gap: 3px;
-                box-shadow: inset 0 1px 0 rgba(255, 236, 179, 0.08), 0 4px 12px rgba(0, 0, 0, 0.6);
-            }
-            .ryod-summary-top {
-                display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
-            }
-            .ryod-preview-title {
-                font-family: var(--font-title, 'Cinzel', serif); font-weight: 800; color: #f3d478; font-size: 0.84rem;
-            }
-            .ryod-hash-pill {
-                font-family: var(--font-terminal, monospace); font-size: 0.68rem;
-                background: #0e121b; border: 1px solid rgba(212, 175, 55, 0.48);
-                color: #e5c158; padding: 2px 8px; border-radius: 5px;
-            }
-            .ryod-preview-premise {
-                font-size: 0.72rem; color: #b8c0ce; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-            }
-            .ryod-forge-footer {
-                display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; flex-shrink: 0;
-                gap: 6px; padding: 9px 16px; border-top: 1px solid rgba(212, 175, 55, 0.24);
-                background: linear-gradient(180deg, rgba(16, 19, 28, 0.98) 0%, rgba(10, 12, 18, 0.99) 100%);
-            }
-            .ryod-btn-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-            .ryod-btn-primary {
-                background: linear-gradient(180deg, #d4af37 0%, #9a7418 100%);
-                color: #0b0d13; font-weight: 800; border: 1px solid #fde68a;
-                border-radius: 6px; padding: 7px 16px; font-size: 0.83rem; cursor: pointer;
-                box-shadow: 0 3px 12px rgba(212, 175, 55, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-                transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
-            }
-            .ryod-btn-primary:hover {
-                filter: brightness(1.08); transform: translateY(-1px);
-                box-shadow: 0 5px 16px rgba(212, 175, 55, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-            }
-            .ryod-btn-instant {
-                background: linear-gradient(180deg, #252b3d 0%, #141824 100%);
-                color: #f3d478; font-weight: 800; border: 1px solid rgba(212, 175, 55, 0.65);
-                border-radius: 6px; padding: 6px 12px; font-size: 0.76rem; cursor: pointer;
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 6px rgba(0, 0, 0, 0.65);
-                transition: transform 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-            }
-            .ryod-btn-instant:hover {
-                border-color: #fde68a; color: #fff6d6; transform: translateY(-1px);
-            }
-            .ryod-btn-outline {
-                background: linear-gradient(180deg, #222838 0%, #131722 100%); color: #dce0e8;
-                border: 1px solid rgba(212, 175, 55, 0.42); border-radius: 6px;
-                padding: 5px 9px; font-size: 0.72rem; font-weight: 600; cursor: pointer;
-                transition: border-color 0.12s ease, color 0.12s ease;
-            }
-            .ryod-btn-outline:hover {
-                border-color: #f5d77f; color: #fde68a;
-            }
-            .ryod-zone-title {
-                font-family: var(--font-title, 'Cinzel', serif); font-size: 0.72rem; font-weight: 800;
-                letter-spacing: 0.7px; color: #e5c158; text-transform: uppercase;
-                display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px;
-            }
-            .ryod-hero-strip {
-                display: grid; grid-template-columns: 1.55fr 1fr; gap: 8px; align-items: stretch;
-            }
-            @media (max-width: 680px) { .ryod-hero-strip { grid-template-columns: 1fr; } }
-            .ryod-blitz-card, .ryod-surprise-card {
-                display: flex; align-items: center; justify-content: space-between; gap: 10px;
-                padding: 10px 12px; border-radius: 8px; cursor: pointer; text-align: left;
-                transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
-            }
-            .ryod-blitz-card {
-                background: linear-gradient(135deg, rgba(64, 44, 14, 0.92) 0%, rgba(22, 18, 12, 0.98) 100%);
-                border: 1px solid rgba(245, 215, 127, 0.78); color: #fff6d6;
-            }
-            .ryod-surprise-card {
-                background: linear-gradient(135deg, rgba(24, 34, 52, 0.95) 0%, rgba(13, 17, 26, 0.98) 100%);
-                border: 1px solid rgba(148, 163, 184, 0.45); color: #e2e8f0;
-            }
-            .ryod-blitz-card:hover, .ryod-surprise-card:hover { transform: translateY(-1px); border-color: #fde68a; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55); }
-            .ryod-adv-grid {
-                display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px;
-            }
-            @media (max-width: 780px) { .ryod-adv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-            @media (max-width: 500px) { .ryod-adv-grid { grid-template-columns: 1fr; } }
-            .ryod-adv-card {
-                display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 7px;
-                background: linear-gradient(180deg, rgba(24, 29, 41, 0.96) 0%, rgba(13, 16, 24, 0.98) 100%);
-                border: 1px solid rgba(201, 164, 92, 0.34); color: #dce0e8; text-align: left; cursor: pointer;
-                transition: border-color 0.14s ease, transform 0.14s ease, background 0.14s ease;
-            }
-            .ryod-adv-card:hover, .ryod-adv-card.active { border-color: #f5d77f; background: linear-gradient(180deg, #272216 0%, #151721 100%); transform: translateY(-1px); }
-            .ryod-adv-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 800; font-size: 0.77rem; color: #fde68a; }
-            .ryod-adv-tag { font-size: 0.65rem; padding: 1px 6px; border-radius: 999px; background: rgba(212, 175, 55, 0.16); color: #f5d77f; border: 1px solid rgba(212, 175, 55, 0.42); }
-            .ryod-adv-sub { font-size: 0.68rem; color: #9ca3b2; line-height: 1.28; }
-            .ryod-toybox-picks {
-                display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
-            }
-            @media (max-width: 820px) { .ryod-toybox-picks { grid-template-columns: 1fr; } }
-            .ryod-pick-card {
-                background: linear-gradient(165deg, rgba(22, 27, 39, 0.95) 0%, rgba(12, 15, 23, 0.98) 100%);
-                border: 1px solid rgba(201, 164, 92, 0.32); border-radius: 8px; padding: 8px 9px;
-                display: flex; flex-direction: column; gap: 6px;
-            }
-            .ryod-pill-grid { display: flex; flex-wrap: wrap; gap: 4px; }
-            .ryod-pick-pill, .ryod-twist-chip {
-                background: #141925; border: 1px solid rgba(148, 163, 184, 0.34); color: #cbd5e1;
-                border-radius: 6px; padding: 4px 7px; font-size: 0.69rem; font-weight: 600; cursor: pointer;
-                transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
-            }
-            .ryod-pick-pill:hover, .ryod-twist-chip:hover { border-color: #f5d77f; color: #fde68a; }
-            .ryod-pick-pill.active, .ryod-twist-chip.active {
-                background: linear-gradient(180deg, #d4af37 0%, #9a7418 100%); border-color: #fde68a; color: #0a0d14; font-weight: 800;
-            }
-            .ryod-tinker-drawer {
-                background: rgba(13, 16, 24, 0.85); border: 1px solid rgba(201, 164, 92, 0.25); border-radius: 8px; padding: 6px 10px;
-            }
-            .ryod-tinker-drawer summary {
-                cursor: pointer; font-size: 0.74rem; font-weight: 700; color: #e5c158; list-style: none; display: flex; align-items: center; justify-content: space-between;
-            }
-            .ryod-tinker-drawer[open] summary { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(201, 164, 92, 0.2); }
-        `;
-        document.head.appendChild(style);
+        return;
     }
 
     function getLists() {
@@ -714,6 +400,8 @@
         _diceState.unidentifiedAppearances = Boolean(bp.unidentifiedAppearances);
         _diceState.stampedVaults = bp.stampedVaults !== false;
         _diceState.wovenStory = bp.wovenStory || undefined;
+        _diceState.storyModuleId = bp.storyModuleId || undefined;
+        _diceState.storyBible = bp.storyBible || undefined;
         _diceState.bonesGhosts = Array.isArray(bp.bonesGhosts) ? bp.bonesGhosts.slice(0, 3) : undefined;
     }
 
@@ -751,6 +439,8 @@
             stampedVaults: _diceState.stampedVaults !== false,
             pacts: Array.isArray(_diceState.pacts) ? _diceState.pacts.slice() : [],
             ...( _diceState.wovenStory ? { wovenStory: _diceState.wovenStory } : {} ),
+            ...( _diceState.storyModuleId ? { storyModuleId: _diceState.storyModuleId } : {} ),
+            ...( _diceState.storyBible ? { storyBible: _diceState.storyBible } : {} ),
             ...( _diceState.bonesEnabled && Array.isArray(_diceState.bonesGhosts) ? { bonesGhosts: _diceState.bonesGhosts } : {} ),
             biome: biome.id,
             mapLayout: _diceState.mapLayout || 'classic',
@@ -957,309 +647,387 @@
 
         const compiler = getCompiler();
         const advs = (compiler && compiler.ARCADE_ADVENTURES) || [];
+        const storyMods = (typeof window !== 'undefined' && window.RyodStoryBibles && Array.isArray(window.RyodStoryBibles.FLAGSHIP_STORY_MODULES))
+            ? window.RyodStoryBibles.FLAGSHIP_STORY_MODULES : [];
         const dailyBp = (compiler && typeof compiler.rollDailyBlitzBlueprint === 'function')
             ? compiler.rollDailyBlitzBlueprint()
             : null;
         const twistList = lists.mutators.filter(m => m && m.id && m.id !== 'balanced');
-        const shortName = (lbl) => String(lbl || '').replace(/\s*\([^)]*\)/g, '').trim();
+        const shortName = (lbl) => cleanLabel(String(lbl || '').replace(/\s*\([^)]*\)/g, ''));
+        const indexedHeroes = lists.heroes.map((h, i) => ({ h, i }));
+        const mortalHeroes = indexedHeroes.filter(x => !x.h.isMonsterAvatar);
+        const monsterAvatars = indexedHeroes.filter(x => x.h.isMonsterAvatar);
 
         const overlay = document.createElement('div');
         overlay.id = 'ryod-forge-modal';
         overlay.className = 'ryod-forge-overlay hidden';
         overlay.setAttribute('role', 'dialog');
-        overlay.setAttribute('aria-label', 'Roll Your Own Dungeon Arcade Toybox');
+        overlay.setAttribute('aria-label', 'Roll Your Own Dungeon Workshop');
 
         overlay.innerHTML = `
             <div class="ryod-forge-card">
                 <div class="ryod-forge-header">
                     <div>
-                        <h2 class="ryod-forge-title">⚒️ ROLL YOUR OWN DUNGEON 4.0 — CHIMERA ARCHITECT</h2>
-                        <div class="ryod-forge-subtitle">Bespoke Gemini AI World-Weaver, Monster Avatars, Elemental Chemistry &amp; Devil Pact Heat!</div>
+                        <h2 class="ryod-forge-title">Roll Your Own Dungeon 5.0</h2>
+                        <div class="ryod-forge-subtitle">Living Myth Engine &mdash; 5-Act Campaigns, Bespoke AI Worlds &amp; Custom Covenants</div>
                     </div>
                     <div class="ryod-btn-row">
-                        <button type="button" id="btn-ryod-close" class="ryod-btn-outline" title="Close [Esc]">✕</button>
+                        <button type="button" id="btn-ryod-close" class="ryod-btn-outline" title="Close [Esc]">&times;</button>
                     </div>
                 </div>
 
-                <div class="ryod-forge-body">
-                    <!-- ZONE 1: 1-CLICK PLAY STRIP -->
-                    <div>
-                        <div class="ryod-zone-title">
-                            <span>⚡ Zone 1 &bull; 1-Click Play</span>
-                            <span style="font-size:0.66rem; color:#9ca3b2; font-weight:600;">Instant 3D Launch &bull; Zero Setup</span>
-                        </div>
-                        <div class="ryod-hero-strip">
-                            <button type="button" id="btn-ryod-daily-blitz" class="ryod-blitz-card" title="Same deterministic dungeon seed worldwide today">
-                                <div>
-                                    <div style="font-weight:800; font-size:0.86rem; color:#fde68a;">📅 Today&rsquo;s Daily Blitz</div>
-                                    <div id="ryod-daily-blitz-sub" style="font-size:0.7rem; color:#e2d4b0; margin-top:2px;">${dailyBp ? `${esc(dailyBp.title)} &bull; ${esc(dailyBp.goalDepth)}F &bull; ${esc((dailyBp.mutators || ['balanced']).join(' + '))}` : 'Deterministic daily seeded gauntlet'}</div>
-                                </div>
-                                <span style="font-size:0.76rem; font-weight:800; color:#0b0d13; background:#f5d77f; padding:5px 10px; border-radius:6px; white-space:nowrap;">▶ Play Blitz</span>
-                            </button>
-                            <button type="button" id="btn-ryod-quick-dropin" class="ryod-surprise-card" title="Generate a fresh coherent run and drop straight in">
-                                <div>
-                                    <div style="font-weight:800; font-size:0.83rem; color:#f3d478;">🎲 Surprise Me!</div>
-                                    <div style="font-size:0.69rem; color:#9ca3b2; margin-top:2px;">Coherent random hero, arena &amp; twists</div>
-                                </div>
-                                <span style="font-size:0.74rem; font-weight:800; color:#fde68a;">▶ Go</span>
-                            </button>
-                        </div>
-                        <div class="ryod-adv-grid" style="margin-top:7px;">
-                            ${advs.map(a => `
-                                <div class="ryod-adv-card" data-arcade-adv="${esc(a.id)}" role="button" tabindex="0" title="${esc(a.tagline)}">
-                                    <div class="ryod-adv-head">
-                                        <span>${esc(a.crest)} ${esc(a.title)}</span>
-                                        <span class="ryod-adv-tag" data-play-adv="${esc(a.id)}">▶ Play</span>
-                                    </div>
-                                    <div class="ryod-adv-sub">${esc(a.tagline)}</div>
-                                </div>
-                            `).join('')}
-                        </div>
-                    </div>
+                <div class="ryod-tab-bar" role="tablist" aria-label="Workshop Sections">
+                    <button type="button" class="ryod-tab-btn active" role="tab" aria-selected="true" data-ryod-tab="stories">Stories &amp; Blitz</button>
+                    <button type="button" class="ryod-tab-btn" role="tab" aria-selected="false" data-ryod-tab="configure">Configure World</button>
+                    <button type="button" class="ryod-tab-btn" role="tab" aria-selected="false" data-ryod-tab="chronicles">Chronicles &amp; Hall</button>
+                </div>
 
-                    <!-- ZONE 2: 3-PICK CUSTOM TOYBOX -->
-                    <div>
-                        <div class="ryod-zone-title">
-                            <span>🎛️ Zone 2 &bull; 3-Pick Custom Toybox</span>
-                            <span style="font-size:0.66rem; color:#9ca3b2; font-weight:600;">Mix Any Arena + Fighter + up to 3 Stackable Twists</span>
-                        </div>
-                        <div class="ryod-toybox-picks">
-                            <div class="ryod-pick-card">
+                <div class="ryod-workspace">
+                    <div class="ryod-tab-panels">
+                        <!-- TAB 1: STORIES & BLITZ -->
+                        <section class="ryod-tab-panel active" data-ryod-panel="stories" role="tabpanel">
+                            <div class="ryod-zone-title">
+                                <span>Daily &amp; Quick Drop-In</span>
+                                <span class="ryod-zone-meta">Immediate 3D Launch</span>
+                            </div>
+                            <div class="ryod-hero-strip">
+                                <button type="button" id="btn-ryod-daily-blitz" class="ryod-blitz-card" title="Same deterministic dungeon seed worldwide today">
+                                    <div>
+                                        <div class="ryod-blitz-kicker">Today&rsquo;s Daily Blitz</div>
+                                        <div id="ryod-daily-blitz-sub" class="ryod-blitz-sub">${dailyBp ? `${esc(cleanLabel(dailyBp.title))} &bull; ${esc(dailyBp.goalDepth)}F &bull; ${esc((dailyBp.mutators || ['balanced']).join(' + '))}` : 'Deterministic daily seeded gauntlet'}</div>
+                                    </div>
+                                    <span class="ryod-blitz-cta">Play Blitz</span>
+                                </button>
+                                <button type="button" id="btn-ryod-quick-dropin" class="ryod-surprise-card" title="Generate a fresh coherent run and drop straight in">
+                                    <div>
+                                        <div class="ryod-surprise-kicker">Surprise Covenant</div>
+                                        <div class="ryod-surprise-sub">Coherent random hero, arena &amp; twists</div>
+                                    </div>
+                                    <span class="ryod-surprise-cta">Embark</span>
+                                </button>
+                            </div>
+
+                            ${storyMods.length ? `
+                            <div class="ryod-zone-title">
+                                <span>Flagship Story Modules</span>
+                                <span class="ryod-zone-meta">Select to Inspect in Dossier &bull; Double-Click to Embark</span>
+                            </div>
+                            <div class="ryod-story-modules-grid">
+                                ${storyMods.map(m => {
+                                    const ov = m.blueprintOverrides || {};
+                                    const sb = m.storyBible || m;
+                                    const nem = (sb.nemesis && sb.nemesis.name) || 'Nemesis';
+                                    return `
+                                    <div class="ryod-story-mod-card" data-story-module="${esc(m.id)}" role="button" tabindex="0" title="${esc(m.tagline || (sb && sb.subtitle) || '')}">
+                                        <div class="ryod-adv-head">
+                                            <span class="ryod-story-mod-title">${esc(cleanLabel(m.title))}</span>
+                                            <span class="ryod-mod-depth">${esc(ov.goalDepth || 10)}F</span>
+                                        </div>
+                                        <div class="ryod-story-mod-sub">${esc(cleanLabel(m.tagline || (sb && sb.subtitle) || `${ov.biome || 'obsidian'} • ${nem}`))}</div>
+                                        <div class="ryod-story-mod-meta">
+                                            <span>Nemesis: ${esc(nem)}</span>
+                                            <button type="button" class="ryod-story-play" data-play-story="${esc(m.id)}">Embark</button>
+                                        </div>
+                                    </div>`;
+                                }).join('')}
+                            </div>` : ''}
+
+                            <div class="ryod-zone-title">
+                                <span>Quick-Strike Scenarios</span>
+                                <span class="ryod-zone-meta">Click to Preview &bull; Play to Embark</span>
+                            </div>
+                            <div class="ryod-adv-grid">
+                                ${advs.map(a => `
+                                    <div class="ryod-adv-card" data-arcade-adv="${esc(a.id)}" role="button" tabindex="0" title="${esc(a.tagline)}">
+                                        <div class="ryod-adv-head">
+                                            <span>${esc(cleanLabel(a.title))}</span>
+                                            <span class="ryod-adv-tag" data-play-adv="${esc(a.id)}">Play</span>
+                                        </div>
+                                        <div class="ryod-adv-sub">${esc(cleanLabel(a.tagline))}</div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </section>
+
+                        <!-- TAB 2: CONFIGURE WORLD -->
+                        <section class="ryod-tab-panel" data-ryod-panel="configure" role="tabpanel">
+                            <div class="ryod-cfg-section ryod-weaver-box">
+                                <div class="ryod-zone-title">
+                                    <span>Gemini World-Weaver</span>
+                                    <span class="ryod-zone-meta">Generate Story Bible, Boss &amp; Shrines from Prompt</span>
+                                </div>
+                                <div class="ryod-weaver-row">
+                                    <input type="text" id="ryod-weave-prompt" class="ryod-prompt-mini" maxlength="220" placeholder="Describe a campaign (e.g. 'Clockwork volcano cathedral hunted by a Minotaur')...">
+                                    <button type="button" id="btn-ryod-ai-weave" class="ryod-btn-outline">Weave World</button>
+                                </div>
+                            </div>
+
+                            <div class="ryod-cfg-section">
                                 <div class="ryod-die-top">
-                                    <span class="ryod-die-label">1. ARENA (3D BIOME)</span>
+                                    <span class="ryod-die-label">1. Arena (3D Biome)</span>
+                                    <span class="ryod-zone-meta">Architecture &amp; Lighting</span>
                                 </div>
                                 <div class="ryod-pill-grid" id="ryod-pick-biomes">
                                     ${lists.biomes.map((b, i) => `<button type="button" class="ryod-pick-pill" data-pick-biome="${esc(b.id)}" data-pick-idx="${i}">${esc(shortName(b.label))}</button>`).join('')}
                                 </div>
                             </div>
-                            <div class="ryod-pick-card">
+
+                            <div class="ryod-cfg-section">
                                 <div class="ryod-die-top">
-                                    <span class="ryod-die-label">2. FIGHTER (HERO / AVATAR)</span>
+                                    <span class="ryod-die-label">2. Protagonist</span>
+                                    <span class="ryod-zone-meta">Mortal Origins vs Monster Avatars</span>
                                 </div>
-                                <div class="ryod-pill-grid" id="ryod-pick-heroes">
-                                    ${lists.heroes.map((h, i) => `<button type="button" class="ryod-pick-pill" data-pick-hero="${esc(h.id)}" data-pick-idx="${i}" title="${esc(h.roleName || h.id)}">${esc(shortName(h.label))}</button>`).join('')}
+                                <div class="ryod-hero-groups" id="ryod-pick-heroes">
+                                    <div class="ryod-hero-subgroup">
+                                        <div class="ryod-subhead">Mortal Origins</div>
+                                        <div class="ryod-pill-grid">
+                                            ${mortalHeroes.map(({ h, i }) => `<button type="button" class="ryod-pick-pill" data-pick-hero="${esc(h.id)}" data-pick-idx="${i}" title="${esc(h.roleName || h.id)}">${esc(shortName(h.label))}</button>`).join('')}
+                                        </div>
+                                    </div>
+                                    <div class="ryod-hero-subgroup">
+                                        <div class="ryod-subhead">Creature Avatars</div>
+                                        <div class="ryod-pill-grid">
+                                            ${monsterAvatars.map(({ h, i }) => `<button type="button" class="ryod-pick-pill" data-pick-hero="${esc(h.id)}" data-pick-idx="${i}" title="${esc(h.roleName || h.id)}">${esc(shortName(h.label))}</button>`).join('')}
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
-                            <div class="ryod-pick-card">
+
+                            <div class="ryod-cfg-section">
                                 <div class="ryod-die-top">
-                                    <span class="ryod-die-label">3. WILD TWISTS <span id="ryod-twist-count" style="color:#fde68a;">(0/3)</span></span>
+                                    <span class="ryod-die-label">3. World Twists <span id="ryod-twist-count" class="ryod-gold-count">(0/3)</span></span>
                                     <button type="button" id="btn-ryod-clear-mutators" class="ryod-mini-btn" title="Clear all active twists">Clear</button>
                                 </div>
                                 <div class="ryod-pill-grid" id="ryod-pick-mutators">
-                                    ${twistList.map(m => `<button type="button" class="ryod-twist-chip" data-toggle-mutator="${esc(m.id)}" title="${esc(m.desc)}">${esc(shortName(m.label))}</button>`).join('')}
+                                    ${twistList.map(m => `<button type="button" class="ryod-twist-chip" data-toggle-mutator="${esc(m.id)}" title="${esc(cleanLabel(m.desc))}">${esc(shortName(m.label))}</button>`).join('')}
                                 </div>
                             </div>
-                        </div>
+
+                            <details class="ryod-tinker-drawer" id="ryod-pacts-drawer" open>
+                                <summary>
+                                    <span id="ryod-heat-summary">Devil Pacts &amp; Heat (Heat 0 &bull; 1.00x Score Multiplier)</span>
+                                    <span class="ryod-zone-meta">Stack Risk for +Score</span>
+                                </summary>
+                                <div class="ryod-pill-grid ryod-drawer-body" id="ryod-pick-pacts">
+                                    ${RYOD_PACTS_UI.map(pt => `<button type="button" class="ryod-twist-chip" data-toggle-pact="${esc(pt.id)}" title="${esc(pt.desc)}">${esc(pt.name)} (+${pt.heat})</button>`).join('')}
+                                </div>
+                            </details>
+
+                            <details class="ryod-tinker-drawer" id="ryod-tinker-drawer">
+                                <summary>
+                                    <span>Advanced 6-Die Workshop (Disciplines, Locks, Depth &amp; Naming)</span>
+                                    <span class="ryod-zone-meta">Click to Expand</span>
+                                </summary>
+                                <div class="ryod-tinker-inner">
+                                    <div class="ryod-masterwork-strip">
+                                        <span class="ryod-masterwork-label">Disciplines:</span>
+                                        <button type="button" class="ryod-masterwork-pill" data-masterwork="first_age_anvil" title="Sil-Q Woven Songs &amp; Mithril Smithing">Mithril Anvil</button>
+                                        <button type="button" class="ryod-masterwork-pill" data-masterwork="mazes_of_alchemy" title="NetHack Unidentified Draughts, BUC &amp; Fountains">Alchemical Mazes</button>
+                                        <button type="button" class="ryod-masterwork-pill" data-masterwork="luminous_crucible" title="Brogue Living Gases, Wildfire &amp; Evolving Allies">Spore Crucible</button>
+                                        <button type="button" class="ryod-masterwork-pill" data-masterwork="pantheon_gauntlet" title="DCSS 6-Deity Pantheon, Piety &amp; Gifts">Pantheon Gauntlet</button>
+                                        <button type="button" class="ryod-masterwork-pill" data-masterwork="wyrm_beholder_ascendant" title="Playable Beholder Avatar: 6 Rings &amp; Disintegration">Beholder Chaos</button>
+                                        <button type="button" class="ryod-masterwork-pill" data-masterwork="bushido_bounty_tower" title="Hengband Martial Stances &amp; Wanted Bounties">Bushido Bounties</button>
+                                        <button type="button" class="ryod-masterwork-pill" data-masterwork="yendor_relic_ascent" title="Rogue Relic Ascent Pursuit &amp; Apex Hunters">Relic Ascent</button>
+                                        <button type="button" class="ryod-masterwork-pill" data-masterwork="true_chimera_chaos" title="All 8 Canonical Disciplines Simultaneously">True Chimera</button>
+                                    </div>
+                                    <div class="ryod-preset-bar">
+                                        ${STAKES_PRESETS.map(p => `<button type="button" class="ryod-preset-pill" data-preset-id="${p.id}" title="${esc(cleanLabel(p.sub))}">${esc(cleanLabel(p.label))}</button>`).join('')}
+                                    </div>
+                                    <div class="ryod-dice-tray">
+                                        <button type="button" class="ryod-d20-badge" id="ryod-d20-display" title="Click to reroll your d20 Starting Fate Boon">d20: 18</button>
+                                        <button type="button" id="btn-ryod-reroll-spine" class="ryod-btn-roll-all" title="Roll all unlocked dice">Roll Unlocked</button>
+                                        <input type="text" id="ryod-architect-prompt" class="ryod-prompt-mini" maxlength="160" placeholder="Dice seed theme (e.g. 'frozen vampire heist')...">
+                                        <button type="button" id="btn-ryod-weave-prompt" class="ryod-btn-outline" title="Roll dice weighted to your theme">Weave Seed</button>
+                                    </div>
+                                    <div class="ryod-dice-grid">
+                                        <div class="ryod-die-card" id="ryod-card-biome">
+                                            <div class="ryod-die-top">
+                                                <span class="ryod-die-label">d8 Biome &amp; Layout</span>
+                                                <div class="ryod-die-actions">
+                                                    <button type="button" class="ryod-mini-btn" data-roll-die="biome">Roll</button>
+                                                    <button type="button" class="ryod-mini-btn" data-lock-die="biome">Keep</button>
+                                                </div>
+                                            </div>
+                                            <div class="ryod-stepper-row">
+                                                <button type="button" class="ryod-step-arrow" data-step-die="biome" data-dir="-1">&#9664;</button>
+                                                <select id="ryod-select-biome" class="ryod-select-input" data-select-die="biome" aria-label="Select 3D Biome">
+                                                    ${makeOpts(lists.biomes, b => cleanLabel(b.label))}
+                                                </select>
+                                                <button type="button" class="ryod-step-arrow" data-step-die="biome" data-dir="1">&#9654;</button>
+                                            </div>
+                                            <div class="ryod-die-subRow">
+                                                <button type="button" class="ryod-sub-pill" id="btn-ryod-cycle-layout">Classic Rooms</button>
+                                                <button type="button" class="ryod-sub-pill" id="btn-ryod-toggle-town">Town: ON</button>
+                                            </div>
+                                        </div>
+                                        <div class="ryod-die-card" id="ryod-card-bestiary">
+                                            <div class="ryod-die-top">
+                                                <span class="ryod-die-label">d10 Bestiary &amp; Allies</span>
+                                                <div class="ryod-die-actions">
+                                                    <button type="button" class="ryod-mini-btn" data-roll-die="bestiary">Roll</button>
+                                                    <button type="button" class="ryod-mini-btn" data-lock-die="bestiary">Keep</button>
+                                                </div>
+                                            </div>
+                                            <div class="ryod-stepper-row">
+                                                <button type="button" class="ryod-step-arrow" data-step-die="bestiary" data-dir="-1">&#9664;</button>
+                                                <select id="ryod-select-bestiary" class="ryod-select-input" data-select-die="bestiary" aria-label="Select Bestiary Faction">
+                                                    ${makeOpts(lists.bestiaries, f => cleanLabel(f.label))}
+                                                </select>
+                                                <button type="button" class="ryod-step-arrow" data-step-die="bestiary" data-dir="1">&#9654;</button>
+                                            </div>
+                                            <div class="ryod-die-subRow">
+                                                <span class="ryod-die-desc" id="ryod-desc-bestiary">Coherent 3D Monster Faction</span>
+                                                <button type="button" class="ryod-sub-pill" id="btn-ryod-toggle-allies">Allies: ON</button>
+                                            </div>
+                                        </div>
+                                        <div class="ryod-die-card" id="ryod-card-story">
+                                            <div class="ryod-die-top">
+                                                <span class="ryod-die-label">d8 Mythic Plot &amp; Goal</span>
+                                                <div class="ryod-die-actions">
+                                                    <button type="button" class="ryod-mini-btn" data-roll-die="story">Roll</button>
+                                                    <button type="button" class="ryod-mini-btn" data-lock-die="story">Keep</button>
+                                                </div>
+                                            </div>
+                                            <div class="ryod-stepper-row">
+                                                <button type="button" class="ryod-step-arrow" data-step-die="story" data-dir="-1">&#9664;</button>
+                                                <select id="ryod-select-story" class="ryod-select-input" data-select-die="story" aria-label="Select 5-Act Mythic Plot">
+                                                    ${makeOpts(lists.stories, s => cleanLabel(s.title))}
+                                                </select>
+                                                <button type="button" class="ryod-step-arrow" data-step-die="story" data-dir="1">&#9654;</button>
+                                            </div>
+                                            <div class="ryod-die-subRow">
+                                                <span class="ryod-die-desc" id="ryod-desc-story">Boss: Preceptor Malakor</span>
+                                                <button type="button" class="ryod-sub-pill" id="btn-ryod-toggle-victory">Slay Boss</button>
+                                            </div>
+                                        </div>
+                                        <div class="ryod-die-card" id="ryod-card-hero">
+                                            <div class="ryod-die-top">
+                                                <span class="ryod-die-label">d12 Hero / Avatar &amp; Pet</span>
+                                                <div class="ryod-die-actions">
+                                                    <button type="button" class="ryod-mini-btn" data-roll-die="hero">Roll</button>
+                                                    <button type="button" class="ryod-mini-btn" data-lock-die="hero">Keep</button>
+                                                </div>
+                                            </div>
+                                            <div class="ryod-stepper-row">
+                                                <button type="button" class="ryod-step-arrow" data-step-die="hero" data-dir="-1">&#9664;</button>
+                                                <select id="ryod-select-hero" class="ryod-select-input" data-select-die="hero" aria-label="Select Hero Class or Monster Avatar">
+                                                    ${makeOpts(lists.heroes, h => cleanLabel(String(h.label).replace(/\s*\((Mortal Class|Creature Avatar)\)/i, '')))}
+                                                </select>
+                                                <button type="button" class="ryod-step-arrow" data-step-die="hero" data-dir="1">&#9654;</button>
+                                            </div>
+                                            <div class="ryod-die-subRow">
+                                                <span class="ryod-die-desc" id="ryod-desc-hero">[m] Shield Bash Surge</span>
+                                                <button type="button" class="ryod-sub-pill" id="btn-ryod-cycle-pet">War Hound</button>
+                                            </div>
+                                        </div>
+                                        <div class="ryod-die-card" id="ryod-card-discipline">
+                                            <div class="ryod-die-top">
+                                                <span class="ryod-die-label">d6 Power &amp; Leveling</span>
+                                                <div class="ryod-die-actions">
+                                                    <button type="button" class="ryod-mini-btn" data-roll-die="discipline">Roll</button>
+                                                    <button type="button" class="ryod-mini-btn" data-lock-die="discipline">Keep</button>
+                                                </div>
+                                            </div>
+                                            <div class="ryod-stepper-row">
+                                                <button type="button" class="ryod-step-arrow" data-step-die="discipline" data-dir="-1">&#9664;</button>
+                                                <select id="ryod-select-discipline" class="ryod-select-input" data-select-die="discipline" aria-label="Select Power Discipline">
+                                                    ${makeOpts(lists.disciplines, d => cleanLabel(d.label))}
+                                                </select>
+                                                <button type="button" class="ryod-step-arrow" data-step-die="discipline" data-dir="1">&#9654;</button>
+                                            </div>
+                                            <div class="ryod-die-subRow">
+                                                <button type="button" class="ryod-sub-pill" id="btn-ryod-cycle-prog">Hybrid XP+Gear</button>
+                                                <button type="button" class="ryod-sub-pill" id="btn-ryod-toggle-beatitude">Altars: ON</button>
+                                            </div>
+                                        </div>
+                                        <div class="ryod-die-card" id="ryod-card-mutator">
+                                            <div class="ryod-die-top">
+                                                <span class="ryod-die-label">Mutator, Depth &amp; Stakes</span>
+                                                <div class="ryod-die-actions">
+                                                    <button type="button" class="ryod-mini-btn" data-roll-die="mutator">Roll</button>
+                                                    <button type="button" class="ryod-mini-btn" data-lock-die="mutator">Keep</button>
+                                                </div>
+                                            </div>
+                                            <div class="ryod-stepper-row">
+                                                <button type="button" class="ryod-step-arrow" data-step-die="mutator" data-dir="-1">&#9664;</button>
+                                                <select id="ryod-select-mutator" class="ryod-select-input" data-select-die="mutator" aria-label="Select World Mutator">
+                                                    ${makeOpts(lists.mutators, m => cleanLabel(m.label))}
+                                                </select>
+                                                <button type="button" class="ryod-step-arrow" data-step-die="mutator" data-dir="1">&#9654;</button>
+                                            </div>
+                                            <div class="ryod-die-subRow">
+                                                <span class="ryod-die-desc" id="ryod-desc-mutator">Standard tactical rules</span>
+                                                <button type="button" class="ryod-sub-pill" id="btn-ryod-cycle-depth">15 Floors</button>
+                                                <button type="button" class="ryod-sub-pill" id="btn-ryod-cycle-diff">Standard</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="ryod-naming-row">
+                                        <input type="text" id="ryod-custom-title" class="ryod-prompt-mini" maxlength="60" placeholder="Custom Dungeon Title (e.g. 'Citadel of the Wyrm Sovereign')...">
+                                        <input type="text" id="ryod-custom-nemesis" class="ryod-prompt-mini" maxlength="60" placeholder="Custom Nemesis Name (e.g. 'Malakor the Undying')...">
+                                    </div>
+                                </div>
+                            </details>
+                        </section>
+
+                        <!-- TAB 3: CHRONICLES & HALL -->
+                        <section class="ryod-tab-panel" data-ryod-panel="chronicles" role="tabpanel">
+                            <details class="ryod-tinker-drawer" id="ryod-hall-drawer" open>
+                                <summary>
+                                    <span>Hall of Forged Worlds</span>
+                                    <span class="ryod-zone-meta">Completed Chronicles &amp; Replay Seeds</span>
+                                </summary>
+                                <div id="ryod-hall-list" class="ryod-drawer-list">No completed Chronicles yet &mdash; finish a run to record its epilogue here.</div>
+                            </details>
+
+                            <details class="ryod-tinker-drawer" id="ryod-legends-drawer" open>
+                                <summary>
+                                    <span>Daily Blitz Standings &amp; Mastery Trophies</span>
+                                    <span class="ryod-zone-meta">Async Bones &amp; Server Records</span>
+                                </summary>
+                                <div class="ryod-legends-body">
+                                    <div class="ryod-legends-top">
+                                        <span id="ryod-trophy-shelf">Trophies: None unlocked yet</span>
+                                        <button type="button" id="btn-ryod-toggle-bones" class="ryod-sub-pill">Bones Ghosts: ON</button>
+                                    </div>
+                                    <div id="ryod-daily-board" class="ryod-daily-board">Loading Today&rsquo;s Blitz standings...</div>
+                                </div>
+                            </details>
+                        </section>
                     </div>
 
-                    <div class="ryod-summary-strip">
-                        <div class="ryod-summary-top">
-                            <span class="ryod-preview-title" id="ryod-preview-title">The Shattered Covenant</span>
-                            <span class="ryod-hash-pill" id="ryod-preview-hash" title="Save-World Handshake ID">RYOD-00000000</span>
+                    <!-- PERSISTENT RIGHT-HAND LIVE DOSSIER -->
+                    <aside class="ryod-dossier-col" aria-label="Campaign Dossier">
+                        <div class="ryod-dossier-card">
+                            <div class="ryod-dossier-head">
+                                <span class="ryod-dossier-kicker">Campaign Dossier</span>
+                                <span class="ryod-hash-pill" id="ryod-preview-hash" title="Save-World Handshake ID">RYOD-00000000</span>
+                            </div>
+                            <h3 class="ryod-preview-title" id="ryod-preview-title">The Shattered Covenant</h3>
+                            <div class="ryod-manifest">
+                                <div class="ryod-man-row"><span class="ryod-man-k">Protagonist</span><span class="ryod-man-v" id="ryod-man-hero">&mdash;</span></div>
+                                <div class="ryod-man-row"><span class="ryod-man-k">Realm</span><span class="ryod-man-v" id="ryod-man-realm">&mdash;</span></div>
+                                <div class="ryod-man-row"><span class="ryod-man-k">Nemesis</span><span class="ryod-man-v" id="ryod-man-nemesis">&mdash;</span></div>
+                                <div class="ryod-man-row"><span class="ryod-man-k">Relic &amp; Craft</span><span class="ryod-man-v" id="ryod-man-keeper">&mdash;</span></div>
+                                <div class="ryod-man-row"><span class="ryod-man-k">Stakes</span><span class="ryod-man-v" id="ryod-man-stakes">&mdash;</span></div>
+                            </div>
+                            <p class="ryod-preview-premise" id="ryod-preview-premise"></p>
+                            <div class="ryod-avatar-badge" id="ryod-avatar-badge"></div>
+                            <div class="ryod-dossier-cta">
+                                <button type="button" id="btn-ryod-launch" class="ryod-btn-primary">Embark (15F)</button>
+                                <button type="button" id="btn-ryod-customize" class="ryod-btn-outline">Customize Configuration</button>
+                            </div>
+                            <div class="ryod-dossier-utils">
+                                <button type="button" id="btn-ryod-save-lib" class="ryod-btn-outline" title="Pin this run to your browser">Pin</button>
+                                <button type="button" id="btn-ryod-export-json" class="ryod-btn-outline" title="Download .ryod.json blueprint file">Export</button>
+                                <label for="ryod-file-import" class="ryod-btn-outline ryod-file-label" role="button" tabindex="0" title="Load a .ryod.json blueprint file">Import</label>
+                                <input type="file" id="ryod-file-import" accept=".json,.ryod.json" class="ryod-hidden-input">
+                                <button type="button" id="btn-ryod-copy-link" class="ryod-btn-outline" title="Copy shareable URL permalink">Share</button>
+                            </div>
+                            <div id="ryod-saved-shelf" class="ryod-saved-shelf"></div>
+                            <div id="ryod-status-msg" class="ryod-status-msg"></div>
                         </div>
-                        <div class="ryod-preview-premise" id="ryod-preview-premise"></div>
-                        <div id="ryod-avatar-badge" style="font-size:0.7rem; color:#93c5fd; margin-top:4px;"></div>
-                        <div style="display:flex; gap:6px; margin-top:7px; align-items:center;">
-                            <input type="text" id="ryod-weave-prompt" class="ryod-prompt-mini" style="flex:1;" maxlength="220" placeholder="Gemini World-Weaver prompt (e.g. 'Clockwork volcano cathedral hunted by a Minotaur', 'Bioluminescent vampire heist')...">
-                            <button type="button" id="btn-ryod-ai-weave" class="ryod-btn-outline" style="white-space:nowrap;">🌌 Weave World</button>
-                        </div>
-                    </div>
-
-                    <details class="ryod-tinker-drawer" id="ryod-pacts-drawer">
-                        <summary>
-                            <span id="ryod-heat-summary">🔥 Devil Pacts &amp; Heat (Heat 0 &bull; 1.00x Score Multiplier)</span>
-                            <span style="font-size:0.67rem; color:#9ca3b2;">▾ Stack risk for +Score</span>
-                        </summary>
-                        <div class="ryod-pill-grid" id="ryod-pick-pacts" style="margin-top:6px;">
-                            ${RYOD_PACTS_UI.map(pt => `<button type="button" class="ryod-twist-chip" data-toggle-pact="${esc(pt.id)}" title="${esc(pt.desc)}">🔥 ${esc(pt.name)} (+${pt.heat})</button>`).join('')}
-                        </div>
-                    </details>
-
-                    <details class="ryod-tinker-drawer" id="ryod-legends-drawer">
-                        <summary>
-                            <span>🏆 Daily Blitz Leaderboard, Mastery Trophies &amp; Bones Ghosts</span>
-                            <span style="font-size:0.67rem; color:#9ca3b2;">▾ Click to inspect</span>
-                        </summary>
-                        <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px; font-size:0.72rem; color:#d1d5db;">
-                            <div style="display:flex; justify-content:space-between; align-items:center;">
-                                <span id="ryod-trophy-shelf">Trophies: None unlocked yet</span>
-                                <button type="button" id="btn-ryod-toggle-bones" class="ryod-sub-pill">👻 Bones Ghosts: ON</button>
-                            </div>
-                            <div id="ryod-daily-board" style="color:#fde68a;">Loading Today&rsquo;s Blitz standings...</div>
-                        </div>
-                    </details>
-
-                    <!-- ZONE 3: COLLAPSED ADVANCED TINKER DRAWER -->
-                    <details class="ryod-tinker-drawer" id="ryod-tinker-drawer">
-                        <summary>
-                            <span>🛠️ Advanced Tinker Drawer (8 Masterwork Presets, 6-Die Locks, Stakes &amp; Naming)</span>
-                            <span style="font-size:0.67rem; color:#9ca3b2;">▾ Click to expand</span>
-                        </summary>
-                        <div style="display:flex; flex-direction:column; gap:8px;">
-                            <div class="ryod-masterwork-strip">
-                                <span class="ryod-masterwork-label">⚡ MASTERWORK:</span>
-                                <button type="button" class="ryod-masterwork-pill" data-masterwork="first_age_anvil" title="Sil-Q Woven Songs &amp; Mithril Smithing">🔨 Mithril Anvil</button>
-                                <button type="button" class="ryod-masterwork-pill" data-masterwork="mazes_of_alchemy" title="NetHack Unidentified Draughts, BUC &amp; Fountains">🧪 Alchemical Mazes</button>
-                                <button type="button" class="ryod-masterwork-pill" data-masterwork="luminous_crucible" title="Brogue Living Gases, Wildfire &amp; Evolving Allies">🍄 Spore Crucible</button>
-                                <button type="button" class="ryod-masterwork-pill" data-masterwork="pantheon_gauntlet" title="DCSS 6-Deity Pantheon, Piety &amp; Gifts">⚡ Pantheon Gauntlet</button>
-                                <button type="button" class="ryod-masterwork-pill" data-masterwork="wyrm_beholder_ascendant" title="Playable Beholder Avatar: 6 Rings &amp; Disintegration">👁️ Beholder Chaos</button>
-                                <button type="button" class="ryod-masterwork-pill" data-masterwork="bushido_bounty_tower" title="Hengband Martial Stances &amp; Wanted Bounties">⚔️ Bushido Bounties</button>
-                                <button type="button" class="ryod-masterwork-pill" data-masterwork="yendor_relic_ascent" title="Rogue Relic Ascent Pursuit &amp; Apex Hunters">🏆 Relic Ascent</button>
-                                <button type="button" class="ryod-masterwork-pill" data-masterwork="true_chimera_chaos" title="All 8 Canonical Disciplines Simultaneously">🌀 True Chimera</button>
-                            </div>
-                            <div class="ryod-preset-bar">
-                                ${STAKES_PRESETS.map(p => `<button type="button" class="ryod-preset-pill" data-preset-id="${p.id}" title="${esc(p.sub)}">${esc(p.label)}</button>`).join('')}
-                            </div>
-                            <div class="ryod-dice-tray">
-                                <button type="button" class="ryod-d20-badge" id="ryod-d20-display" title="Click to reroll your d20 Starting Fate Boon!">🎲 d20: 18 ★</button>
-                                <button type="button" id="btn-ryod-reroll-spine" class="ryod-btn-roll-all" title="Roll all unlocked dice!">🎲 Roll Unlocked</button>
-                                <input type="text" id="ryod-architect-prompt" class="ryod-prompt-mini" maxlength="160" placeholder="Optional theme (e.g. 'frozen vampire heist', 'gilded dragon runes')...">
-                                <button type="button" id="btn-ryod-weave-prompt" class="ryod-btn-outline" title="Roll dice weighted to your theme">✨ Weave Theme</button>
-                            </div>
-                            <div class="ryod-dice-grid">
-                                <div class="ryod-die-card" id="ryod-card-biome">
-                                    <div class="ryod-die-top">
-                                        <span class="ryod-die-label">🏰 d8 3D BIOME &amp; LAYOUT</span>
-                                        <div class="ryod-die-actions">
-                                            <button type="button" class="ryod-mini-btn" data-roll-die="biome">🎲 Roll</button>
-                                            <button type="button" class="ryod-mini-btn" data-lock-die="biome">🔓 Keep</button>
-                                        </div>
-                                    </div>
-                                    <div class="ryod-stepper-row">
-                                        <button type="button" class="ryod-step-arrow" data-step-die="biome" data-dir="-1">◀</button>
-                                        <select id="ryod-select-biome" class="ryod-select-input" data-select-die="biome" aria-label="Select 3D Biome">
-                                            ${makeOpts(lists.biomes, b => b.label)}
-                                        </select>
-                                        <button type="button" class="ryod-step-arrow" data-step-die="biome" data-dir="1">▶</button>
-                                    </div>
-                                    <div class="ryod-die-subRow">
-                                        <button type="button" class="ryod-sub-pill" id="btn-ryod-cycle-layout">🗺️ Classic Rooms</button>
-                                        <button type="button" class="ryod-sub-pill" id="btn-ryod-toggle-town">🏘️ Town: ON</button>
-                                    </div>
-                                </div>
-                                <div class="ryod-die-card" id="ryod-card-bestiary">
-                                    <div class="ryod-die-top">
-                                        <span class="ryod-die-label">👹 d10 BESTIARY &amp; ALLIES</span>
-                                        <div class="ryod-die-actions">
-                                            <button type="button" class="ryod-mini-btn" data-roll-die="bestiary">🎲 Roll</button>
-                                            <button type="button" class="ryod-mini-btn" data-lock-die="bestiary">🔓 Keep</button>
-                                        </div>
-                                    </div>
-                                    <div class="ryod-stepper-row">
-                                        <button type="button" class="ryod-step-arrow" data-step-die="bestiary" data-dir="-1">◀</button>
-                                        <select id="ryod-select-bestiary" class="ryod-select-input" data-select-die="bestiary" aria-label="Select Bestiary Faction">
-                                            ${makeOpts(lists.bestiaries, f => f.label)}
-                                        </select>
-                                        <button type="button" class="ryod-step-arrow" data-step-die="bestiary" data-dir="1">▶</button>
-                                    </div>
-                                    <div class="ryod-die-subRow">
-                                        <span class="ryod-die-desc" id="ryod-desc-bestiary">Coherent 3D Monster Faction</span>
-                                        <button type="button" class="ryod-sub-pill" id="btn-ryod-toggle-allies">⛓️ Allies: ON</button>
-                                    </div>
-                                </div>
-                                <div class="ryod-die-card" id="ryod-card-story">
-                                    <div class="ryod-die-top">
-                                        <span class="ryod-die-label">📜 d8 MYTHIC PLOT &amp; GOAL</span>
-                                        <div class="ryod-die-actions">
-                                            <button type="button" class="ryod-mini-btn" data-roll-die="story">🎲 Roll</button>
-                                            <button type="button" class="ryod-mini-btn" data-lock-die="story">🔓 Keep</button>
-                                        </div>
-                                    </div>
-                                    <div class="ryod-stepper-row">
-                                        <button type="button" class="ryod-step-arrow" data-step-die="story" data-dir="-1">◀</button>
-                                        <select id="ryod-select-story" class="ryod-select-input" data-select-die="story" aria-label="Select 5-Act Mythic Plot">
-                                            ${makeOpts(lists.stories, s => `📜 ${s.title}`)}
-                                        </select>
-                                        <button type="button" class="ryod-step-arrow" data-step-die="story" data-dir="1">▶</button>
-                                    </div>
-                                    <div class="ryod-die-subRow">
-                                        <span class="ryod-die-desc" id="ryod-desc-story">Boss: Preceptor Malakor</span>
-                                        <button type="button" class="ryod-sub-pill" id="btn-ryod-toggle-victory">🏆 Slay Boss</button>
-                                    </div>
-                                </div>
-                                <div class="ryod-die-card" id="ryod-card-hero">
-                                    <div class="ryod-die-top">
-                                        <span class="ryod-die-label">⚔️ d12 HERO / AVATAR &amp; PET</span>
-                                        <div class="ryod-die-actions">
-                                            <button type="button" class="ryod-mini-btn" data-roll-die="hero">🎲 Roll</button>
-                                            <button type="button" class="ryod-mini-btn" data-lock-die="hero">🔓 Keep</button>
-                                        </div>
-                                    </div>
-                                    <div class="ryod-stepper-row">
-                                        <button type="button" class="ryod-step-arrow" data-step-die="hero" data-dir="-1">◀</button>
-                                        <select id="ryod-select-hero" class="ryod-select-input" data-select-die="hero" aria-label="Select Hero Class or Monster Avatar">
-                                            ${makeOpts(lists.heroes, h => `${h.isMonsterAvatar ? '' : '⚔️ '}${String(h.label).replace(/\s*\((Mortal Class|Creature Avatar)\)/i, '')}`)}
-                                        </select>
-                                        <button type="button" class="ryod-step-arrow" data-step-die="hero" data-dir="1">▶</button>
-                                    </div>
-                                    <div class="ryod-die-subRow">
-                                        <span class="ryod-die-desc" id="ryod-desc-hero">[m] Shield Bash Surge</span>
-                                        <button type="button" class="ryod-sub-pill" id="btn-ryod-cycle-pet">🐾 War Hound</button>
-                                    </div>
-                                </div>
-                                <div class="ryod-die-card" id="ryod-card-discipline">
-                                    <div class="ryod-die-top">
-                                        <span class="ryod-die-label">✨ d6 POWER &amp; LEVELING</span>
-                                        <div class="ryod-die-actions">
-                                            <button type="button" class="ryod-mini-btn" data-roll-die="discipline">🎲 Roll</button>
-                                            <button type="button" class="ryod-mini-btn" data-lock-die="discipline">🔓 Keep</button>
-                                        </div>
-                                    </div>
-                                    <div class="ryod-stepper-row">
-                                        <button type="button" class="ryod-step-arrow" data-step-die="discipline" data-dir="-1">◀</button>
-                                        <select id="ryod-select-discipline" class="ryod-select-input" data-select-die="discipline" aria-label="Select Power Discipline">
-                                            ${makeOpts(lists.disciplines, d => d.label)}
-                                        </select>
-                                        <button type="button" class="ryod-step-arrow" data-step-die="discipline" data-dir="1">▶</button>
-                                    </div>
-                                    <div class="ryod-die-subRow">
-                                        <button type="button" class="ryod-sub-pill" id="btn-ryod-cycle-prog">📈 Hybrid XP+Gear</button>
-                                        <button type="button" class="ryod-sub-pill" id="btn-ryod-toggle-beatitude">🙏 Altars: ON</button>
-                                    </div>
-                                </div>
-                                <div class="ryod-die-card" id="ryod-card-mutator">
-                                    <div class="ryod-die-top">
-                                        <span class="ryod-die-label">🔥 MUTATOR, DEPTH &amp; STAKES</span>
-                                        <div class="ryod-die-actions">
-                                            <button type="button" class="ryod-mini-btn" data-roll-die="mutator">🎲 Roll</button>
-                                            <button type="button" class="ryod-mini-btn" data-lock-die="mutator">🔓 Keep</button>
-                                        </div>
-                                    </div>
-                                    <div class="ryod-stepper-row">
-                                        <button type="button" class="ryod-step-arrow" data-step-die="mutator" data-dir="-1">◀</button>
-                                        <select id="ryod-select-mutator" class="ryod-select-input" data-select-die="mutator" aria-label="Select World Mutator">
-                                            ${makeOpts(lists.mutators, m => m.label)}
-                                        </select>
-                                        <button type="button" class="ryod-step-arrow" data-step-die="mutator" data-dir="1">▶</button>
-                                    </div>
-                                    <div class="ryod-die-subRow">
-                                        <span class="ryod-die-desc" id="ryod-desc-mutator">Standard tactical rules</span>
-                                        <button type="button" class="ryod-sub-pill" id="btn-ryod-cycle-depth">📏 15 Floors</button>
-                                        <button type="button" class="ryod-sub-pill" id="btn-ryod-cycle-diff">⚖️ Standard</button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="ryod-naming-row">
-                                <input type="text" id="ryod-custom-title" class="ryod-prompt-mini" maxlength="60" placeholder="Custom Dungeon Title (e.g. 'Citadel of the Wyrm Sovereign')...">
-                                <input type="text" id="ryod-custom-nemesis" class="ryod-prompt-mini" maxlength="60" placeholder="Custom Nemesis Name (e.g. 'Malakor the Undying')...">
-                            </div>
-                        </div>
-                    </details>
-                </div>
-
-                <div class="ryod-forge-footer">
-                    <div class="ryod-btn-row">
-                        <button type="button" id="btn-ryod-save-lib" class="ryod-btn-outline" title="Pin this run to your browser">📌 Pin</button>
-                        <button type="button" id="btn-ryod-export-json" class="ryod-btn-outline" title="Download .ryod.json blueprint file">💾 Save .json</button>
-                        <label for="ryod-file-import" class="ryod-btn-outline" role="button" tabindex="0" style="cursor:pointer; margin:0;" title="Load a .ryod.json blueprint file">📂 Load .json</label>
-                        <input type="file" id="ryod-file-import" accept=".json,.ryod.json" style="display:none;">
-                        <button type="button" id="btn-ryod-copy-link" class="ryod-btn-outline" title="Copy shareable URL permalink">🔗 Share Link</button>
-                        <span id="ryod-saved-shelf" style="display:inline-flex; gap:4px; align-items:center;"></span>
-                        <span id="ryod-status-msg" style="font-size:0.72rem; color:#f5d77f;"></span>
-                    </div>
-                    <div class="ryod-btn-row">
-                        <button type="button" id="btn-ryod-launch" class="ryod-btn-primary">⚔️ Delve Now</button>
-                    </div>
+                    </aside>
                 </div>
             </div>
         `;
@@ -1308,37 +1076,37 @@
         setSel('ryod-select-discipline', _diceState.disciplineIdx);
         setSel('ryod-select-mutator', _diceState.mutatorIdx);
 
-        const layoutLabels = { classic: '🗺️ Classic Rooms', caverns: '🍄 Cavern Halls', labyrinth: '🧱 Dense Vaults', arena: '🏟️ Boss Arenas', cathedral: '⛪ Twin Nave', clockwork: '⚙️ Clockwork Ring', magma_islands: '🌋 Magma Islands' };
-        setTxt('btn-ryod-cycle-layout', layoutLabels[_diceState.mapLayout] || '🗺️ Classic Rooms');
-        setTxt('btn-ryod-toggle-town', _diceState.hasTown ? '🏘️ Town: ON' : '🕳️ No Town');
+        const layoutLabels = { classic: 'Classic Rooms', caverns: 'Cavern Halls', labyrinth: 'Dense Vaults', arena: 'Boss Arenas', cathedral: 'Twin Nave', clockwork: 'Clockwork Ring', magma_islands: 'Magma Islands' };
+        setTxt('btn-ryod-cycle-layout', layoutLabels[_diceState.mapLayout] || 'Classic Rooms');
+        setTxt('btn-ryod-toggle-town', _diceState.hasTown ? 'Town: ON' : 'Town: OFF');
 
         const facSpec = lists.bestiaries[_diceState.bestiaryIdx] || {};
         const resolvedFac = lists.bestiaries.find(f => f.id === bp.resolvedBestiary);
-        setTxt('ryod-desc-bestiary', facSpec.id === 'theme_matched' ? `Auto: ${(resolvedFac && resolvedFac.label) || bp.resolvedBestiary}` : (facSpec.desc || '3D Monster Cohort'));
-        setTxt('btn-ryod-toggle-allies', _diceState.captiveAllies ? '⛓️ Allies: ON' : '⛓️ Allies: OFF');
+        setTxt('ryod-desc-bestiary', facSpec.id === 'theme_matched' ? `Auto: ${cleanLabel((resolvedFac && resolvedFac.label) || bp.resolvedBestiary)}` : cleanLabel(facSpec.desc || '3D Monster Cohort'));
+        setTxt('btn-ryod-toggle-allies', _diceState.captiveAllies ? 'Allies: ON' : 'Allies: OFF');
 
         const story = lists.stories[_diceState.storyIdx] || {};
-        setTxt('ryod-desc-story', `Boss: ${(story.nemesis && story.nemesis.name) || bp.nemesisName} • ${story.goalItemName || bp.goalItemName}`);
-        const vicLabels = { boss_kill: '🏆 Slay Boss', ascension: '🏆 Relic Heist', relic_ascent: '🏆 Relic Ascent', three_runes: '🏆 3 Runes + Boss' };
-        setTxt('btn-ryod-toggle-victory', vicLabels[_diceState.victoryMode] || '🏆 Slay Boss');
+        setTxt('ryod-desc-story', `Boss: ${(story.nemesis && story.nemesis.name) || bp.nemesisName} • ${cleanLabel(story.goalItemName || bp.goalItemName)}`);
+        const vicLabels = { boss_kill: 'Slay Boss', ascension: 'Relic Heist', relic_ascent: 'Relic Ascent', three_runes: '3 Runes + Boss' };
+        setTxt('btn-ryod-toggle-victory', vicLabels[_diceState.victoryMode] || 'Slay Boss');
 
         const hero = lists.heroes[_diceState.heroIdx] || {};
         const disc = ( getPool() && getPool().POWER_DISCIPLINES && getPool().POWER_DISCIPLINES[bp.resolvedDiscipline] ) || { verbLabel: 'Power', resourceLabel: 'MANA' };
         const powerName = (hero.innatePower && hero.innatePower.name) || disc.verbLabel;
-        setTxt('ryod-desc-hero', `[m] ${powerName} • ${disc.resourceLabel || 'MANA'}`);
+        setTxt('ryod-desc-hero', `[m] ${cleanLabel(powerName)} • ${disc.resourceLabel || 'MANA'}`);
         const petId = lists.pets[_diceState.petIdx] || 'war_hound';
         const petSpec = lists.petSpecs[petId];
-        setTxt('btn-ryod-cycle-pet', petId === 'none' ? '🚶 Solo' : `🐾 ${petSpec ? String(petSpec.label).split('(')[0].trim() : petId}`);
+        setTxt('btn-ryod-cycle-pet', petId === 'none' ? 'Solo' : cleanLabel(petSpec ? String(petSpec.label).split('(')[0] : petId));
 
-        const progLabels = { hybrid: '📈 Hybrid XP+Gear', xp: '⚔️ Classic XP', brogue_item: '🔥 Brogue Gear-Only' };
-        setTxt('btn-ryod-cycle-prog', progLabels[_diceState.progressionMode] || '📈 Hybrid XP+Gear');
-        setTxt('btn-ryod-toggle-beatitude', _diceState.beatitude ? '🙏 Altars: ON' : '🙏 Altars: OFF');
+        const progLabels = { hybrid: 'Hybrid XP+Gear', xp: 'Classic XP', brogue_item: 'Brogue Gear-Only' };
+        setTxt('btn-ryod-cycle-prog', progLabels[_diceState.progressionMode] || 'Hybrid XP+Gear');
+        setTxt('btn-ryod-toggle-beatitude', _diceState.beatitude ? 'Altars: ON' : 'Altars: OFF');
 
         const mutSpec = lists.mutators[_diceState.mutatorIdx] || {};
-        setTxt('ryod-desc-mutator', mutSpec.desc || 'Standard tactical rules');
-        setTxt('btn-ryod-cycle-depth', `📏 ${_diceState.goalDepth}F`);
-        const diffLabels = { story: '🛡️ Story 0.7x', standard: '⚖️ Standard 1.0x', nightmare: '💀 Nightmare 1.35x' };
-        setTxt('btn-ryod-cycle-diff', diffLabels[_diceState.difficulty] || '⚖️ Standard');
+        setTxt('ryod-desc-mutator', cleanLabel(mutSpec.desc || 'Standard tactical rules'));
+        setTxt('btn-ryod-cycle-depth', `${_diceState.goalDepth} Floors`);
+        const diffLabels = { story: 'Story 0.7x', standard: 'Standard 1.0x', nightmare: 'Nightmare 1.35x' };
+        setTxt('btn-ryod-cycle-diff', diffLabels[_diceState.difficulty] || 'Standard');
 
         ['biome', 'bestiary', 'story', 'hero', 'discipline', 'mutator'].forEach(slot => {
             const card = document.getElementById(`ryod-card-${slot}`);
@@ -1347,23 +1115,26 @@
             if (card) card.classList.toggle('locked', isLocked);
             if (btn) {
                 btn.classList.toggle('locked', isLocked);
-                btn.textContent = isLocked ? '🔒 Locked' : '🔓 Keep';
+                btn.textContent = isLocked ? 'Locked' : 'Keep';
             }
         });
 
         const mutLabelMap = {};
         (lists.mutators || []).forEach(m => {
-            if (m && m.id) mutLabelMap[m.id] = String(m.label || m.id).replace(/\s*\([^)]*\)/g, '').trim();
+            if (m && m.id) mutLabelMap[m.id] = cleanLabel(String(m.label || m.id).replace(/\s*\([^)]*\)/g, ''));
         });
         const activeMuts = Array.isArray(_diceState.mutators) ? _diceState.mutators : [];
         const twistSummary = activeMuts.length > 0
             ? activeMuts.map(id => mutLabelMap[id] || id).join(' + ')
-            : (mutSpec.label ? String(mutSpec.label).split('(')[0].trim() : 'Balanced');
+            : cleanLabel(mutSpec.label ? String(mutSpec.label).split('(')[0] : 'Balanced');
 
-        // Zone 1: Highlight active Arcade Adventure if matching
+        // Zone 1: Highlight active Arcade Adventure or Flagship Story Module if matching
         _modalEl.querySelectorAll('.ryod-adv-card').forEach(card => {
             const advId = card.getAttribute('data-arcade-adv');
             card.classList.toggle('active', Boolean(_activeArcadeAdvId && advId === _activeArcadeAdvId));
+        });
+        _modalEl.querySelectorAll('[data-story-module]').forEach(card => {
+            card.classList.toggle('active', Boolean(_diceState.storyModuleId && card.getAttribute('data-story-module') === _diceState.storyModuleId));
         });
 
         // Zone 2: Sync 3-Pick Toybox pills & twist cap counter
@@ -1380,19 +1151,27 @@
         });
         setTxt('ryod-twist-count', `(${activeMuts.length}/3)`);
 
-        setTxt('ryod-preview-title', `${bp.title} (${bp.hasTown ? 'Town + ' : ''}${bp.goalDepth}F • ${hero.roleName || hero.id} • ${twistSummary})`);
-        setTxt('ryod-preview-hash', `${bp.ryodHash} • Seed #${bp.seed}`);
-        setTxt('ryod-preview-premise', bp.elderRumor || bp.subtitle || '');
-        setTxt('ryod-avatar-badge', AVATAR_BADGES_UI[hero.id] || `⚔️ Mortal Origin: ${hero.roleName || hero.id} • Press [B] Boons, [m] Powers`);
+        const curBiome = lists.biomes[_diceState.biomeIdx] || {};
+        setTxt('ryod-preview-title', cleanLabel(bp.title || 'The Shattered Covenant'));
+        setTxt('ryod-preview-hash', `${bp.ryodHash} • #${bp.seed}`);
+        const heroDisplay = cleanLabel(hero.roleName || hero.label || hero.id);
+        const petDisplay = petId === 'none' ? 'Solo' : cleanLabel(petSpec ? String(petSpec.label).split('(')[0] : petId);
+        setTxt('ryod-man-hero', `${heroDisplay} • ${petDisplay}`);
+        setTxt('ryod-man-realm', `${cleanLabel(String(curBiome.label || bp.biome || 'Obsidian').replace(/\s*\([^)]*\)/g, ''))} • ${bp.goalDepth || 15}F${bp.hasTown ? ' + Town' : ''}`);
+        setTxt('ryod-man-nemesis', cleanLabel((story.nemesis && story.nemesis.name) || bp.nemesisName || 'Preceptor Malakor'));
+        setTxt('ryod-man-keeper', `${cleanLabel(bp.goalItemName || (story && story.goalItemName) || 'Mythic Relic')} • ${cleanLabel(disc.verbLabel || bp.resolvedDiscipline || 'Martial')}`);
+        setTxt('ryod-preview-premise', cleanLabel(bp.elderRumor || bp.subtitle || ''));
+        setTxt('ryod-avatar-badge', cleanLabel(AVATAR_BADGES_UI[hero.id] || `Mortal Origin: ${heroDisplay} • [B] Boons, [m] ${cleanLabel(powerName)}`));
         const activePacts = Array.isArray(_diceState.pacts) ? _diceState.pacts : [];
         _modalEl.querySelectorAll('[data-toggle-pact]').forEach(btn => {
             btn.classList.toggle('active', activePacts.includes(btn.getAttribute('data-toggle-pact')));
         });
         const heatVal = bp.pactHeat || 0;
         const heatMult = bp.heatMultiplier || Number((1 + heatVal * 0.15).toFixed(2));
-        setTxt('ryod-heat-summary', `🔥 Devil Pacts (${activePacts.length}) & Heat ${heatVal} • ${heatMult.toFixed(2)}x Score Multiplier`);
-        setTxt('btn-ryod-toggle-bones', _diceState.bonesEnabled ? '👻 Bones Ghosts: ON' : '👻 Bones Ghosts: OFF');
-        setTxt('btn-ryod-launch', `⚔️ Delve Into ${String(bp.title || 'Custom Realm').slice(0, 32)} • ${bp.goalDepth || 15}F`);
+        setTxt('ryod-heat-summary', `Devil Pacts (${activePacts.length}) & Heat ${heatVal} • ${heatMult.toFixed(2)}x Score`);
+        setTxt('ryod-man-stakes', `${twistSummary}${activePacts.length ? ` • Heat ${heatVal} (${heatMult.toFixed(2)}x)` : ''}`);
+        setTxt('btn-ryod-toggle-bones', _diceState.bonesEnabled ? 'Bones Ghosts: ON' : 'Bones Ghosts: OFF');
+        setTxt('btn-ryod-launch', `Embark (${bp.goalDepth || 15}F)`);
 
         renderSavedShelf();
     }
@@ -1422,8 +1201,9 @@
             shelfEl.innerHTML = '';
             return;
         }
+        // # ROOT-CAUSE: Remove residual pin emoji from saved shelf button label so it matches Wave 7 chrome.
         shelfEl.innerHTML = _savedLibrary.slice(0, 3).map((b, idx) =>
-            `<button type="button" class="ryod-btn-outline" data-load-lib-idx="${idx}" title="Load pinned blueprint ${esc(b.title)} (${esc(b.ryodHash)})">📌 ${esc(String(b.title).slice(0, 14))}</button>`
+            `<button type="button" class="ryod-btn-outline" data-load-lib-idx="${idx}" title="Load pinned blueprint ${esc(cleanLabel(b.title))} (${esc(b.ryodHash)})">${esc(cleanLabel(b.title).slice(0, 14))}</button>`
         ).join('');
         shelfEl.querySelectorAll('[data-load-lib-idx]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -1472,22 +1252,88 @@
     }
 
     function bindModalEvents(overlay) {
+        let _renderHallDrawerFn = null;
+        const switchTab = (tabId) => {
+            if (!tabId) return;
+            overlay.querySelectorAll('[data-ryod-tab]').forEach(btn => {
+                const active = btn.getAttribute('data-ryod-tab') === tabId;
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            overlay.querySelectorAll('[data-ryod-panel]').forEach(panel => {
+                panel.classList.toggle('active', panel.getAttribute('data-ryod-panel') === tabId);
+            });
+            if (tabId === 'chronicles') {
+                renderLegendsDrawer().catch(() => {});
+                if (typeof _renderHallDrawerFn === 'function') _renderHallDrawerFn();
+            }
+        };
+
+        overlay.querySelectorAll('[data-ryod-tab]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                playDiceSfx();
+                switchTab(btn.getAttribute('data-ryod-tab'));
+            });
+        });
+
+        const custBtn = overlay.querySelector('#btn-ryod-customize');
+        if (custBtn) {
+            custBtn.addEventListener('click', () => {
+                playDiceSfx();
+                switchTab('configure');
+            });
+        }
+
         const blitzBtn = overlay.querySelector('#btn-ryod-daily-blitz');
         if (blitzBtn) {
             blitzBtn.addEventListener('click', () => launchDailyBlitz());
         }
 
-        overlay.querySelectorAll('[data-arcade-adv]').forEach(card => {
-            const triggerAdv = (e) => {
-                const advId = card.getAttribute('data-arcade-adv');
-                if (advId) applyArcadeAdventure(advId, !(e && e.altKey));
-            };
-            card.addEventListener('click', triggerAdv);
+        overlay.querySelectorAll('[data-story-module]').forEach(card => {
+            const modId = card.getAttribute('data-story-module');
+            card.addEventListener('click', (e) => {
+                if (e && e.target && e.target.closest && e.target.closest('[data-play-story]')) return;
+                if (modId) applyStoryModule(modId, false);
+            });
+            card.addEventListener('dblclick', () => {
+                if (modId) applyStoryModule(modId, true);
+            });
             card.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    triggerAdv(e);
+                    if (modId) applyStoryModule(modId, false);
                 }
+            });
+        });
+        overlay.querySelectorAll('[data-play-story]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                if (e) e.stopPropagation();
+                const modId = btn.getAttribute('data-play-story');
+                if (modId) applyStoryModule(modId, true);
+            });
+        });
+
+        overlay.querySelectorAll('[data-arcade-adv]').forEach(card => {
+            const advId = card.getAttribute('data-arcade-adv');
+            card.addEventListener('click', (e) => {
+                if (e && e.target && e.target.closest && e.target.closest('[data-play-adv]')) return;
+                if (advId) applyArcadeAdventure(advId, false);
+            });
+            card.addEventListener('dblclick', () => {
+                if (advId) applyArcadeAdventure(advId, true);
+            });
+            card.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (advId) applyArcadeAdventure(advId, false);
+                }
+            });
+        });
+        overlay.querySelectorAll('[data-play-adv]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                if (e) e.stopPropagation();
+                const advId = btn.getAttribute('data-play-adv');
+                if (advId) applyArcadeAdventure(advId, true);
             });
         });
 
@@ -1888,6 +1734,48 @@
             });
         }
 
+        const hallDrawer = overlay.querySelector('#ryod-hall-drawer');
+        const renderHallDrawer = () => {
+            const hEl = overlay.querySelector('#ryod-hall-list');
+            if (!hEl) return;
+            const list = (typeof window !== 'undefined' && window.RyodStoryUI && typeof window.RyodStoryUI.loadHallOfWorlds === 'function')
+                ? window.RyodStoryUI.loadHallOfWorlds() : [];
+            if (!list.length) {
+                hEl.textContent = 'No completed Chronicles yet — finish a run to record its epilogue here.';
+                return;
+            }
+            hEl.innerHTML = list.slice(0, 8).map(it =>
+                `<div class="ryod-hall-row">` +
+                    `<span>${it.winner ? '[VICTORY]' : '[FALLEN]'} <strong>${esc(cleanLabel(it.title))}</strong> (${esc(it.legacyRank)} &bull; DL ${esc(it.depth)}/${esc(it.goalDepth)})</span>` +
+                    `<button type="button" class="ryod-mini-btn" data-hall-seed="${esc(it.seed || '')}" data-hall-mod="${esc(it.storyModuleId || '')}">Replay</button>` +
+                `</div>`
+            ).join('');
+            hEl.querySelectorAll('[data-hall-seed]').forEach(btn => {
+                btn.onclick = () => {
+                    const seed = Number(btn.getAttribute('data-hall-seed')) || undefined;
+                    const modId = btn.getAttribute('data-hall-mod');
+                    if (modId) {
+                        const bp = applyStoryModule(modId, false);
+                        if (bp && seed && getCompiler()) {
+                            const updated = getCompiler().normalizeConfig({ ...bp, seed });
+                            syncDiceStateFromBlueprint(updated);
+                            applyBlueprintToRuntime(updated);
+                            renderDiceUI();
+                        }
+                    } else if (seed) {
+                        _diceState.seed = seed;
+                        recompileFromDice();
+                    }
+                    setStatus(`Restored chronicle seed #${seed || _diceState.seed}`);
+                };
+            });
+        };
+        _renderHallDrawerFn = renderHallDrawer;
+        if (hallDrawer) {
+            hallDrawer.addEventListener('toggle', () => { if (hallDrawer.open) renderHallDrawer(); });
+        }
+        renderHallDrawer();
+
         const weaveBtn = overlay.querySelector('#btn-ryod-weave-prompt');
         const promptInput = overlay.querySelector('#ryod-architect-prompt');
         if (promptInput && weaveBtn) {
@@ -1981,6 +1869,30 @@
                 setStatus(`🔗 Permalink Copied!`);
             });
         }
+    }
+
+    function applyStoryModule(modId, autoLaunch = false) {
+        const compiler = getCompiler();
+        const mod = (typeof window !== 'undefined' && window.RyodStoryBibles && typeof window.RyodStoryBibles.getFlagshipModule === 'function')
+            ? window.RyodStoryBibles.getFlagshipModule(modId) : null;
+        if (!compiler || !mod) return null;
+        const ov = mod.blueprintOverrides || {};
+        const sb = mod.storyBible || mod;
+        const bp = compiler.normalizeConfig({
+            ...ov,
+            customTitle: mod.title,
+            customNemesisName: sb.nemesis && sb.nemesis.name,
+            storyModuleId: mod.id,
+            storyBible: sb
+        });
+        _activeArcadeAdvId = null;
+        _hasImportedBlueprint = true;
+        syncDiceStateFromBlueprint(bp);
+        applyBlueprintToRuntime(bp);
+        renderDiceUI();
+        setStatus(`📖 Story Module Loaded: "${bp.title}"!`);
+        if (autoLaunch) launchRyodAdventure(bp, true);
+        return bp;
     }
 
     function applyArcadeAdventure(advId, autoLaunch = false) {
@@ -2099,6 +2011,7 @@
         isOpen,
         quickRandomizeAndLaunch,
         applyArcadeAdventure,
+        applyStoryModule,
         launchDailyBlitz,
         applyMasterworkPreset,
         recordCompletedRun,

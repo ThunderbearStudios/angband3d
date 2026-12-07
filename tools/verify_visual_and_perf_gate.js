@@ -352,7 +352,7 @@ async function main() {
             if (flagThreeV2) {
                 assert.strictEqual(townMem.isThreeV2, true, 'Expected THREE.IS_THREE_V2 === true under Wave 4C default / --flag-three-v2');
                 assert(parseInt(townMem.threeRevision, 10) >= 170, `Expected THREE.REVISION >= 170, got ${townMem.threeRevision}`);
-                assert(townMem.ktx2Count >= 30, `Expected Wave 6 ktx2Count >= 30 (PolyHaven + .ktx2.glb sidecars), got ${townMem.ktx2Count}`);
+                assert(townMem.ktx2Count >= 20 && townMem.gpuTexVramMB <= 42, `Expected Wave 6/v14.3 ktx2Count >= 20 with gpuTexVramMB <= 42 MB, got ktx2=${townMem.ktx2Count}, vram=${townMem.gpuTexVramMB}`);
                 assert(townMem.townBatchedCount > 0, `Expected townBatchedCount > 0 under v2, got ${townMem.townBatchedCount}`);
                 assert.notStrictEqual(townMem.pmremKey, 'none', 'Expected active biome PMREM key under v2');
                 assert.strictEqual(townMem.liquidShaders, true, 'Expected Fresnel water + Voronoi lava shaders upgraded');

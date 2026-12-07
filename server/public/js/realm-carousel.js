@@ -172,7 +172,7 @@
     {
       id: 'ryod',
       crest: '⚒️',
-      title: 'Roll Your Own Dungeon 3.0',
+      title: 'Roll Your Own Dungeon 5.0',
       subtitle: 'The Casual Arcade Toybox • Daily Blitz & Wild Twists',
       era: 'Yendor Engine™ Original',
       engineBadge: 'Instant Browser Worker • Shareable Seeds',

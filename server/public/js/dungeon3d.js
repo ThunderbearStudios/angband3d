@@ -663,11 +663,13 @@ class Dungeon3D {
             this._fowGpuTex.dispose();
             this._fowGpuTex = null;
         }
-        if (this.cageMesh) {
-            if (this.scene) this.scene.remove(this.cageMesh);
-            if (this.cageMesh.geometry && !this.cageMesh.geometry._sharedGeometry) this.cageMesh.geometry.dispose();
-            if (this.cageMesh.material && !this.cageMesh.material._sharedMaterial) this.cageMesh.material.dispose();
-            this.cageMesh = null;
+        for (const k of ['cageMesh', 'steleMesh', 'dilemmaMesh']) {
+            if (this[k]) {
+                if (this.scene) this.scene.remove(this[k]);
+                if (this[k].geometry && !this[k].geometry._sharedGeometry) this[k].geometry.dispose();
+                if (this[k].material && !this[k].material._sharedMaterial) this[k].material.dispose();
+                this[k] = null;
+            }
         }
         if (this.renderer && typeof this.renderer.dispose === 'function') {
             this.renderer.dispose();
@@ -2868,15 +2870,18 @@ class Dungeon3D {
             sword: 'item_longsword',
             saber: 'ph_saber',
             blade: 'item_rune_blade',
+            estoc: 'ph_estoc',
             katana: 'ph_katana',
             dagger: 'ph_dagger',
             axe: 'ph_axe',
             hatchet: 'ph_hatchet',
             mace: 'ph_mace',
             morningstar: 'item_morningstar',
+            flail: 'item_flail',
             club: 'item_greatclub',
             hammer: 'ph_hammer',
             sledgehammer: 'ph_sledgehammer',
+            halberd: 'item_halberd',
             polearm: 'item_spear',
             staff_branch: 'item_staff_branch',
             staff: 'item_staff',
@@ -2886,6 +2891,7 @@ class Dungeon3D {
             pickaxe: 'item_pickaxe',
             whip: 'item_morningstar',
             bow: 'item_bow',
+            crossbow: 'item_crossbow',
             shield: 'ph_shield',
             shield_wooden: 'item_shield_wooden',
             shield_raven: 'item_shield_raven',
@@ -3152,14 +3158,16 @@ class Dungeon3D {
         let archetype = null;
         if (/\b(dragon|wyrm|drake)\b/.test(rawTag)) archetype = 'dragon';
         else if (/\b(beholder|eye\s*tyrant|gazer)\b/.test(rawTag)) archetype = 'beholder';
+        else if (/\b(golem|iron\s*golem|construct|automaton)\b/.test(rawTag)) archetype = 'golem';
+        else if (/\b(minotaur|bull\s*kin)\b/.test(rawTag)) archetype = 'minotaur';
         else if (/\b(vampire\s*lord|nosferatu)\b/.test(rawTag) || (/\bvampire\b/.test(rawTag) && (isMonsterFlag || /\bvampire\b/.test(String(player.race || '').toLowerCase())))) archetype = 'vampire_lord';
         else if (/\b(lich|arch\s*lich|archlich|demilich)\b/.test(rawTag)) archetype = 'lich';
         if (!archetype) return null;
         return {
             archetype,
-            isMonsterForm: isMonsterFlag || archetype === 'dragon' || archetype === 'beholder',
-            eyeHeight: archetype === 'dragon' ? 2.18 : (archetype === 'beholder' ? 1.84 : (archetype === 'lich' ? 1.72 : 1.74)),
-            heightRatio: archetype === 'dragon' ? 1.35 : (archetype === 'beholder' ? 1.14 : 1.07),
+            isMonsterForm: Boolean(player.monsterForm || archetype === 'dragon' || archetype === 'beholder'),
+            eyeHeight: archetype === 'dragon' ? 2.18 : (archetype === 'minotaur' ? 1.98 : (archetype === 'golem' ? 1.92 : (archetype === 'beholder' ? 1.84 : (archetype === 'lich' ? 1.72 : 1.74)))),
+            heightRatio: archetype === 'dragon' ? 1.35 : (archetype === 'minotaur' ? 1.22 : (archetype === 'golem' ? 1.19 : (archetype === 'beholder' ? 1.14 : 1.07))),
             bypassGauntlets: true
         };
     }
@@ -3191,20 +3199,16 @@ class Dungeon3D {
                 roughness: 0.22,
                 metalness: 0.58
             });
-            const palm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.026, 0.105), scaleMat);
+            const palm = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.028, 0.095, 8), scaleMat);
+            palm.rotation.x = Math.PI * 0.5;
+            palm.scale.set(1.15, 1.0, 0.45);
             palm.position.set(0, -0.075, 0.045);
             root.add(palm);
-            for (let s = 0; s < 2; s++) {
-                const scute = new THREE.Mesh(new THREE.BoxGeometry(0.056 - s * 0.008, 0.014, 0.042), scaleMat);
-                scute.position.set(0, -0.061, 0.068 - s * 0.040);
-                scute.rotation.x = 0.12;
-                root.add(scute);
-            }
             for (let t = 0; t < 4; t++) {
                 const tx = (-0.027 + t * 0.018) * mirror;
-                const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.013, 0.055), scaleMat);
+                const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.006, 0.055, 7), scaleMat);
                 knuckle.position.set(tx, -0.066 + (t === 1 || t === 2 ? 0.005 : 0), -0.026);
-                knuckle.rotation.x = 0.24;
+                knuckle.rotation.x = Math.PI * 0.5 + 0.24;
                 const talon = new THREE.Mesh(new THREE.ConeGeometry(0.0085, 0.075, 7), talonMat);
                 talon.rotation.set(-Math.PI * 0.62, 0, -tx * 2.2);
                 talon.position.set(tx * 1.15, -0.072 + (t === 1 || t === 2 ? 0.004 : 0), -0.078);
@@ -3228,9 +3232,10 @@ class Dungeon3D {
                 const offX = (s === 0 ? 0.02 : -0.045) * mirror;
                 const offY = s === 0 ? 0.03 : -0.035;
                 for (let seg = 0; seg < 3; seg++) {
-                    const segMesh = new THREE.Mesh(new THREE.BoxGeometry(0.026 - seg * 0.003, 0.026 - seg * 0.003, 0.065), chitinMat);
+                    const r = 0.015 - seg * 0.002;
+                    const segMesh = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, 0.068, 8), chitinMat);
                     segMesh.position.set(offX + seg * 0.012 * mirror, offY + seg * 0.024, 0.04 - seg * 0.058);
-                    segMesh.rotation.set(0.22 - seg * 0.08, -0.12 * mirror, 0.15 * seg * mirror);
+                    segMesh.rotation.set(Math.PI * 0.5 + 0.22 - seg * 0.08, -0.12 * mirror, 0.15 * seg * mirror);
                     stalk.add(segMesh);
                 }
                 const tipX = offX + 0.032 * mirror;
@@ -3246,40 +3251,77 @@ class Dungeon3D {
                 root.add(stalk);
             }
             root.userData._isBeholderStalk = true;
+        } else if (archetype === 'golem' || archetype === 'minotaur') {
+            const isGolem = archetype === 'golem';
+            const armMat = new THREE.MeshStandardMaterial({
+                color: isGolem ? 0x3b424c : 0x5c3a24,
+                normalMap: this.organicNormal || null,
+                emissive: new THREE.Color(isGolem ? 0xd97706 : 0x29150b),
+                emissiveIntensity: isGolem ? 0.20 : 0.06,
+                roughness: isGolem ? 0.40 : 0.74,
+                metalness: isGolem ? 0.78 : 0.12
+            });
+            const accentMat = new THREE.MeshStandardMaterial({
+                color: isGolem ? 0xf59e0b : 0xb45309,
+                emissive: new THREE.Color(isGolem ? 0xf59e0b : 0x451a03),
+                emissiveIntensity: isGolem ? 0.38 : 0.08,
+                roughness: 0.28,
+                metalness: 0.72
+            });
+            const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.105, 9), armMat);
+            forearm.rotation.x = Math.PI * 0.5;
+            forearm.position.set(0, -0.042, 0.035);
+            const band = new THREE.Mesh(new THREE.TorusGeometry(0.039, 0.007, 7, 14), accentMat);
+            band.position.set(0, -0.042, 0.012);
+            root.add(forearm, band);
+            for (let f = 0; f < 4; f++) {
+                const fx = (-0.026 + f * 0.017) * mirror;
+                const kn = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 7), armMat);
+                kn.position.set(fx, -0.036, -0.024);
+                const digit = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.046, 7), armMat);
+                digit.rotation.x = Math.PI * 0.5 + 0.35;
+                digit.position.set(fx, -0.044, -0.052);
+                root.add(kn, digit);
+            }
+            root.rotation.set(0.18, -0.15 * mirror, 0.10 * mirror);
         } else {
             const isLich = archetype === 'lich';
             const handMat = new THREE.MeshStandardMaterial({
-                color: isLich ? 0xd6cbb5 : 0xd8d4dc,
+                color: isLich ? 0x4b5563 : 0x5c4b56,
                 normalMap: this.organicNormal || null,
                 normalScale: new THREE.Vector2(0.85, 0.85),
-                emissive: new THREE.Color(isLich ? 0x38bdf8 : 0x991b1b),
-                emissiveIntensity: isLich ? 0.24 : 0.18,
-                roughness: isLich ? 0.58 : 0.42,
-                metalness: 0.12
+                emissive: new THREE.Color(isLich ? 0x0e7490 : 0x7f1d1d),
+                emissiveIntensity: isLich ? 0.08 : 0.14,
+                roughness: 0.72,
+                metalness: 0.18
             });
             const clawMat = new THREE.MeshStandardMaterial({
                 color: isLich ? 0x0f172a : 0x450a0a,
-                emissive: new THREE.Color(isLich ? 0x7c3aed : 0xdc2626),
-                emissiveIntensity: 0.42,
-                roughness: 0.24,
-                metalness: 0.50
+                emissive: new THREE.Color(isLich ? 0x0284c7 : 0xdc2626),
+                emissiveIntensity: isLich ? 0.18 : 0.32,
+                roughness: 0.26,
+                metalness: 0.52
             });
-            const palm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.022, 0.088), handMat);
-            palm.position.set(0, -0.035, 0.01);
-            root.add(palm);
+            const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.088, 8), handMat);
+            wrist.rotation.x = Math.PI * 0.5;
+            wrist.scale.set(1.18, 1.0, 0.45);
+            wrist.position.set(0, -0.036, 0.016);
+            root.add(wrist);
             for (let f = 0; f < 4; f++) {
                 const fx = (-0.027 + f * 0.018) * mirror;
-                const phalange = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.012, 0.068), handMat);
-                phalange.position.set(fx, -0.026 + (f === 1 || f === 2 ? 0.005 : 0), -0.058);
-                phalange.rotation.x = 0.18;
-                const claw = new THREE.Mesh(new THREE.ConeGeometry(0.0065, 0.046, 6), clawMat);
+                const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.007, 7, 6), handMat);
+                knuckle.position.set(fx, -0.028 + (f === 1 || f === 2 ? 0.005 : 0), -0.024);
+                const phalange = new THREE.Mesh(new THREE.CylinderGeometry(0.0048, 0.0062, 0.062, 7), handMat);
+                phalange.position.set(fx, -0.026 + (f === 1 || f === 2 ? 0.005 : 0), -0.056);
+                phalange.rotation.x = Math.PI * 0.5 + 0.18;
+                const claw = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.042, 6), clawMat);
                 claw.rotation.x = -Math.PI * 0.58;
-                claw.position.set(fx, -0.032, -0.105);
-                root.add(phalange, claw);
+                claw.position.set(fx, -0.032, -0.098);
+                root.add(knuckle, phalange, claw);
             }
             const auraOrb = new THREE.Mesh(
-                new THREE.SphereGeometry(0.024, 12, 10),
-                new THREE.MeshBasicMaterial({ color: isLich ? 0x38bdf8 : 0xdc2626, transparent: true, opacity: 0.42 })
+                new THREE.OctahedronGeometry(0.018, 0),
+                new THREE.MeshStandardMaterial({ color: isLich ? 0x38bdf8 : 0xdc2626, emissive: new THREE.Color(isLich ? 0x0284c7 : 0x991b1b), emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.35 })
             );
             auraOrb.position.set(0, -0.008, -0.045);
             root.add(auraOrb);
@@ -3516,7 +3558,7 @@ class Dungeon3D {
         if (this._viewmodelWeaponPromises.has(key)) return this._viewmodelWeaponPromises.get(key);
         const phKey = this._viewmodelWeaponPhMap && this._viewmodelWeaponPhMap[key];
         if (!phKey) return Promise.resolve(null);
-        const needsGauntlet = !key.startsWith('shield') && key !== 'bow';
+        const needsGauntlet = !key.startsWith('shield') && key !== 'bow' && key !== 'crossbow';
         const p = Promise.all([
             this._ensurePolyHavenFloorItem(phKey),
             needsGauntlet ? this._ensurePolyHavenFloorItem('item_gauntlets') : Promise.resolve(null)
@@ -3536,6 +3578,11 @@ class Dungeon3D {
                 wClone.scale.setScalar(0.36);
                 wClone.position.set(0, 0.01, 0);
                 wClone.rotation.set(0.16, -0.25, 0.12);
+            } else if (key === 'crossbow') {
+                if (innerPivot) innerPivot.rotation.y += Math.PI;
+                wClone.scale.setScalar(0.38);
+                wClone.position.set(0.01, -0.01, -0.02);
+                wClone.rotation.set(0.08, -0.14, 0.04);
             } else if (key === 'shovel' || key === 'pickaxe' || key === 'staff' || key === 'staff_branch' || key === 'wand' || key === 'rod') {
                 if (innerPivot) innerPivot.rotation.y += Math.PI * 0.86;
                 wClone.scale.setScalar(key === 'wand' || key === 'rod' ? 0.38 : 0.42);
@@ -5700,7 +5747,7 @@ class Dungeon3D {
         let trapCount = 0;
         let trapPitCount = 0;
         let trapRuneCount = 0;
-        let cageCount = 0;
+        let cageCount = 0, steleCount = 0, dilemmaCount = 0;
         let webCount = 0;
         if (!this._frameTrapByCoord) this._frameTrapByCoord = new Map();
         this._frameTrapByCoord.clear();
@@ -6744,9 +6791,22 @@ class Dungeon3D {
                     }
 
                     const isWebTile = isWebFeat || (glyph === ';' && (tileAttr === 2 || tileAttr === 8 || tileAttr === 9));
-                    const isRuneTile = !isWebTile && (isRuneFeat || glyph === ';');
-                    const isCageTile = (this.realm === 'ryod' && feat === 47);
-                    if (isCageTile) {
+                    const isRuneTile = !isWebTile && (isRuneFeat || glyph === ';' || (this.realm === 'ryod' && feat === 49));
+                    const isCageTile = ((this.realm === 'ryod' || this.realm === 'brogue') && feat === 47);
+                    if (this.realm === 'ryod' && (feat === 50 || feat === 51)) {
+                        window.Dungeon3DRealmKits?.ensureStoryLandmarks?.(this);
+                        const sm = feat === 50 ? this.steleMesh : this.dilemmaMesh;
+                        const sc = feat === 50 ? steleCount : dilemmaCount;
+                        if (sm && sc < 8) {
+                            this.dummy.position.set(wx, 0.0, wz);
+                            this.dummy.rotation.set(0, floorRot, 0);
+                            this.dummy.scale.set(1, 1, 1);
+                            this.dummy.updateMatrix();
+                            sm.setMatrixAt(sc, this.dummy.matrix);
+                            setCol(sm, sc, floorShade);
+                            if (feat === 50) steleCount++; else dilemmaCount++;
+                        }
+                    } else if (isCageTile) {
                         if (!this.cageMesh && window.Dungeon3DRealmKits && typeof window.Dungeon3DRealmKits.ensureCageMesh === 'function') {
                             window.Dungeon3DRealmKits.ensureCageMesh(this);
                         }
@@ -7251,6 +7311,8 @@ class Dungeon3D {
         if (this.trapPitMesh) updateMesh(this.trapPitMesh, trapPitCount);
         if (this.trapRuneMesh) updateMesh(this.trapRuneMesh, trapRuneCount);
         if (this.cageMesh) updateMesh(this.cageMesh, cageCount);
+        if (this.steleMesh) updateMesh(this.steleMesh, steleCount);
+        if (this.dilemmaMesh) updateMesh(this.dilemmaMesh, dilemmaCount);
         if (this.webMesh) updateMesh(this.webMesh, webCount);
         if (this.runeMesh) updateMesh(this.runeMesh, runeCount);
         if (this.wallTorchMesh) updateMesh(this.wallTorchMesh, wallTorchCount);
@@ -7309,6 +7371,17 @@ class Dungeon3D {
                 pushInstLights(this.lavaMesh, 8, 0.55, 4.8, 1.0, 0.36, 0.08);
                 pushInstLights(this.forgeMesh, 4, 0.90, 5.4, 1.0, 0.52, 0.14);
                 pushInstLights(this.altarMesh, 4, 1.05, 4.4, 0.85, 0.78, 0.42);
+                pushInstLights(this.fountainMesh, 4, 0.95, 4.2, 0.28, 0.78, 1.0);
+                pushInstLights(this.steleMesh, 4, 1.1, 4.6, 0.25, 0.82, 0.96);
+                pushInstLights(this.dilemmaMesh, 4, 1.1, 4.8, 0.78, 0.42, 0.98);
+                if (Array.isArray(frame && frame.hazards)) {
+                    for (let hi = 0; hi < frame.hazards.length && extras.length < 18; hi++) {
+                        const hz = frame.hazards[hi];
+                        if (hz && /fire|flame|wildfire/i.test(String(hz.type || hz.kind || ''))) {
+                            extras.push({ x: hz.x * cs, y: 0.75, z: hz.y * cs, radius: 4.6, r: 1.0, g: 0.44, b: 0.10 });
+                        }
+                    }
+                }
                 if (Array.isArray(this.activeProjectiles)) {
                     for (let i = 0; i < this.activeProjectiles.length && extras.length < 20; i++) {
                         const pr = this.activeProjectiles[i];
@@ -10459,7 +10532,16 @@ class Dungeon3D {
                 return normalizeWrapper(scene, 1.55, true, 0, 1.70);
             });
         } else {
-            return Promise.reject(new Error(`Unknown 3D monster template key: ${templateKey}`));
+            const extraSpec = (typeof window !== 'undefined' && window.MASTER_BESTIARY && window.MASTER_BESTIARY.EXTRA_GLB_SPECS && Object.hasOwn(window.MASTER_BESTIARY.EXTRA_GLB_SPECS, templateKey))
+                ? window.MASTER_BESTIARY.EXTRA_GLB_SPECS[templateKey]
+                : null;
+            if (extraSpec && extraSpec.url) {
+                loadPromise = loadGltf(extraSpec.url, () => this._ensureMonster3DTemplate(extraSpec.fallbackKey || 'bestiary_guardian')).then(scene => {
+                    return normalizeWrapper(scene, extraSpec.targetHeight || 1.5, extraSpec.isHeightOnly !== false, extraSpec.yawOffset || 0, extraSpec.maxFootprint || 1.65);
+                });
+            } else {
+                return Promise.reject(new Error(`Unknown 3D monster template key: ${templateKey}`));
+            }
         }
 
         const managedPromise = loadPromise.then(wrapper => {
@@ -11190,7 +11272,10 @@ class Dungeon3D {
         if (!entity || !m) return;
         const isPet = Boolean(m.isPet || m.is_pet || m.pet || m.attitude === 'pet');
         const isFriendly = Boolean(!isPet && (m.friendly || m.peaceful || m.attitude === 'friendly'));
-        if (!isPet && !isFriendly) {
+        const isDanger = Boolean(m.telegraph || Number(m.bossPhase || 0) >= 2);
+        const isRival = Boolean(m.isRival);
+        const isGhost = Boolean(m.isBonesGhost);
+        if (!isPet && !isFriendly && !isDanger && !isRival && !isGhost) {
             if (entity.attitudeRing) entity.attitudeRing.visible = false;
             return;
         }
@@ -11199,27 +11284,18 @@ class Dungeon3D {
             this._sharedBossRingGeo.rotateX(-Math.PI / 2);
             this._sharedBossRingGeo._sharedGeometry = true;
         }
-        if (isPet && !this._sharedPetRingMat) {
-            this._sharedPetRingMat = new THREE.MeshBasicMaterial({
-                color: 0x4ade80,
-                transparent: true,
-                opacity: 0.72,
-                depthWrite: false,
-                side: THREE.DoubleSide
-            });
-            this._sharedPetRingMat._sharedMaterial = true;
-        }
-        if (isFriendly && !this._sharedPeacefulRingMat) {
-            this._sharedPeacefulRingMat = new THREE.MeshBasicMaterial({
-                color: 0x38bdf8,
-                transparent: true,
-                opacity: 0.68,
-                depthWrite: false,
-                side: THREE.DoubleSide
-            });
-            this._sharedPeacefulRingMat._sharedMaterial = true;
-        }
-        const mat = isPet ? this._sharedPetRingMat : this._sharedPeacefulRingMat;
+        const getRingMat = (cacheProp, hex, op) => {
+            if (!this[cacheProp]) {
+                this[cacheProp] = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide });
+                this[cacheProp]._sharedMaterial = true;
+            }
+            return this[cacheProp];
+        };
+        const mat = isPet ? getRingMat('_sharedPetRingMat', 0x4ade80, 0.72)
+            : (isFriendly ? getRingMat('_sharedPeacefulRingMat', 0x38bdf8, 0.68)
+            : (isDanger ? getRingMat('_sharedTelegraphRingMat', 0xef4444, 0.78)
+            : (isRival ? getRingMat('_sharedRivalRingMat', 0xf59e0b, 0.74)
+            : getRingMat('_sharedGhostRingMat', 0x67e8f9, 0.66))));
         if (!entity.attitudeRing) {
             const ring = new THREE.Mesh(this._sharedBossRingGeo, mat);
             ring.position.set(0, 0.012, 0);
@@ -11264,12 +11340,21 @@ class Dungeon3D {
             m.asleep = !!(m.asleep || m.is_asleep || m.sleeping || (m.csleep > 0));
             m.unwary = !!(m.unwary || m.alertness_label === 'unwary');
             m.paralyzed = !!(m.paralyzed || m.held);
-            m.afraid = !!(m.afraid || m.is_fleeing);
+            m.afraid = !!(m.afraid || m.fleeing || m.is_fleeing);
             m.confused = !!(m.confused || m.is_confused);
             m.stunned = !!(m.stunned || m.is_stunned);
             m.fast = !!(m.fast || m.hasted);
             m.slow = !!(m.slow || m.slowed);
+            m.poisoned = !!(m.poisoned || m.is_poisoned);
+            m.burning = !!(m.burning > 0);
+            m.chilled = !!(m.chilled > 0);
+            m.silenced = !!(m.silenced > 0);
+            m.telegraph = !!(m.telegraph || m.telegraphing);
+            m.isRival = !!m.isRival;
+            m.isBonesGhost = !!m.isBonesGhost;
+            m.bossPhase = Number(m.bossPhase || 0);
             m.breath = !!(m.breath || m.breathes || m.breather);
+            const ryodStatusSig = `${m.poisoned?1:0}${m.burning?1:0}${m.chilled?1:0}${m.silenced?1:0}${m.telegraph?1:0}${m.isRival?1:0}${m.isBonesGhost?1:0}${m.bossPhase}`;
             const attKey = (m.isPet || m.is_pet || m.pet || m.attitude === 'pet')
                 ? 'pet'
                 : ((m.friendly || m.peaceful || m.attitude === 'friendly') ? 'friendly' : 'hostile');
@@ -11319,6 +11404,7 @@ class Dungeon3D {
                 entity.lastStunned = !!m.stunned;
                 entity.lastFast = !!m.fast;
                 entity.lastSlow = !!m.slow;
+                entity.lastRyodStatusSig = ryodStatusSig;
                 entity.lastAttitude = attKey;
                 entity.isAsleep = !!m.asleep;
                 entity._bobPhase = ((m.x * 73 + m.y * 37) % 628) * 0.01;
@@ -11405,8 +11491,8 @@ class Dungeon3D {
                 }
 
                 // Refresh nameplate & attitude ring in-place (zero DOM/VRAM allocations) when HP, status, attitude, target, or sensed changed
-                if (entity.lastHp !== m.hp || entity.lastTargeted !== isTargeted || entity.lastAsleep !== m.asleep || entity.lastUnwary !== m.unwary || entity.lastParalyzed !== m.paralyzed || entity.lastAfraid !== m.afraid || entity.lastConfused !== m.confused || entity.lastStunned !== m.stunned || entity.lastFast !== m.fast || entity.lastSlow !== m.slow || entity.lastAttitude !== attKey || entity.lastSensed !== isSensed) {
-                    if (entity.lastAttitude !== attKey) {
+                if (entity.lastHp !== m.hp || entity.lastTargeted !== isTargeted || entity.lastAsleep !== m.asleep || entity.lastUnwary !== m.unwary || entity.lastParalyzed !== m.paralyzed || entity.lastAfraid !== m.afraid || entity.lastConfused !== m.confused || entity.lastStunned !== m.stunned || entity.lastFast !== m.fast || entity.lastSlow !== m.slow || entity.lastRyodStatusSig !== ryodStatusSig || entity.lastAttitude !== attKey || entity.lastSensed !== isSensed) {
+                    if (entity.lastAttitude !== attKey || entity.lastRyodStatusSig !== ryodStatusSig) {
                         this._syncMonsterAttitudeRing(entity, m);
                     }
                     if (entity.nameplate) {
@@ -11427,6 +11513,7 @@ class Dungeon3D {
                     entity.lastStunned = m.stunned;
                     entity.lastFast = m.fast;
                     entity.lastSlow = m.slow;
+                    entity.lastRyodStatusSig = ryodStatusSig;
                     entity.lastAttitude = attKey;
                     entity.lastSensed = isSensed;
                 }
@@ -11654,7 +11741,7 @@ class Dungeon3D {
         }
 
         // Weapons (including '\\' hafted weapons: Maces, Morningstars, War Hammers, Flails, Clubs, Scepters)
-        if (g === ')' || g === '|' || g === '\\' || /sword|blade|dagger|knife|axe|hammer|mace|flail|club|katana|saber|sabre|hatchet|cleaver|morningstar|greatclub|cudgel|rapier|estoc|scimitar|tulwar|whip|scourge/.test(lower)) {
+        if (g === ')' || g === '|' || g === '\\' || /sword|blade|dagger|knife|axe|hammer|mace|flail|club|katana|saber|sabre|hatchet|cleaver|morningstar|eveningstar|greatclub|cudgel|rapier|estoc|scimitar|tulwar|whip|scourge/.test(lower)) {
             if (/katana|ninja-to|nodachi|wakizashi|tanto/.test(lower)) return 'ph_katana';
             if (/claymore|two-handed|great sword|zweihander|executioner/.test(lower)) return 'item_greatsword';
             if (/rune|vorpal|morgul|ringil|anduril|glamdring|sting/.test(lower)) return 'item_rune_blade';
@@ -11668,7 +11755,7 @@ class Dungeon3D {
             if (/war hammer|hammer|mattock|mallet/.test(lower)) return 'ph_hammer';
             if (/\b(whip|scourge|lash|bullwhip)\b/.test(lower)) return 'item_whip';
             if (/\bflail\b|ball-and-chain/.test(lower)) return 'item_flail';
-            if (/morning star|morningstar/.test(lower)) return 'item_morningstar';
+            if (/morning star|morningstar|evening star|eveningstar/.test(lower)) return 'item_morningstar';
             if (/club|cudgel|greatclub/.test(lower)) return 'item_greatclub';
             if (/mace|scepter|rod of|lead-filled/.test(lower) || g === '\\') return 'ph_mace';
             return 'item_longsword';
@@ -12255,7 +12342,8 @@ class Dungeon3D {
                 'item_shovel', 'item_pickaxe', 'item_staff', 'item_staff_branch', 'item_wand', 'item_rod',
                 'item_scroll', 'item_scroll_enchant', 'item_talisman', 'item_bread', 'item_lembas',
                 'item_chainmail', 'item_crown', 'item_anvil',
-                'item_corpse', 'item_phial', 'item_chest_metal', 'item_food_ration'
+                'item_corpse', 'item_phial', 'item_chest_metal', 'item_food_ration',
+                'item_book', 'ph_book', 'item_ring', 'item_mushroom', 'ph_goblet', 'ph_candle', 'item_shrine_candles'
             ]);
         }
         return this._hybrid3DItemKeys.has(phKey);

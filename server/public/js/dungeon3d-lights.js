@@ -146,7 +146,7 @@
         const refZ = hasCam ? d3d.camera.position.z : (player && typeof player.y === 'number' ? player.y * cs : 0);
 
         const realmKey = String((d3d && d3d.realm) || 'angband').toLowerCase();
-        const baseRgb = REALM_SCONCE_COLORS[realmKey] || REALM_SCONCE_COLORS.angband;
+        const baseRgb = Object.hasOwn(REALM_SCONCE_COLORS, realmKey) ? REALM_SCONCE_COLORS[realmKey] : REALM_SCONCE_COLORS.angband;
         const btHex = d3d && d3d.currentBiome && typeof d3d.currentBiome.torchColor === 'number' ? d3d.currentBiome.torchColor : null;
         const sconceRgb = st._sconceRgb || (st._sconceRgb = [1, 1, 1]);
         if (btHex !== null) {
@@ -177,11 +177,14 @@
                 const e = extras[i];
                 if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.z)) continue;
                 const distSq = (e.x - refX) * (e.x - refX) + (e.z - refZ) * (e.z - refZ);
-                const radius = e.radius || 5.0;
+                const radius = (Number.isFinite(e.radius) && e.radius > 0) ? e.radius : 5.0;
+                const er = Number.isFinite(e.r) ? e.r : 1.0;
+                const eg = Number.isFinite(e.g) ? e.g : 0.5;
+                const eb = Number.isFinite(e.b) ? e.b : 0.2;
                 cands.push({
                     x: e.x, y: Number.isFinite(e.y) ? e.y : 1.1, z: e.z,
                     invR2: 1.0 / Math.max(4.0, radius * radius),
-                    r: e.r ?? 1.0, g: e.g ?? 0.5, b: e.b ?? 0.2,
+                    r: er, g: eg, b: eb,
                     distSq
                 });
             }
@@ -204,13 +207,14 @@
     }
 
     function updateDynamicVfxLights(d3d) {
-        if (!d3d || !d3d._yasdLightState) return 0;
+        if (!d3d || !d3d._dynLightArrayState) return 0;
         const projs = d3d.activeProjectiles;
         const hasProjs = Array.isArray(projs) && projs.length > 0;
-        if (!hasProjs && !d3d._hadVfxLightsLastFrame) return 0;
-        const extras = [];
+        const sceneExtras = Array.isArray(d3d._sceneExtraLights) ? d3d._sceneExtraLights : [];
+        if (!hasProjs && sceneExtras.length === 0 && !d3d._hadVfxLightsLastFrame) return 0;
+        const extras = sceneExtras.slice(0, 14);
         if (hasProjs) {
-            for (let i = 0; i < projs.length && extras.length < 6; i++) {
+            for (let i = 0; i < projs.length && extras.length < 20; i++) {
                 const pr = projs[i];
                 if (!pr || !pr.group || !pr.group.position) continue;
                 const c = pr.colorHex != null ? pr.colorHex : 0xff7722;
@@ -226,7 +230,7 @@
                 });
             }
         }
-        d3d._hadVfxLightsLastFrame = extras.length > 0;
+        d3d._hadVfxLightsLastFrame = hasProjs;
         const refP = (d3d.lastFrame && d3d.lastFrame.player) || { x: d3d.playerGridX || 0, y: d3d.playerGridY || 0 };
         return syncFromScene(d3d, refP, d3d._lastSconcesRef || [], extras);
     }

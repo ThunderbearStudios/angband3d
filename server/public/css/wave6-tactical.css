@@ -1,8 +1,16 @@
 @layer hud {
 /* Wave 6E Tactical Overlays — Scotopic Dark-Slate & Tarnished Brass (No Backdrop Blur) */
+.yasd-compass-tape {
+    top: 54px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(340px, 44vw);
+    height: 26px;
+    z-index: 95;
+}
 .w6-threat-roster {
     position: fixed;
-    top: calc(56px + var(--safe-top, 0px));
+    top: calc(72px + var(--safe-top, 0px));
     right: calc(12px + var(--safe-right, 0px));
     z-index: 36;
     display: none;
@@ -35,13 +43,15 @@
 
 .w6-survival-strip {
     position: fixed;
-    top: calc(10px + var(--safe-top, 0px));
-    left: 50%;
-    transform: translateX(-50%);
+    top: calc(40px + var(--safe-top, 0px));
+    right: calc(12px + var(--safe-right, 0px));
+    left: auto;
+    transform: none;
     z-index: 35;
     display: none;
     flex-wrap: wrap;
-    justify-content: center;
+    justify-content: flex-end;
+    max-width: min(360px, 34vw);
     gap: 6px;
     pointer-events: none;
 }
@@ -105,5 +115,108 @@
 #app-container:has(#main-menu-overlay:not(.hidden)) .w6-threat-roster,
 #app-container:has(#main-menu-overlay:not(.hidden)) .w6-survival-strip {
     display: none !important;
+}
+}
+
+@layer modals {
+.ryod-chapter-card {
+    position: fixed; top: 112px; left: 50%; transform: translateX(-50%); z-index: 9650;
+    min-width: min(460px, calc(100vw - 24px)); max-width: 560px; padding: 14px 22px; text-align: center;
+    background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+    border: 1px solid var(--ui-bevel-outer); border-top: 2px solid var(--realm-crest-color, var(--brass-accent)); border-radius: 10px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.88), inset 0 1px 0 var(--ui-bevel-inner);
+    color: var(--text-primary, #d4dae3); cursor: pointer;
+}
+.ryod-chapter-card.hidden, .ryod-lore-reader.hidden, .ryod-story-overlay.hidden { display: none; }
+.ryod-chap-kicker { font: 700 11px/1.2 var(--font-terminal, monospace); letter-spacing: 0.14em; color: var(--brass-accent, #d4af52); }
+.ryod-chap-title { font: 800 20px/1.25 var(--font-display, Georgia, serif); color: var(--brass-bright, #e5c368); margin-top: 3px; }
+.ryod-chap-sub { font: italic 13px/1.35 var(--font-display, Georgia, serif); color: var(--text-primary, #d4dae3); margin-top: 3px; }
+.ryod-chap-omen { font: 600 12px/1.35 var(--font-ui, sans-serif); color: var(--brass-bright, #e5c368); margin-top: 6px; }
+
+.ryod-lore-reader { position: fixed; right: 16px; bottom: 84px; z-index: 9660; max-width: min(400px, calc(100vw - 24px)); }
+.ryod-lore-card {
+    background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+    border: 1px solid var(--ui-bevel-outer); border-top: 2px solid var(--realm-crest-color, var(--brass-accent)); border-radius: 10px;
+    padding: 14px 16px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.88), inset 0 1px 0 var(--ui-bevel-inner); color: var(--text-primary, #d4dae3);
+}
+.ryod-lore-head, .ryod-dilemma-head, .ryod-codex-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ryod-lore-tag { font: 700 11px/1.2 var(--font-terminal, monospace); color: var(--brass-accent, #d4af52); letter-spacing: 0.08em; }
+.ryod-lore-title { margin: 6px 0 4px; font: 700 16px/1.3 var(--font-display, Georgia, serif); color: var(--brass-bright, #e5c368); }
+.ryod-lore-verse { margin: 0 0 8px; font: 400 13px/1.45 var(--font-ui, sans-serif); color: var(--text-primary, #d4dae3); }
+.ryod-lore-progress { font: 600 12px/1.3 var(--font-terminal, monospace); color: var(--text-muted, #9aa7ba); }
+.ryod-lore-truename {
+    margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: rgba(201, 164, 92, 0.12);
+    border: 1px solid rgba(201, 164, 92, 0.45); color: var(--brass-bright, #e5c368); font: 600 12px/1.35 var(--font-ui, sans-serif);
+}
+.ryod-story-close {
+    background: var(--ui-keycap-bg, rgba(30, 20, 21, 0.92)); color: var(--text-primary, #d4dae3); border: 1px solid rgba(201, 164, 92, 0.36);
+    border-radius: 6px; padding: 3px 9px; font-size: 13px; cursor: pointer;
+}
+.ryod-story-overlay {
+    position: fixed; inset: 0; z-index: 9700; background: rgba(6, 4, 5, 0.82);
+    display: flex; align-items: center; justify-content: center; padding: 14px;
+}
+.ryod-dilemma-card, .ryod-codex-card, .ryod-epilogue-card {
+    width: min(660px, 100%); max-height: 88vh; overflow-y: auto; padding: 18px 20px; border-radius: 10px;
+    background: var(--ui-corner-brackets), var(--ui-chassis-bg) 0 0 / 100% 100% no-repeat;
+    border: 1px solid var(--ui-bevel-outer); border-top: 2px solid var(--realm-crest-color, var(--brass-accent)); color: var(--text-primary, #d4dae3);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.88), inset 0 1px 0 var(--ui-bevel-inner);
+}
+.ryod-dilemma-title, .ryod-codex-title, .ryod-epilogue-title { margin: 6px 0; font: 800 19px/1.25 var(--font-display, Georgia, serif); color: var(--brass-bright, #e5c368); }
+.ryod-dilemma-vignette, .ryod-epilogue-prose { font: 400 13px/1.5 var(--font-ui, sans-serif); color: var(--text-primary, #d4dae3); margin: 0 0 12px; }
+.ryod-dilemma-choices { display: flex; flex-direction: column; gap: 8px; }
+.ryod-dilemma-btn {
+    display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; text-align: left; cursor: pointer;
+    background: var(--ui-keycap-bg, rgba(28, 18, 19, 0.92)); border: 1px solid rgba(201, 164, 92, 0.32); border-radius: 8px; color: var(--text-primary, #d4dae3);
+}
+.ryod-dilemma-btn:hover { border-color: var(--brass-bright, #e5c368); background: var(--ui-keycap-hover, rgba(46, 26, 26, 0.96)); }
+.ryod-dilemma-key { font: 700 12px/1.3 var(--font-terminal, monospace); color: var(--brass-bright, #e5c368); flex-shrink: 0; }
+.ryod-dilemma-body { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.ryod-dilemma-cost { font-size: 12px; color: var(--brass-accent, #d4af52); }
+.ryod-dilemma-foot, .ryod-epilogue-foot { margin-top: 10px; font-size: 12px; color: var(--text-muted, #9aa7ba); }
+
+.ryod-codex-tabs { display: flex; gap: 6px; margin: 10px 0 12px; flex-wrap: wrap; }
+.ryod-codex-tab, .ryod-codex-action {
+    padding: 6px 12px; border-radius: 7px; border: 1px solid rgba(201, 164, 92, 0.32); cursor: pointer;
+    background: var(--ui-keycap-bg, rgba(28, 18, 19, 0.92)); color: var(--text-primary, #d4dae3); font: 600 12px/1.2 var(--font-ui, sans-serif);
+}
+.ryod-codex-tab.active, .ryod-codex-action { border-color: var(--ui-cta-border); color: #120e09; background: var(--ui-cta-bg); font-weight: 700; }
+.ryod-codex-acts { display: flex; flex-direction: column; gap: 6px; }
+.ryod-act-step {
+    display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 7px;
+    background: var(--ui-socket-well, rgba(18, 12, 13, 0.9)); border: 1px solid rgba(201, 164, 92, 0.2); font-size: 12px;
+}
+.ryod-act-step.is-current { border-color: var(--brass-bright, #e5c368); background: rgba(54, 36, 18, 0.72); }
+.ryod-act-step.is-past { opacity: 0.78; }
+.ryod-act-badge { font: 700 11px/1.2 var(--font-terminal, monospace); color: var(--brass-bright, #e5c368); min-width: 48px; }
+.ryod-act-info { display: flex; flex-direction: column; gap: 2px; }
+.ryod-codex-subhead { margin: 12px 0 6px; font: 700 12px/1.2 var(--font-terminal, monospace); color: var(--brass-accent, #d4af52); text-transform: uppercase; }
+.ryod-codex-note { font-size: 12px; color: var(--text-muted, #9aa7ba); margin: 4px 0; }
+.ryod-tablet-row, .ryod-cast-card {
+    padding: 8px 10px; margin-bottom: 6px; border-radius: 7px; background: var(--ui-socket-well, rgba(18, 12, 13, 0.88));
+    border: 1px solid rgba(201, 164, 92, 0.22); font-size: 12px;
+}
+.ryod-tablet-row.is-found { border-color: rgba(201, 164, 92, 0.56); }
+.ryod-tablet-title { font-weight: 700; color: var(--text-heading, #e6eaf0); margin-bottom: 2px; }
+.ryod-tablet-body { color: var(--text-primary, #d4dae3); line-height: 1.4; }
+.ryod-cast-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ryod-cast-card { display: flex; flex-direction: column; gap: 2px; margin-bottom: 0; }
+.ryod-epilogue-rank { font: 700 12px/1.3 var(--font-terminal, monospace); color: var(--brass-accent, #d4af52); margin-bottom: 6px; }
+.ryod-epilogue-epitaph { font: italic 14px/1.4 var(--font-display, Georgia, serif); color: var(--brass-bright, #e5c368); margin-bottom: 10px; }
+.ryod-epilogue-stats { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--text-primary, #d4dae3); padding: 8px 10px; border-radius: 7px; background: var(--ui-socket-well, rgba(18, 12, 13, 0.9)); }
+
+.ryod-story-modules-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 4px; }
+.ryod-story-mod-card {
+    text-align: left; padding: 10px 12px; border-radius: 8px; cursor: pointer;
+    background: var(--ui-keycap-bg, rgba(26, 17, 18, 0.92)); border: 1px solid rgba(201, 164, 92, 0.3); color: var(--text-primary, #d4dae3);
+}
+.ryod-story-mod-card:hover, .ryod-story-mod-card.active { border-color: var(--brass-bright, #e5c368); background: var(--ui-keycap-hover, rgba(46, 26, 26, 0.96)); }
+.ryod-story-mod-title { font: 700 13px/1.25 var(--font-ui, sans-serif); color: var(--brass-bright, #e5c368); }
+.ryod-story-mod-sub { font: 400 12px/1.35 var(--font-ui, sans-serif); color: var(--text-muted, #9aa7ba); margin-top: 3px; }
+.ryod-hall-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid rgba(201, 164, 92, 0.16); font-size: 12px; }
+
+@media (max-width: 600px) {
+    .ryod-story-modules-grid, .ryod-cast-grid { grid-template-columns: 1fr; }
+    .ryod-lore-reader { left: 10px; right: 10px; bottom: 72px; }
 }
 }

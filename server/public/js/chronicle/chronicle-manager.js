@@ -3900,7 +3900,11 @@ class ChronicleManager {
             ? `A richly detailed dark-fantasy oil painting and Gustave Doré woodcut crosshatch illustration capturing the iconic roguelike "Yet Another Stupid Death" (YASD) tragicomedy: depict the ironic physical chaos of ${name} the Level ${level} ${race} ${heroClass} in an undignified final stand against ${killedBy || 'a lowly dungeon nuisance'} in ${locationLabel}. Show dramatic chiaroscuro torchlight, scattered gear, rim lighting, and expressive fantasy creatures.`
             : `A viral-quality, collector-grade dark-fantasy oil and ink masterwork in the style of classical chiaroscuro oil painting and Gustave Doré woodcut engraving, with dramatic rim lighting, warm flickering torchlight against deep obsidian shadows, and dynamic heroic composition. ${situationalFocus}`;
 
-        const prompt = `${artDirection} Character: a ${race} ${heroClass} (${condition}, ${statTraits}). Setting: ${locationLabel}, ${realmAtmosphere} ${gearDesc} ${alliesDesc} ${monstersDesc} Narrative moment: “${narrativeText}”. Full-bleed dark-fantasy painting ONLY — strictly NO text, NO words, NO letters, NO numbers, NO stat sheets, NO UI frames, NO banners, and NO watermarks anywhere in the image.`;
+        const cr = (realm === 'ryod' && typeof window !== 'undefined' && window.ChronicleRyod) || (realm === 'ryod' && typeof ChronicleRyod !== 'undefined' ? ChronicleRyod : null);
+        const ryodSketchNote = (cr && typeof cr.buildSceneSketchDirective === 'function')
+            ? cr.buildSceneSketchDirective((typeof window !== 'undefined' && window.__activeRyodBlueprint) || null, frame || null)
+            : '';
+        const prompt = `${artDirection} Character: a ${race} ${heroClass} (${condition}, ${statTraits}). Setting: ${locationLabel}, ${realmAtmosphere} ${ryodSketchNote ? ryodSketchNote + ' ' : ''}${gearDesc} ${alliesDesc} ${monstersDesc} Narrative moment: “${narrativeText}”. Full-bleed dark-fantasy painting ONLY — strictly NO text, NO words, NO letters, NO numbers, NO stat sheets, NO UI frames, NO banners, and NO watermarks anywhere in the image.`;
 
         const heroObj = {
             name,

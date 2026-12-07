@@ -139,3 +139,11 @@ The 8 classic Realm Collector Cards deliberately use authentic open-source engin
 - **`hengband.webp`**: Utagawa Kuniyoshi, *Takiyasha the Witch and the Skeleton Spectre* (c. 1844 — `Public Domain` Edo ukiyo-e woodblock print via Wikimedia Commons, cropped full-bleed 16:9).
 - **`rogue.webp`**: Giovanni Battista Piranesi, *The Drawbridge (Carceri d'Invenzione, Plate VII)* (c. 1761 — `Public Domain` via Wikimedia Commons, torchlight-graded 16:9).
 - **`ryod.webp`**: *The Chimera Forge* original dark-fantasy illustration — © 2026 **Thunderbear Studios™** (`https://yasd3d.com`). See also `server/public/assets/realms/ATTRIBUTION.md`.
+
+---
+
+## 6. Free Bestiary 3D Models (v14.3 Visual Enrichment)
+
+- **`clockwork_owl.glb`** (Meshy-7 Community Free CC0 `downloads.unlimited` preview): Licensed `CC0 1.0 Public Domain`.
+- **`demon_skull.glb`** (`MESHY_GLB` MIT Archive — `20-12-2025`): Licensed `MIT` (`https://github.com`).
+- **`balrog.glb`, `minotaur.glb`** (`MESHY_GLB` MIT Archive / Bestiary PBR): Licensed `MIT` / `CC0 1.0`.

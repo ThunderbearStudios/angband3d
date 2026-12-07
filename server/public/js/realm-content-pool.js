@@ -451,14 +451,16 @@
         }
     };
 
-    const MAP_LAYOUTS = {
+    const MAP_LAYOUTS = (typeof __YASD_WORKER_BUNDLE__ !== 'undefined' && __YASD_WORKER_BUNDLE__) ? {} : {
         classic: { id: 'classic', label: '🏛️ Classic Bastion Rooms', desc: 'Balanced interconnected stone chambers and framed doorways.' },
         caverns: { id: 'caverns', label: '🍄 Organic Winding Caverns', desc: 'Irregular natural grottos, underground lakes, and fungal bridges.' },
         labyrinth: { id: 'labyrinth', label: '🌀 Dense Minotaur Labyrinth', desc: 'High-density network of 15 tight chambers, ambushes, and winding halls.' },
         arena: { id: 'arena', label: '⚔️ Grand Vault Arenas', desc: 'Expansive cathedral pillared halls built for large-scale tactical battles.' }
     };
 
-    const WORLD_MUTATORS = {
+    const WORLD_MUTATORS = (typeof __YASD_WORKER_BUNDLE__ !== 'undefined' && __YASD_WORKER_BUNDLE__)
+        ? { balanced: 1, blood_moon: 1, midas_vaults: 1, stygian_fog: 1, packmaster: 1, chaos_surge: 1, cataclysm: 1, god_sandbox: 1, loot_pinata: 1, boss_rush: 1, vampire_thirst: 1, floor_collapse: 1 }
+        : {
         balanced: {
             id: 'balanced',
             label: '⚖️ Classic Balanced Rules',
@@ -1173,6 +1175,7 @@
      * and stories are automatically assimilated into RYOD!
      */
     function registerRealmContent(realmId, spec = {}) {
+        if (typeof __YASD_WORKER_BUNDLE__ !== 'undefined' && __YASD_WORKER_BUNDLE__) return false;
         const cleanId = String(realmId || '').toLowerCase().trim();
         if (!cleanId || cleanId === 'ryod') return false;
 

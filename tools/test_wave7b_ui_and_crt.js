@@ -111,7 +111,11 @@ function run() {
     const totalCredits = coreWaves.reduce((s, w) => s + w.total_credits, 0);
     assert.strictEqual(totalCount, 61, `Expected 61 remaining bestiary templates, got ${totalCount}`);
     assert.strictEqual(totalCredits, 1406, `Expected 1406 credits for core 61 models, got ${totalCredits}`);
-    assert(manifest.totals.core_waves_2abc_credits <= manifest.owner_balance_verified, 'Core waves exceed verified Meshy balance');
+    if (manifest.status === 'COMPLETE_VERIFIED' && Number.isFinite(manifest.closing_balance_verified)) {
+        assert(manifest.closing_balance_verified >= 0, 'Complete manifest closing balance must be non-negative');
+    } else {
+        assert(manifest.totals.core_waves_2abc_credits <= manifest.owner_balance_verified, 'Core waves exceed verified Meshy balance');
+    }
 
     console.log('test_wave7b_ui_and_crt.js: PASS (CSS layer hygiene, 9 CRT realm themes, CRT mock render, 61-model manifest)');
 }

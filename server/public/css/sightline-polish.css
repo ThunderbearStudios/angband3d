@@ -366,6 +366,24 @@ dialog.yasd-modal-dialog,
         z-index:31;
     }
 
+    html:not(.yasd-handheld) #yasd-compass-tape {
+        top:calc(8px + var(--safe-top, 0px));
+        left:calc(8px + var(--safe-left, 0px));
+        transform:none;
+        width:min(210px, calc(100vw - 168px));
+        height:26px;
+        z-index:33;
+    }
+
+    .w6-survival-strip {
+        top:calc(156px + var(--safe-top, 0px));
+        left:calc(6px + var(--safe-left, 0px));
+        right:auto;
+        transform:none;
+        justify-content:flex-start;
+        max-width:calc(100vw - 144px);
+    }
+
     #app-container #top-right-bar {
         left:calc(4px + var(--safe-left, 0px));
         right:calc(4px + var(--safe-right, 0px));
@@ -436,7 +454,7 @@ dialog.yasd-modal-dialog,
 
     #app-container #char-panel:not(.handheld-char-expanded) .vitals-vials-row {
         display:grid;
-        grid-template-columns:1fr 1fr;
+        grid-template-columns:repeat(auto-fit, minmax(0, 1fr));
         gap:4px;
     }
 
@@ -447,9 +465,14 @@ dialog.yasd-modal-dialog,
         margin:0;
     }
 
+    #app-container #char-panel:not(.handheld-char-expanded) .gauge-header {
+        justify-content:center!important;
+        padding:0 4px!important;
+    }
+
     #app-container #char-panel:not(.handheld-char-expanded) #hp-label,
     #app-container #char-panel:not(.handheld-char-expanded) #sp-label {
-        display:none;
+        display:none!important;
     }
 
     /* Compact Top-Right Minimap */
@@ -489,7 +512,7 @@ dialog.yasd-modal-dialog,
         width:auto;
         max-width:none;
         display:grid;
-        grid-template-columns:repeat(4, minmax(0, 1fr));
+        grid-template-columns:repeat(3, minmax(0, 1fr));
         gap:5px;
         padding:5px;
         z-index:35;

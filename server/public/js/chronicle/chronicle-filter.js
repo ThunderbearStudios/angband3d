@@ -925,6 +925,15 @@ class ChronicleFilter {
                 }
             }
 
+            if (this.realm === 'ryod' && /^(?:📜\s*\[LORE\]|🔓\s*\[TRUE NAME\]|🗣️|⚖️\s*\[|🌑\s*\[)/.test(msg)) {
+                this.eventQueue.push({
+                    type: 'RYOD_STORY_BEAT',
+                    priority: /^🔓|^🗣️|^🌑/.test(msg) ? 'critical' : 'high',
+                    isChapter: /^🔓|^🌑/.test(msg),
+                    data: { message: msg, depth }
+                });
+            }
+
             // 9. Detect creature interactions and assaults on the player
             if (!msg.startsWith('You ') && !msg.startsWith('Your ') && !mHitMatch && !msg.includes('misses you')) {
                 // Begging (Beggars, urchins, outcasts)

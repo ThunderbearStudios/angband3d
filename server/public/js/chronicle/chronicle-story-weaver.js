@@ -125,6 +125,21 @@
     function resolveMythicAct(depth = 0, realm = 'angband') {
         const d = Math.max(0, Number(depth) || 0);
         const r = String(realm || 'angband').toLowerCase();
+        if (r === 'ryod' && typeof window !== 'undefined' && window.__activeRyodBlueprint) {
+            const bp = window.__activeRyodBlueprint;
+            const gd = Math.max(5, Number(bp.goalDepth) || 12);
+            const idx = d <= 0 ? 0 : Math.min(4, Math.max(0, Math.floor(((d - 1) / gd) * 5)));
+            const base = MYTHIC_ACTS[idx] || MYTHIC_ACTS[0];
+            const sbAct = (bp.storyBible && Array.isArray(bp.storyBible.acts) && bp.storyBible.acts[idx]) || null;
+            if (sbAct && sbAct.title) {
+                return {
+                    ...base,
+                    title: `Act ${sbAct.act || base.act}: ${sbAct.title}`,
+                    narrativeLens: sbAct.omen || sbAct.subtitle || base.narrativeLens
+                };
+            }
+            return base;
+        }
         let ryodScale = 1.0;
         if (r === 'ryod' && typeof window !== 'undefined' && window.__activeRyodBlueprint && window.__activeRyodBlueprint.goalDepth) {
             ryodScale = 90 / Math.max(5, Number(window.__activeRyodBlueprint.goalDepth) || 12);

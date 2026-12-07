@@ -51,6 +51,13 @@
             if (p.virtue || p.karma !== undefined) badges.push({ k: 'karma', label: String(p.virtue || `Karma ${p.karma}`), tone: 'info' });
             if (p.mimic_form || p.shape) badges.push({ k: 'form', label: String(p.mimic_form || p.shape), tone: 'arc' });
         } else if (r === 'ryod') {
+            const rs = frame.ryodStory;
+            if (rs) {
+                badges.push({ k: 'ryod_act', label: `📖 Act ${rs.actRoman || 'I'}`, tone: 'arc', codex: true });
+                const tc = Array.isArray(rs.discoveredTablets) ? rs.discoveredTablets.length : 0;
+                badges.push({ k: 'ryod_lore', label: `📜 Lore ${tc}/${rs.totalTablets || 6}`, tone: tc >= 3 ? 'ok' : 'info', codex: true });
+                if (rs.trueNameUnlocked && !rs.trueNameInvoked) badges.push({ k: 'ryod_tn', label: '🗣️ True Name [N]', tone: 'arc', codex: true });
+            }
             if (p.floor_curse || p.curse) badges.push({ k: 'curse', label: String(p.floor_curse || p.curse), tone: 'warn' });
         } else if (r === 'brogue') {
             const lit = p.light !== undefined ? p.light : p.cur_light;
@@ -82,6 +89,10 @@
         const el = ensureMountEl();
         if (!el) return null;
         const inPlay = Boolean(frame && frame.phase === 'play' && !(frame.ui && frame.ui.overlay > 0));
+        const rLower = String(realm || (frame && (frame.realm || frame.player?.realm)) || '').toLowerCase();
+        if (rLower === 'ryod' && root && root.RyodStoryUI && typeof root.RyodStoryUI.onFrame === 'function') {
+            root.RyodStoryUI.onFrame(frame);
+        }
         if (!inPlay) {
             if (_lastSig !== 'hidden') {
                 _lastSig = 'hidden';
@@ -100,6 +111,13 @@
             const span = document.createElement('span');
             span.className = `w6-surv-badge tone-${b.tone}`;
             span.textContent = b.label;
+            if (b.codex) {
+                span.style.cursor = 'pointer';
+                span.title = 'Open Campaign Codex [~]';
+                span.addEventListener('click', () => {
+                    if (root && root.RyodStoryUI && typeof root.RyodStoryUI.openCodex === 'function') root.RyodStoryUI.openCodex();
+                });
+            }
             el.appendChild(span);
         }
         return badges;

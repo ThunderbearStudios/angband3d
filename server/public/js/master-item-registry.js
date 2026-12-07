@@ -515,7 +515,7 @@
         if (/\b(flail|two-handed flail|spiked flail|dire flail|ball-and-chain|iron chain)\b/i.test(lower)) {
             return { floorKey: 'item_flail', heldKey: 'item_flail', category: 'weapon', subType: 'flail' };
         }
-        if (/\b(morning star|morningstar|nunchaku|aklys|jo staff)\b/i.test(lower)) {
+        if (/\b(morning star|morningstar|evening star|eveningstar|nunchaku|aklys|jo staff)\b/i.test(lower)) {
             return { floorKey: 'item_morningstar', heldKey: 'item_morningstar', category: 'weapon', subType: 'morningstar' };
         }
         if (/\b(club|cudgel|greatclub|giant club|giant spiked club|shillelagh|boomerang)\b/i.test(lower)) {
@@ -757,7 +757,7 @@
             const HELD_TO_VIEWMODEL = {
                 ph_katana: 'katana',
                 ph_dagger: 'dagger',
-                ph_estoc: 'sword',
+                ph_estoc: 'estoc',
                 ph_saber: 'saber',
                 item_goblin_sword: 'saber',
                 item_greatsword: 'claymore',

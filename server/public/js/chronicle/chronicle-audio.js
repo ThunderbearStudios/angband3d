@@ -151,6 +151,22 @@ class ChronicleAudioRouter {
         this.narratorVoice = defaults[this.activeRealm] || 'Enceladus';
     }
 
+    getRyodEdgeVoiceHint(tradition) {
+        const key = String(tradition || 'westmarch').toLowerCase();
+        const MAP = {
+            noldor: 'en-GB-RyanNeural',
+            beleriand: 'en-GB-RyanNeural',
+            khazad: 'en-GB-ThomasNeural',
+            delphic: 'en-GB-SoniaNeural',
+            easternmythos: 'en-GB-RyanNeural',
+            amber: 'en-GB-LibbyNeural',
+            zot: 'en-GB-ThomasNeural',
+            bioluminescent: 'en-GB-MaisieNeural',
+            westmarch: 'en-GB-RyanNeural'
+        };
+        return MAP[key] || 'en-GB-RyanNeural';
+    }
+
     get isStaging() {
         return Boolean(this._activeStaging && !this._activeStaging.aborted);
     }
