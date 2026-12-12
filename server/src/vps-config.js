@@ -5,6 +5,10 @@
  * Centralized ResonantOVH vs Cloud Run capacity, cache, timeout, and bounded AI pool settings.
  */
 
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
 const DEPLOY_TARGET = String(
     process.env.DEPLOY_TARGET || (process.env.K_SERVICE ? 'cloudrun' : 'local')
 ).toLowerCase().trim() || 'local';
@@ -65,6 +69,24 @@ function createBoundedPool(maxConcurrency = LOCAL_AI_MAX_CONCURRENCY) {
     };
 }
 
+function prepareEngineCwd(realm, engineDir, sessionId) {
+    if (realm !== 'hengband' || !sessionId) return engineDir;
+    const dir = path.join(os.tmpdir(), `yasd-heng-${String(sessionId).replace(/[^a-zA-Z0-9_-]/g, '')}`);
+    try {
+        fs.mkdirSync(dir, { recursive: true });
+        return dir;
+    } catch (_) {
+        return engineDir;
+    }
+}
+
+function cleanupEngineCwd(cwdDir, engineDir) {
+    if (!cwdDir || cwdDir === engineDir) return;
+    const base = path.basename(cwdDir);
+    if (!base.startsWith('yasd-heng-')) return;
+    fs.promises.rm(cwdDir, { recursive: true, force: true }).catch(() => {});
+}
+
 module.exports = {
     DEPLOY_TARGET,
     IS_OVH,
@@ -81,5 +103,7 @@ module.exports = {
     DB_DIR,
     NVME_CACHE_MAX_BYTES,
     LOCAL_AI_MAX_CONCURRENCY,
-    createBoundedPool
+    createBoundedPool,
+    prepareEngineCwd,
+    cleanupEngineCwd
 };

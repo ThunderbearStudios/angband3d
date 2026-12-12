@@ -96,4 +96,23 @@ assert.ok(
 );
 console.log('  ✓ Contract 4: L9 ribbon translateName verified\n');
 
-console.log('=== All WS3.4 Wiring & Defect Contracts Passed! ===');
+// --- Contract 5: Hengband QuickBirth name-input latch, edit-mode escape, stall watchdog & writable cwd ---
+console.log('Contract 5: Hengband QuickBirth 44%-stall & writable cwd guards');
+assert.ok(appSrc.includes('quickBirthNameSent'), 'Contract 5.1 failed: app.js must track one-shot quickBirthNameSent');
+assert.ok(appSrc.includes('quickBirthIgnoreUntilSeq = frame.seq + sentKeys'), 'Contract 5.2 failed: app.js must gate frames during multi-key name rewrite');
+assert.ok(appSrc.includes("screenText.includes('編集モード')") && appSrc.includes("network.sendKey('escape')"), 'Contract 5.3 failed: app.js must exit history edit mode cleanly with escape');
+assert.ok(appSrc.includes('元素系統') && appSrc.includes('体格/地位の最小値/最大値'), 'Contract 5.4 failed: app.js must handle Hengband Elementalist and attribute limit prompts');
+assert.ok(appSrc.includes('quickBirthStallTimer'), 'Contract 5.5 failed: app.js must guard setup stalls with quickBirthStallTimer');
+assert.ok(appSrc.includes('quickBirthStatsLowered') && appSrc.includes("'n', '2'"), 'Contract 5.5b failed: app.js must lower Hengband autoroller stat minimums before escape');
+
+const osMod = require('os');
+const vpsConfig = require('../server/src/vps-config.js');
+const sessCwd = vpsConfig.prepareEngineCwd('hengband', '/ro/dir', 'test-heng-cwd-1');
+assert.ok(sessCwd !== '/ro/dir' && sessCwd.startsWith(osMod.tmpdir()) && fs.existsSync(sessCwd), `Contract 5.6 failed: Hengband needs writable temp cwd, got "${sessCwd}"`);
+assert.strictEqual(vpsConfig.prepareEngineCwd('angband', '/ro/dir', 'test-heng-cwd-1'), '/ro/dir', 'Contract 5.7 failed: non-Hengband realms must keep default cwd');
+vpsConfig.cleanupEngineCwd(sessCwd, '/ro/dir');
+setTimeout(() => {
+    assert.ok(!fs.existsSync(sessCwd), `Contract 5.8 failed: cleanupEngineCwd must remove "${sessCwd}"`);
+    console.log('  ✓ Contract 5: Hengband QuickBirth & writable cwd contracts verified\n');
+    console.log('=== All WS3.4 Wiring & Defect Contracts Passed! ===');
+}, 60);

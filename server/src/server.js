@@ -3338,6 +3338,7 @@ function gracefulSessionSaveAndExit(sessionId, byeMessage = null, packetType = '
                 child.kill();
                 setTimeout(() => { try { if (session.child && session.child.exitCode === null) session.child.kill('SIGKILL'); } catch (_) {} }, 1000).unref();
                 cleanupUnstartedSaveArtifacts(session);
+        vpsConfig.cleanupEngineCwd(session.spawnCwd, session.engineDir);
                 invalidateSavesCache(session.realm, session.save);
             } else if (!session.isDead && session.phase === 'play' && child.stdin && child.stdin.writable) {
                 console.log(`[Session] Saving authoritative state for session ${sessionId}...`);
@@ -3902,7 +3903,7 @@ async function spawnGameSession(ws, request) {
         } catch (_) {}
     }
 
-    const engineDir = engineInfo.cwd;
+    const engineDir = engineInfo.cwd, spawnCwd = vpsConfig.prepareEngineCwd(realm, engineDir, sessionId);
 
     // If starting a fresh character, purge any stale panic save files so the engine starts cleanly without prompts
     if (isNew) {
@@ -3962,7 +3963,7 @@ async function spawnGameSession(ws, request) {
             const spawnExe = isNodeBridge ? process.execPath : engineInfo.exe;
             const spawnArgs = isNodeBridge ? [engineInfo.exe, ...args] : args;
             child = spawn(spawnExe, spawnArgs, {
-                cwd: engineDir,
+                cwd: spawnCwd,
                 env: childEnv,
                 stdio: ['pipe', 'pipe', 'pipe']
             });
@@ -3980,9 +3981,8 @@ async function spawnGameSession(ws, request) {
 
     if (!child || spawnError) {
         console.error(`[Session Spawn Failed] Unable to spawn engine "${engineInfo.exe}": ${spawnError?.message}`);
-        if (stageDir) {
-            fs.promises.rm(stageDir, { recursive: true, force: true }).catch(() => {});
-        }
+        if (stageDir) fs.promises.rm(stageDir, { recursive: true, force: true }).catch(() => {});
+        vpsConfig.cleanupEngineCwd(spawnCwd, engineDir);
         try {
             ws.send(JSON.stringify({
                 t: 'error',
@@ -4004,7 +4004,7 @@ async function spawnGameSession(ws, request) {
         savePath,
         persistentSaveDir,
         persistentSavePath: savePath,
-        stageDir,
+        stageDir, spawnCwd, engineDir,
         stageMirrorTimer: null,
         realm,
         engineInfo,
@@ -4199,6 +4199,7 @@ async function spawnGameSession(ws, request) {
             }
         }
         cleanupUnstartedSaveArtifacts(session);
+        vpsConfig.cleanupEngineCwd(session.spawnCwd, session.engineDir);
         if (session.ws && session.ws.readyState === 1) {
             session.ws.send(JSON.stringify({ t: 'bye', detail: err.message }));
             session.ws.close();
@@ -4227,6 +4228,7 @@ async function spawnGameSession(ws, request) {
             }
         }
         cleanupUnstartedSaveArtifacts(session);
+        vpsConfig.cleanupEngineCwd(session.spawnCwd, session.engineDir);
         invalidateSavesCache(session.realm, session.save);
         if (session.ws && session.ws.readyState === 1) {
             session.ws.send(JSON.stringify({ t: 'bye', detail: `process exited with code ${code}` }));

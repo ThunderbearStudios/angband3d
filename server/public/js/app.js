@@ -540,6 +540,41 @@ function __initApp() {
     let silqStatAllocated = false;
     let silqSkillAllocated = false;
     let silqNameSent = false;
+    let quickBirthNameSent = false;
+    let quickBirthStatsLowered = false;
+    let lastQuickBirthFrameSeq = -1;
+    const rawTermText = (f) => (f && f.term && f.term.rows ? f.term.rows.map(r => r.g || '').join('\n') : '');
+    let quickBirthStallTimer = null;
+    let quickBirthIdleNudges = 0;
+    let lastSetupStallSig = '';
+    const clearQuickBirthStallTimer = () => {
+        if (quickBirthStallTimer) { clearTimeout(quickBirthStallTimer); quickBirthStallTimer = null; }
+        quickBirthIdleNudges = 0;
+        lastSetupStallSig = '';
+    };
+    const armQuickBirthStallTimer = () => {
+        if (quickBirthStallTimer) clearTimeout(quickBirthStallTimer);
+        quickBirthStallTimer = setTimeout(() => {
+            quickBirthStallTimer = null;
+            if (appState !== 'game' || currentPhase === 'play' || (!quickBirthActive && !birthConfirming)) return;
+            const lf = lastFrame;
+            const s = rawTermText(lf).toLowerCase();
+            if (quickBirthIdleNudges < 3 && network && typeof network.sendKey === 'function') {
+                quickBirthIdleNudges++;
+                let k = 'enter';
+                if (/編集モード|edit mode|初期オプション|最低限|set minimum/.test(s)) k = 'escape';
+                else if (/\[y\/n\]|\(y\/n\)|よろしいですか/.test(s)) k = 'y';
+                else if ((lf && lf.ui && lf.ui.more) || /-more-|-続く-|何かキー/.test(s)) k = 'space';
+                network.sendKey(k);
+                armQuickBirthStallTimer();
+            } else {
+                cancelQuickBirth();
+                setLoadingCurtain(false);
+                forceTerminal = true;
+                updateViewMode(lf);
+            }
+        }, 5000);
+    };
     let quickBirthIgnoreUntilSeq = 0;
     let quickBirthIgnoreExpiresAt = 0;
     let fcbRaceDone = false;
@@ -558,6 +593,10 @@ function __initApp() {
         silqStatAllocated = false;
         silqSkillAllocated = false;
         silqNameSent = false;
+        quickBirthNameSent = false;
+        quickBirthStatsLowered = false;
+        lastQuickBirthFrameSeq = -1;
+        clearQuickBirthStallTimer();
         quickBirthIgnoreUntilSeq = 0;
         quickBirthIgnoreExpiresAt = 0;
         fcbRaceDone = false;
@@ -574,11 +613,10 @@ function __initApp() {
             window.BirthReview.resetBanner();
         }
         birthConfirming = true;
-        lastBirthConfirmSig = (lastFrame && lastFrame.term && lastFrame.term.rows)
-            ? lastFrame.term.rows.map(r => r.g || '').join('\n').trim()
-            : '';
+        lastBirthConfirmSig = rawTermText(lastFrame).trim();
         setLoadingCurtain(true, 'Loading High-Res Stone & Dungeon Textures...', 34);
         network.sendKey('enter');
+        armQuickBirthStallTimer();
     };
 
     const finalizeHeroBirth = () => {
@@ -676,7 +714,7 @@ function __initApp() {
 
     function stepQuickBirth(frame) {
         if (!quickBirthActive || !frame) return;
-        const rawText = (frame.term && frame.term.rows ? frame.term.rows.map(r => r.g || '').join('\n') : '');
+        const rawText = rawTermText(frame);
         const decodedText = decodeHengbandText(rawText);
         const screenText = (rawText + '\n' + decodedText).toLowerCase();
         const hasMore = screenText.includes('-more-') || screenText.includes('-続く-') || (frame.ui && frame.ui.more);
@@ -685,6 +723,12 @@ function __initApp() {
         if (frame.phase === 'play' && frame.map && frame.player && !hasMore) {
             finalizeHeroBirth();
             return;
+        }
+        if (typeof frame.seq === 'number' && frame.seq === lastQuickBirthFrameSeq) {
+            return;
+        }
+        if (typeof frame.seq === 'number') {
+            lastQuickBirthFrameSeq = frame.seq;
         }
         if (quickBirthIgnoreUntilSeq > 0) {
             if (Date.now() <= quickBirthIgnoreExpiresAt && (typeof frame.seq !== 'number' || frame.seq < quickBirthIgnoreUntilSeq)) {
@@ -774,8 +818,23 @@ function __initApp() {
             network.sendKey('escape');
             return;
         }
-        // 4. Hengband Stat Roller: 'escape' on minimum stats accepts class-optimal defaults in 1 step; 'enter' on stat decide
+        // 4. Hengband Stat Roller & Attribute Limits: lower stat_limit[0..5] to 3 via n/2 before escape so exe_auto_roller never spins 1/14M rolls
         if (screenText.includes('set minimum stats') || screenText.includes('enter for goto next') || screenText.includes('最低限得たい能力値')) {
+            if (!quickBirthStatsLowered) {
+                quickBirthStatsLowered = true;
+                const keys = ['n', '2', 'n', '2', 'n', '2', 'n', '2', 'n', '2', 'n', '2', 'escape'];
+                for (const k of keys) network.sendKey(k);
+                if (typeof frame.seq === 'number') {
+                    quickBirthIgnoreUntilSeq = frame.seq + keys.length;
+                    quickBirthIgnoreExpiresAt = Date.now() + Math.max(3500, keys.length * 250);
+                }
+            } else {
+                network.sendKey('escape');
+            }
+            return;
+        }
+        if (screenText.includes('体格/地位の最小値/最大値') || screenText.includes('set minimum/maximum attribute') ||
+            screenText.includes('escで停止') || screenText.includes('hit esc to stop')) {
             network.sendKey('escape');
             return;
         }
@@ -783,9 +842,10 @@ function __initApp() {
             network.sendKey('enter');
             return;
         }
-        // 5. Hengband Realm Selection (for spellcasting classes) -> use '*' when random offered or clamp to (a-X)
+        // 5. Hengband Realm Selection (for spellcasting & Elementalist classes) -> use '*' when random offered or clamp to (a-X)
         if (screenText.includes('choose a realm') || screenText.includes('choose realm') || screenText.includes('realm 1:') ||
-            screenText.includes('魔法領域') || screenText.includes('領域を選んで')) {
+            screenText.includes('魔法領域') || screenText.includes('領域を選んで') ||
+            screenText.includes('元素系統') || screenText.includes('system of element')) {
             if (rawText.includes('*)') || screenText.includes('*)')) {
                 network.sendKey('*');
             } else {
@@ -940,17 +1000,39 @@ function __initApp() {
             const desiredName = (network && network.currentChar && network.currentChar !== 'Adventurer' && !/_[A-Z]{3,5}_\d{4}/.test(network.currentChar))
                 ? formatDisplayHeroName(network.currentChar)
                 : '';
-            if (desiredName && (!rawText.toLowerCase().includes(desiredName.toLowerCase()) || /_[a-z]{3,5}_\d{4}/i.test(rawText))) {
-                if (activeRealm !== 'silq') network.sendKey('C-u');
-                for (let i = 0; i < 36; i++) network.sendKey('backspace');
-                for (const ch of desiredName) network.sendKey(ch);
+            if (!quickBirthNameSent) {
+                quickBirthNameSent = true;
+                let sentKeys = 0;
+                const needsRewrite = Boolean(desiredName && (!rawText.toLowerCase().includes(desiredName.toLowerCase()) || /_[a-z]{3,5}_\d{4}/i.test(rawText)));
+                if (needsRewrite) {
+                    if (activeRealm === 'hengband') {
+                        // Hengband askfor() starts in TERM_YELLOW mode: first printable ASCII char auto-clears initial_value (asking-player.cpp:141-144).
+                        const safeName = desiredName.replace(/[^\x20-\x7e]/g, '').slice(0, 15) || 'Hero';
+                        for (const ch of safeName) { network.sendKey(ch); sentKeys++; }
+                    } else {
+                        if (activeRealm !== 'silq') { network.sendKey('C-u'); sentKeys++; }
+                        for (let i = 0; i < 36; i++) { network.sendKey('backspace'); sentKeys++; }
+                        for (const ch of desiredName) { network.sendKey(ch); sentKeys++; }
+                    }
+                }
+                network.sendKey('enter');
+                sentKeys++;
+                if (typeof frame.seq === 'number' && sentKeys > 1) {
+                    quickBirthIgnoreUntilSeq = frame.seq + sentKeys;
+                    quickBirthIgnoreExpiresAt = Date.now() + Math.max(3000, sentKeys * 250);
+                }
+            } else {
+                network.sendKey('enter');
             }
-            network.sendKey('enter');
             return;
         }
         // 11. Post-review background edit & embark screens (Hengband / Sil-Q / Vanilla)
+        if (screenText.includes('編集モード') || screenText.includes('character background - edit mode')) {
+            network.sendKey('escape');
+            return;
+        }
         if (screenText.includes('character background') || screenText.includes('cursor key for move, enter for end') ||
-            screenText.includes('生い立ち') || screenText.includes('編集モード') || screenText.includes('編集済み')) {
+            screenText.includes('生い立ち') || screenText.includes('編集済み')) {
             network.sendKey('enter');
             return;
         }
@@ -3825,6 +3907,7 @@ function __initApp() {
                 }, 6500);
             }
         } else {
+            clearQuickBirthStallTimer();
             clearSceneAssetGateState();
             window.gameSceneAssetsLoading = false;
             if (loadingCancelTimer) {
@@ -7837,9 +7920,18 @@ function __initApp() {
             if (currentPhase !== 'play') {
                 if (quickBirthActive || birthConfirming) {
                     setLoadingCurtain(true, 'Forging Hero & Entering Realm...', 32);
+                    const setupSig = rawTermText(frame).trim();
+                    if (setupSig && setupSig !== lastSetupStallSig) {
+                        lastSetupStallSig = setupSig;
+                        quickBirthIdleNudges = 0;
+                    }
+                    armQuickBirthStallTimer();
                 } else {
+                    clearQuickBirthStallTimer();
                     setLoadingCurtain(false);
                 }
+            } else {
+                clearQuickBirthStallTimer();
             }
             let isFirstPlayTransition = false;
             let isDepthChangedTransition = false;
@@ -7893,18 +7985,24 @@ function __initApp() {
                 stepQuickBirth(frame);
             } else if (birthConfirming) {
                 if (frame.phase === 'play' && frame.map && frame.player) {
-                    const rawScreenText = (frame.term && frame.term.rows ? frame.term.rows.map(r => r.g || '').join('\n') : '');
+                    const rawScreenText = rawTermText(frame);
                     if (/\|\s*>\s*(?:Song\/Special|Action|Item|Equi|Info|Save)/i.test(rawScreenText) || (frame.ui && frame.ui.overlay > 0)) {
                         network.sendKey('escape');
                     }
                     finalizeHeroBirth();
                 } else {
-                    const rawScreenText = (frame.term && frame.term.rows ? frame.term.rows.map(r => r.g || '').join('\n') : '');
+                    const rawScreenText = rawTermText(frame);
                     const decodedScreenText = decodeHengbandText(rawScreenText);
                     const screenText = (rawScreenText + '\n' + decodedScreenText).toLowerCase();
                     const sig = rawScreenText.trim();
                     if (sig !== lastBirthConfirmSig) {
-                        if (screenText.includes('[y/n]') || screenText.includes('(y/n)') ||
+                        if (screenText.includes('編集モード') || screenText.includes('character background - edit mode')) {
+                            lastBirthConfirmSig = sig;
+                            network.sendKey('escape');
+                        } else if ((frame.ui && frame.ui.more) || screenText.includes('-more-') || screenText.includes('-続く-') || screenText.includes('何かキーを押して')) {
+                            lastBirthConfirmSig = sig;
+                            network.sendKey('space');
+                        } else if (screenText.includes('[y/n]') || screenText.includes('(y/n)') ||
                             screenText.includes('よろしいですか') || screenText.includes('冒険に出ますか') ||
                             screenText.includes('決定しますか') || screenText.includes('この数値に決定')) {
                             lastBirthConfirmSig = sig;
