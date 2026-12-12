@@ -1,10 +1,10 @@
 {
   "sourceFilesCount": 2026,
-  "rawPairsCount": 9639,
+  "rawPairsCount": 10511,
   "skippedNonLiteral": 274,
-  "templatesCount": 7487,
-  "bucketsCount": 2375,
+  "templatesCount": 8080,
+  "bucketsCount": 2636,
   "namesCount": 2788,
-  "conflictsCount": 343,
+  "conflictsCount": 376,
   "generatedAt": "2026-10-11T00:00:00Z"
 }

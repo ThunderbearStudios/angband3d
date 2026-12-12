@@ -552,6 +552,7 @@ class WebHUD {
             }
         } else {
             textEl.title = '';
+            if (textEl.textContent === 'Entering the realm...' || textEl.textContent === '領域へ入場中...') textEl.textContent = (this.messageHistory && this.messageHistory.length) ? this.messageHistory[this.messageHistory.length - 1].text : '';
         }
     }
 
@@ -875,14 +876,10 @@ class WebHUD {
         }
         const monsters = Array.isArray(frame.monsters) ? frame.monsters : [];
         const mon = monsters.find(m => m && m.visible !== false && m.x === mx && m.y === my);
-        if (mon) {
-            return `⚔ ${mon.name || 'Creature'} (${mx},${my})`;
-        }
+        if (mon) { const mn = (frame.realm === 'hengband' && window.getLocalizedMonsterName) ? window.getLocalizedMonsterName(mon.name, 'hengband', window.__langMode || 'en') : mon.name; return `⚔ ${mn || 'Creature'} (${mx},${my})`; }
         const items = Array.isArray(frame.items) ? frame.items : [];
         const item = items.find(it => it && it.x === mx && it.y === my);
-        if (item) {
-            return `💎 ${item.name || 'Item'} (${mx},${my})`;
-        }
+        if (item) { const itn = (frame.realm === 'hengband' && window.getLocalizedItemName) ? window.getLocalizedItemName(item.name, 'hengband', window.__langMode || 'en') : item.name; return `💎 ${itn || 'Item'} (${mx},${my})`; }
         const row = map.rows && map.rows[my];
         if (!row || !row.g || mx >= row.g.length) return '';
         const flag = (row.l && mx < row.l.length) ? (parseInt(row.l[mx], 16) || 0) : 0;
@@ -2484,7 +2481,9 @@ class WebHUD {
                 const turn = String(this.currentTurn || 0);
                 const eqCount = (player.equipment && Array.isArray(player.equipment)) ? String(player.equipment.length) : (player.equip_count !== undefined ? String(player.equip_count) : (player.equip ? String(Object.keys(player.equip).length) : '--'));
                 const pkCount = (player.inventory && Array.isArray(player.inventory)) ? String(player.inventory.length) : (player.inven_count !== undefined ? String(player.inven_count) : (player.inven ? String(Object.keys(player.inven).length) : '--'));
-                const weap = _hudItemStr(player.weapon_item) || 'Bare Hands';
+                const rawWeapExt = _hudItemStr(player.weapon_item);
+                const extLang = (typeof window !== 'undefined' && window.__langMode) || 'en';
+                const weap = rawWeapExt ? ((realm === 'hengband' && typeof window !== 'undefined' && window.HengTranslate) ? window.HengTranslate.translateName(rawWeapExt, 1, extLang) : rawWeapExt) : 'Bare Hands';
                 const light = _hudItemStr(player.light_item) || (player.cur_light > 0 ? `Light +${player.cur_light}` : (player.light > 0 ? `Light +${player.light}` : 'Daylight / Dark'));
                 const fmtSigned = (v) => { const n = Number(v) || 0; return n >= 0 ? `+${n}` : `${n}`; };
                 const pairs = [['Max Depth', maxD], ['Speed', spd], ['Turn', turn]];
@@ -2517,7 +2516,7 @@ class WebHUD {
                     pairs.push(['Nutrition', `${Math.round(((player.nutrition ?? 1300) / (player.nutrition_max || 1300)) * 100)}%`]);
                 }
                 pairs.push(['Equip Count', eqCount], ['Pack Count', pkCount], ['Weapon', weap]);
-                const sig = `std:${realm}:${pairs.map(([k, v]) => `${k}=${v}`).join('|')}`;
+                const sig = `std:${realm}:${extLang}:${pairs.map(([k, v]) => `${k}=${v}`).join('|')}`;
                 reconcileDrawerGrid(sig, pairs);
             }
         }

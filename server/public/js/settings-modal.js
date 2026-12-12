@@ -75,6 +75,8 @@
             '    <label class="yasd-set-row yasd-set-check"><span>Camera-Relative Vi-Keys (HJKL / YUBN) [Alt+V]</span><input type="checkbox" id="yasd-set-vikeys"></label>',
             '    <label class="yasd-set-row yasd-set-check"><span>Auto-Pick Up Clicked Items (Global)</span><input type="checkbox" id="yasd-set-click-pickup" checked></label>',
             '    <label class="yasd-set-row yasd-set-check"><span>Subterranean Room-Tone Ambience</span><input type="checkbox" id="yasd-set-roomtone" checked></label>',
+            '    <label class="yasd-set-row yasd-set-heng-only"><span>Hengband Language [Alt+L]</span><select id="yasd-set-heng-lang"><option value="en">English (Localized)</option><option value="bilingual">Bilingual Study (EN + 日本語)</option><option value="jp">日本語 (Native Kanji)</option></select></label>',
+            '    <label class="yasd-set-row yasd-set-heng-only"><span>Hengband Narrator Voice</span><select id="yasd-set-narrator-lang"><option value="auto">Auto (Follow Language)</option><option value="en">English Chronicler</option><option value="jp">Japanese Chronicler (日本語)</option></select></label>',
             '    <label class="yasd-set-row yasd-set-check"><span>Reduced Motion &amp; Transitions</span><input type="checkbox" id="yasd-set-motion"></label>',
             '  </div>',
             '  <div class="yasd-settings-ftr">',
@@ -155,6 +157,20 @@
             }
         });
         dlg.querySelector('#yasd-set-crt-optics')?.addEventListener('change', (e) => applyCrtOptics(Boolean(e.target.checked)));
+        dlg.querySelector('#yasd-set-heng-lang')?.addEventListener('change', (e) => {
+            const val = e.target.value || 'en';
+            if (window.__app && typeof window.__app.setLanguageMode === 'function') {
+                window.__app.setLanguageMode(val, { allowAnyRealm: true });
+            } else if (window.LocaleSpine && typeof window.LocaleSpine.setMode === 'function') {
+                window.LocaleSpine.setMode(val, { realm: 'hengband', forcePersist: true });
+            }
+        });
+        dlg.querySelector('#yasd-set-narrator-lang')?.addEventListener('change', (e) => {
+            const val = e.target.value || 'auto';
+            if (window.LocaleSpine && typeof window.LocaleSpine.setNarratorOverride === 'function') {
+                window.LocaleSpine.setNarratorOverride(val === 'auto' ? null : val);
+            }
+        });
         dlg.querySelector('#yasd-set-motion')?.addEventListener('change', (e) => applyReducedMotion(Boolean(e.target.checked)));
 
         return dlg;
@@ -199,6 +215,28 @@
             let crtOn = true;
             try { crtOn = localStorage.getItem('yasd3d_crt_optics') !== 'off'; } catch (_) {}
             crtEl.checked = crtOn;
+        }
+        const activeR = (window.__app && typeof window.__app.getActiveRealm === 'function' ? window.__app.getActiveRealm() : window.activeRealm) || 'angband';
+        const isHeng = activeR === 'hengband';
+        d.querySelectorAll('.yasd-set-heng-only').forEach((row) => {
+            row.style.display = isHeng ? '' : 'none';
+        });
+        const hlEl = d.querySelector('#yasd-set-heng-lang');
+        if (hlEl) {
+            let hl = 'en';
+            try {
+                hl = (window.__app && typeof window.__app.getLanguageMode === 'function' ? window.__app.getLanguageMode() : null) ||
+                    localStorage.getItem('angband3d_lang_mode') ||
+                    localStorage.getItem('hengband_lang') ||
+                    'en';
+            } catch (_) {}
+            hlEl.value = (hl === 'jp' || hl === 'bilingual') ? hl : 'en';
+        }
+        const nlEl = d.querySelector('#yasd-set-narrator-lang');
+        if (nlEl) {
+            let nl = 'auto';
+            try { nl = localStorage.getItem('angband3d_narrator_lang_override') || 'auto'; } catch (_) {}
+            nlEl.value = (nl === 'en' || nl === 'jp') ? nl : 'auto';
         }
         const moEl = d.querySelector('#yasd-set-motion'); if (moEl) moEl.checked = motion;
     }

@@ -25,15 +25,15 @@
     });
 
     const REALM_TOWN_SKIES = Object.freeze({
-        angband:        { horizon: 0xcbd8e6, zenith: 0x1d4a88, fog: 0xaec2d6, sun: 0xffe0aa, hemiSky: 0xd8ecff, hemiGround: 0x524436, fogDensity: 0.0038, moteColor: 0xffd599 },
-        silq:           { horizon: 0x9cb4cc, zenith: 0x183054, fog: 0x869fb8, sun: 0xe6f0ff, hemiSky: 0xd4e6fa, hemiGround: 0x384050, fogDensity: 0.0052, moteColor: 0xdbeafe },
-        hengband:       { horizon: 0xdec4c2, zenith: 0x1e3f7a, fog: 0xbcb6c8, sun: 0xffd29e, hemiSky: 0xffe4e4, hemiGround: 0x4c3c34, fogDensity: 0.0038, moteColor: 0xff9eb8 },
-        frogcomposband: { horizon: 0xbcd8ee, zenith: 0x1d5296, fog: 0x9ec0da, sun: 0xffe4b4, hemiSky: 0xdcf0ff, hemiGround: 0x404a34, fogDensity: 0.0036, moteColor: 0xf5d0fe },
-        nethack:        { horizon: 0xc8d8e4, zenith: 0x1e4a7e, fog: 0xa9c0d4, sun: 0xffe0aa, hemiSky: 0xdfeeff, hemiGround: 0x4a4234, fogDensity: 0.0040, moteColor: 0xfde68a },
-        dcss:           { horizon: 0xc4d4e4, zenith: 0x1e4476, fog: 0xa4bad0, sun: 0xffdda4, hemiSky: 0xe0ecff, hemiGround: 0x484034, fogDensity: 0.0040, moteColor: 0xfef08a },
-        brogue:         { horizon: 0xaad4cc, zenith: 0x18484f, fog: 0x8db6b2, sun: 0xffe6b6, hemiSky: 0xd8f4e2, hemiGround: 0x344634, fogDensity: 0.0046, moteColor: 0x7ef2d4 },
-        rogue:          { horizon: 0xcfd6e0, zenith: 0x20487a, fog: 0xb2bfd0, sun: 0xffdca0, hemiSky: 0xe6eeff, hemiGround: 0x4c4030, fogDensity: 0.0039, moteColor: 0xfcd34d },
-        ryod:           { horizon: 0xc8c4dc, zenith: 0x1e346e, fog: 0xaab0cc, sun: 0xffd4ae, hemiSky: 0xe6e0ff, hemiGround: 0x44364a, fogDensity: 0.0042, moteColor: 0xe9d5ff }
+        angband:        { horizon: 0xc2cfe0, zenith: 0x1b457d, fog: 0xa4b8ce, sun: 0xffdba4, hemiSky: 0xaec6e6, hemiGround: 0x2d3240, fogDensity: 0.0038, moteColor: 0xffd599, sunPos: [-24, 18, 22] },
+        silq:           { horizon: 0x94acc4, zenith: 0x162b4d, fog: 0x7e96b0, sun: 0xffcca0, hemiSky: 0xa4bcd8, hemiGround: 0x242c3c, fogDensity: 0.0052, moteColor: 0xdbeafe, sunPos: [-26, 17, 18] },
+        hengband:       { horizon: 0xd8bab8, zenith: 0x1c3a70, fog: 0xb0a9be, sun: 0xffc88a, hemiSky: 0xd8c2cc, hemiGround: 0x2f2834, fogDensity: 0.0038, moteColor: 0xff9eb8, sunPos: [24, 17, 20] },
+        frogcomposband: { horizon: 0xb2d0e6, zenith: 0x1a4b8a, fog: 0xa4bcc8, sun: 0xffe0a8, hemiSky: 0xb2d0eb, hemiGround: 0x2a3629, fogDensity: 0.0036, moteColor: 0xf5d0fe, sunPos: [-22, 19, 20] },
+        nethack:        { horizon: 0xbed0de, zenith: 0x1b4475, fog: 0xa0b7cc, sun: 0xffd6a5, hemiSky: 0xb4cbe6, hemiGround: 0x2e2d34, fogDensity: 0.0040, moteColor: 0xfde68a, sunPos: [-24, 18, 20] },
+        dcss:           { horizon: 0xbaccde, zenith: 0x1b3f6e, fog: 0x9ab0c8, sun: 0xffd6a5, hemiSky: 0xb0c6e2, hemiGround: 0x2d2c36, fogDensity: 0.0040, moteColor: 0xfef08a, sunPos: [-24, 18, 20] },
+        brogue:         { horizon: 0xa0cac2, zenith: 0x164248, fog: 0x82aca8, sun: 0xffe4b8, hemiSky: 0xa6d2be, hemiGround: 0x24342a, fogDensity: 0.0046, moteColor: 0x7ef2d4, sunPos: [-22, 18, 21] },
+        rogue:          { horizon: 0xc5ceda, zenith: 0x1d4270, fog: 0xa8b5c8, sun: 0xffcfa0, hemiSky: 0xb8c8e2, hemiGround: 0x302b28, fogDensity: 0.0039, moteColor: 0xfcd34d, sunPos: [-24, 18, 20] },
+        ryod:           { horizon: 0xc0bad6, zenith: 0x1a2f64, fog: 0xa0a6c4, sun: 0xffd0a0, hemiSky: 0xbeb8dc, hemiGround: 0x2b2438, fogDensity: 0.0042, moteColor: 0xe9d5ff, sunPos: [-23, 17, 22] }
     });
 
     const REALM_HEMI_PROFILES = Object.freeze({
@@ -77,9 +77,11 @@
             const isDiorama = Boolean(lf && lf._isMenuDiorama);
             const isDaylight = !isNight && !isDiorama;
             const skyProf = REALM_TOWN_SKIES[realm] || REALM_TOWN_SKIES.angband;
+            const isWilderness = outdoors && Boolean(d3d._outdoorLayerFlags && d3d._outdoorLayerFlags.grass);
             const skyColor = isDaylight ? skyProf.horizon : ((biome && biome.bgColor !== undefined) ? biome.bgColor : 0x121b2d);
             const fogColor = isDaylight ? skyProf.fog : ((biome && biome.fogColor !== undefined) ? biome.fogColor : 0x121b2d);
-            const density = isDaylight ? skyProf.fogDensity : ((biome && biome.fogDensity) ? biome.fogDensity : 0.012);
+            const baseDayDensity = isWilderness ? Math.max(skyProf.fogDensity, 0.0076) : skyProf.fogDensity;
+            const density = isDaylight ? baseDayDensity : ((biome && biome.fogDensity) ? biome.fogDensity : 0.012);
             if (d3d.scene.background) d3d.scene.background.setHex(skyColor);
             if (!(d3d.scene.fog instanceof THREE.FogExp2)) {
                 d3d.scene.fog = new THREE.FogExp2(fogColor, density);
@@ -88,9 +90,9 @@
                 d3d.scene.fog.density = density;
             }
             if (d3d.hemiLight) {
-                d3d.hemiLight.color.setHex(isDaylight ? skyProf.hemiSky : 0x687da6);
-                d3d.hemiLight.groundColor.setHex(isDaylight ? skyProf.hemiGround : 0x221914);
-                const hemiTarget = isDaylight ? 0.56 : 0.34;
+                d3d.hemiLight.color.setHex(isDaylight ? skyProf.hemiSky : 0x5c7098);
+                d3d.hemiLight.groundColor.setHex(isDaylight ? skyProf.hemiGround : 0x1e1820);
+                const hemiTarget = isDaylight ? 0.42 : 0.22;
                 if (window.Dungeon3DCompat) window.Dungeon3DCompat.setLightIntensity(d3d.hemiLight, 'hemi', hemiTarget);
                 else d3d.hemiLight.intensity = hemiTarget;
             }
@@ -386,6 +388,13 @@
         const depth = Number(d3d.lastDepth || 0);
         const realm = String(d3d.realm || 'angband').toLowerCase();
         if (depth <= 0) {
+            if (d3d._enableDynamicShadows && d3d._lastShadowSnap && d3d.camera && d3d.camera.position) {
+                const sd = Math.hypot(d3d.camera.position.x - d3d._lastShadowSnap.x, d3d.camera.position.z - d3d._lastShadowSnap.z);
+                if (sd <= 7.5) {
+                    d3d._lastShadowCamX = d3d.camera.position.x;
+                    d3d._lastShadowCamZ = d3d.camera.position.z;
+                }
+            }
             if (d3d._heightMistMesh) {
                 d3d._heightMistMesh.visible = false;
             }
@@ -419,6 +428,12 @@
                     u.uOpacity.value = 0.24;
                     u.uDriftSpeed.value = realm === 'silq' ? -0.10 : 0.09;
                 }
+            }
+            if (typeof root !== 'undefined' && root.Dungeon3DTown && typeof root.Dungeon3DTown.updateTownAmbientDetails === 'function') {
+                root.Dungeon3DTown.updateTownAmbientDetails(d3d, timeSec);
+            }
+            if (typeof root !== 'undefined' && root.Dungeon3DFoliage && typeof root.Dungeon3DFoliage.updateWind === 'function') {
+                root.Dungeon3DFoliage.updateWind(d3d, timeSec);
             }
         } else {
             const sys = ensureAmbientParticles(d3d);

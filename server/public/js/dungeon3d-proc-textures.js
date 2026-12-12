@@ -13,13 +13,12 @@ function procHash(x, y, seed = 0) {
     return (1.0 - val / 1073741824.0) * 0.5 + 0.5;
 }
 
-function procSmoothNoise(x, y, seed = 0) {
-    const x0 = Math.floor(x) | 0;
-    const y0 = Math.floor(y) | 0;
-    const x1 = (x0 + 1) | 0;
-    const y1 = (y0 + 1) | 0;
-    const fx = x - x0;
-    const fy = y - y0;
+function procSmoothNoise(x, y, seed = 0, p = 0) {
+    let x0 = Math.floor(x) | 0, y0 = Math.floor(y) | 0;
+    const fx = x - x0, fy = y - y0;
+    if (p > 0) { x0 = ((x0 % p) + p) % p; y0 = ((y0 % p) + p) % p; }
+    const x1 = p > 0 ? (x0 + 1) % p : (x0 + 1) | 0;
+    const y1 = p > 0 ? (y0 + 1) % p : (y0 + 1) | 0;
     const sx = fx * fx * (3.0 - 2.0 * fx);
     const sy = fy * fy * (3.0 - 2.0 * fy);
     const n00 = procHash(x0, y0, seed);
@@ -33,14 +32,14 @@ function procSmoothNoise(x, y, seed = 0) {
 
 let _inMicroSeed = false;
 
-function procFractalNoise(x, y, octaves = 3, seed = 0) {
+function procFractalNoise(x, y, octaves = 3, seed = 0, p = 0) {
     const effOctaves = (_inMicroSeed && octaves > 1) ? 1 : octaves;
     let value = 0;
     let amplitude = 0.5;
     let frequency = 1.0;
     let maxVal = 0;
     for (let i = 0; i < effOctaves; i++) {
-        value += procSmoothNoise(x * frequency, y * frequency, seed + i * 37) * amplitude;
+        value += procSmoothNoise(x * frequency, y * frequency, seed + i * 37, p ? (p * frequency) | 0 : 0) * amplitude;
         maxVal += amplitude;
         frequency *= 2.0;
         amplitude *= 0.5;
@@ -373,7 +372,7 @@ function procCreateContextualWallTexture(theme, size = 512) {
     const wallBase = theme.wallBase || [0.42, 0.43, 0.46];
     const wallMortar = theme.wallMortar || [0.08, 0.08, 0.10];
     const gScale = theme.grainScale || 1.0;
-    const chiselScale = theme.chisel || 0.06;
+    const chiselScale = theme.chisel || 0.06, inv = 1 / size, p20 = Math.max(4, Math.round(20 * gScale)), p82 = Math.max(8, Math.round(82 * gScale));
 
     return procCreateTexture(size, (x, y) => {
         const row = Math.floor(y / rowHeight);
@@ -393,12 +392,12 @@ function procCreateContextualWallTexture(theme, size = 512) {
 
         if (mortarDist <= 4) {
             if (theme.thermalCracks && mortarDist <= 2) {
-                const fissureNoise = procSmoothNoise(x * 0.05, y * 0.05, 99);
+                const fissureNoise = procSmoothNoise(x * 24 * inv, y * 24 * inv, 99, 24);
                 if (fissureNoise > 0.58) {
                     return [0.96, 0.42, 0.08];
                 }
             }
-            const mn = (procSmoothNoise(x * 0.25, y * 0.25, 101) - 0.5) * 0.04;
+            const mn = (procSmoothNoise(x * 128 * inv, y * 128 * inv, 101, 128) - 0.5) * 0.04;
             return [
                 Math.max(0, wallMortar[0] + mn),
                 Math.max(0, wallMortar[1] + mn),
@@ -416,7 +415,7 @@ function procCreateContextualWallTexture(theme, size = 512) {
 
             if (isWood) {
                 // Hinoki / Sugi Cedar wood texture with authentic directional grain
-                const grain = (procSmoothNoise(x * 0.08, y * 0.40, 31) - 0.5) * 0.07;
+                const grain = (procSmoothNoise(x * 40 * inv, y * 200 * inv, 31, 40) - 0.5) * 0.07;
                 return [
                     Math.max(0, Math.min(1, 0.26 + grain)),
                     Math.max(0, Math.min(1, 0.17 + grain * 0.8)),
@@ -424,8 +423,8 @@ function procCreateContextualWallTexture(theme, size = 512) {
                 ];
             }
             // Traditional Japanese white Shikkui lime plaster with subtle wabi-sabi mineral flecks
-            const plasterGrain = (procSmoothNoise(x * 0.12, y * 0.12, 19) - 0.5) * 0.03;
-            const plasterWabi = (procSmoothNoise(x * 0.02, y * 0.02, 53) - 0.5) * 0.04;
+            const plasterGrain = (procSmoothNoise(x * 64 * inv, y * 64 * inv, 19, 64) - 0.5) * 0.03;
+            const plasterWabi = (procSmoothNoise(x * 10 * inv, y * 10 * inv, 53, 10) - 0.5) * 0.04;
             return [
                 Math.max(0, Math.min(1, 0.90 + plasterGrain + plasterWabi)),
                 Math.max(0, Math.min(1, 0.88 + plasterGrain + plasterWabi)),
@@ -441,9 +440,9 @@ function procCreateContextualWallTexture(theme, size = 512) {
         let bBase = wallBase[2] + (0.5 - blockHue) * 0.09;
 
         const bevel = Math.min(1.0, (mortarDist - 4) / 18.0);
-        const macroGrain = (procFractalNoise(x * 0.04 * gScale, y * 0.04 * gScale, 3, 11) - 0.5) * 0.14;
-        const microGrain = (procSmoothNoise(x * 0.16 * gScale, y * 0.16 * gScale, 2) - 0.5) * 0.07;
-        const chisel = (procSmoothNoise(x * 0.28, y * 0.07, 14) - 0.5) * chiselScale;
+        const macroGrain = (procFractalNoise(x * p20 * inv, y * p20 * inv, 3, 11, p20) - 0.5) * 0.14;
+        const microGrain = (procSmoothNoise(x * p82 * inv, y * p82 * inv, 2, p82) - 0.5) * 0.07;
+        const chisel = (procSmoothNoise(x * 144 * inv, y * 36 * inv, 14, 36) - 0.5) * chiselScale;
         const speckle = procHash(x, y, 42);
         const fleck = speckle > 0.96 ? 0.16 : (speckle < 0.04 ? -0.16 : 0.0);
 
@@ -453,28 +452,28 @@ function procCreateContextualWallTexture(theme, size = 512) {
         let b = bBase * shade + macroGrain + microGrain + chisel + fleck;
 
         if (theme.algaeBleed) {
-            const algae = Math.max(0, procSmoothNoise(x * 0.06, y * 0.02, 88) - 0.44) * (y / size) * 0.45;
+            const algae = Math.max(0, procSmoothNoise(x * 30 * inv, y * 10 * inv, 88, 10) - 0.44) * (y / size) * 0.45;
             g += algae * 0.38;
             r -= algae * 0.15;
             b -= algae * 0.10;
         }
 
         if (theme.saltpeterBloom) {
-            const sp = Math.max(0, procSmoothNoise(x * 0.05, y * 0.05, 44) - 0.62) * 0.40;
+            const sp = Math.max(0, procSmoothNoise(x * 24 * inv, y * 24 * inv, 44, 24) - 0.62) * 0.40;
             r += sp * 0.45;
             g += sp * 0.42;
             b += sp * 0.38;
         }
 
         if (theme.lichenPatches) {
-            const lic = Math.max(0, procFractalNoise(x * 0.05, y * 0.05, 3, 55) - 0.48) * 0.45;
+            const lic = Math.max(0, procFractalNoise(x * 24 * inv, y * 24 * inv, 3, 55, 24) - 0.48) * 0.45;
             g += lic * 0.48;
             r += lic * 0.12;
             b += lic * 0.08;
         }
 
         if (theme.hematiteVeins) {
-            const hem = Math.max(0, procSmoothNoise(x * 0.03, y * 0.12, 63) - 0.55) * 0.40;
+            const hem = Math.max(0, procSmoothNoise(x * 16 * inv, y * 64 * inv, 63, 16) - 0.55) * 0.40;
             r += hem * 0.40;
             g -= hem * 0.10;
             b -= hem * 0.12;
@@ -496,7 +495,7 @@ function procCreateContextualWallTexture(theme, size = 512) {
                 g += 0.38;
                 b += 0.05;
             } else {
-                const sulf = Math.max(0, procSmoothNoise(x * 0.08, y * 0.08, 33) - 0.68) * 0.32;
+                const sulf = Math.max(0, procSmoothNoise(x * 40 * inv, y * 40 * inv, 33, 40) - 0.68) * 0.32;
                 r += sulf * 0.32;
                 g += sulf * 0.30;
                 b += sulf * 0.05;
@@ -513,7 +512,7 @@ function procCreateContextualWallTexture(theme, size = 512) {
         }
 
         if (theme.charMarks || theme.slagDrips) {
-            const slag = Math.max(0, procSmoothNoise(x * 0.05, y * 0.02, 19) - 0.50) * 0.35;
+            const slag = Math.max(0, procSmoothNoise(x * 24 * inv, y * 12 * inv, 19, 12) - 0.50) * 0.35;
             r -= slag * 0.25;
             g -= slag * 0.25;
             b -= slag * 0.25;
@@ -532,7 +531,7 @@ function procCreateContextualWallNormal(theme, size = 512) {
     const rowHeight = Math.floor(size / courses);
     const blockWidth = rowHeight * 2;
     const halfWidth = rowHeight;
-    const gScale = theme.grainScale || 1.0;
+    const gScale = theme.grainScale || 1.0, inv = 1 / size, p24 = Math.max(4, Math.round(24 * gScale));
 
     return procCreateTexture(size, (x, y) => {
         const row = Math.floor(y / rowHeight);
@@ -555,12 +554,12 @@ function procCreateContextualWallNormal(theme, size = 512) {
             const distToBeam = Math.min(y % beamSpacing, beamSpacing - (y % beamSpacing));
             const isWood = (distToPillar <= 14) || (distToBeam <= 14);
             if (isWood) {
-                const wg = (procSmoothNoise(x * 0.08, y * 0.40, 31) - 0.5) * 0.15;
+                const wg = (procSmoothNoise(x * 40 * inv, y * 200 * inv, 31, 40) - 0.5) * 0.15;
                 const len = Math.hypot(wg, -wg, 1.0);
                 return [wg / len * 0.5 + 0.5, -wg / len * 0.5 + 0.5, 1.0 / len * 0.5 + 0.5];
             }
-            const pgX = (procSmoothNoise(x * 0.12, y * 0.12, 19) - 0.5) * 0.08;
-            const pgY = (procSmoothNoise(x * 0.12, y * 0.12, 20) - 0.5) * 0.08;
+            const pgX = (procSmoothNoise(x * 64 * inv, y * 64 * inv, 19, 64) - 0.5) * 0.08;
+            const pgY = (procSmoothNoise(x * 64 * inv, y * 64 * inv, 20, 64) - 0.5) * 0.08;
             const len = Math.hypot(pgX, pgY, 1.0);
             return [pgX / len * 0.5 + 0.5, pgY / len * 0.5 + 0.5, 1.0 / len * 0.5 + 0.5];
         }
@@ -579,8 +578,8 @@ function procCreateContextualWallNormal(theme, size = 512) {
             }
         }
 
-        const rockBump = (procFractalNoise(x * 0.05 * gScale, y * 0.05 * gScale, 3, 50) - 0.5) * 0.22;
-        const chiselBump = (procSmoothNoise(x * 0.28, y * 0.07, 51) - 0.5) * (theme.chisel || 0.06) * 2.0;
+        const rockBump = (procFractalNoise(x * p24 * inv, y * p24 * inv, 3, 50, p24) - 0.5) * 0.22;
+        const chiselBump = (procSmoothNoise(x * 144 * inv, y * 36 * inv, 51, 36) - 0.5) * (theme.chisel || 0.06) * 2.0;
 
         let extraBump = 0;
         if (theme.crystalVeins) {
@@ -622,7 +621,7 @@ function procCreateContextualFloorTexture(theme, size = 512) {
     const tileSize = 256;
     const floorBase = theme.floorBase || [0.38, 0.39, 0.42];
     const floorMortar = theme.floorMortar || [0.06, 0.06, 0.08];
-    const gScale = theme.grainScale || 1.0;
+    const gScale = theme.grainScale || 1.0, inv = 1 / size, p24 = Math.max(4, Math.round(24 * gScale)), p92 = Math.max(8, Math.round(92 * gScale));
 
     return procCreateTexture(size, (x, y) => {
         const inTileX = x % tileSize;
@@ -633,11 +632,11 @@ function procCreateContextualFloorTexture(theme, size = 512) {
 
         if (mortarDist <= 4) {
             if (theme.thermalCracks && mortarDist <= 2) {
-                if (procSmoothNoise(x * 0.06, y * 0.06, 115) > 0.56) {
+                if (procSmoothNoise(x * 32 * inv, y * 32 * inv, 115, 32) > 0.56) {
                     return [0.98, 0.44, 0.09];
                 }
             }
-            const mn = (procSmoothNoise(x * 0.25, y * 0.25, 202) - 0.5) * 0.04;
+            const mn = (procSmoothNoise(x * 128 * inv, y * 128 * inv, 202, 128) - 0.5) * 0.04;
             return [
                 Math.max(0, floorMortar[0] + mn),
                 Math.max(0, floorMortar[1] + mn),
@@ -656,15 +655,15 @@ function procCreateContextualFloorTexture(theme, size = 512) {
         const centerDist = Math.hypot(inTileX - tileSize / 2, inTileY - tileSize / 2) / (tileSize * 0.707);
         const wear = 0.88 + Math.min(1.0, centerDist) * 0.12;
 
-        const grain = (procFractalNoise(x * 0.05 * gScale, y * 0.05 * gScale, 3, 3) - 0.5) * 0.12;
-        const microGrain = (procSmoothNoise(x * 0.18 * gScale, y * 0.18 * gScale, 4) - 0.5) * 0.06;
+        const grain = (procFractalNoise(x * p24 * inv, y * p24 * inv, 3, 3, p24) - 0.5) * 0.12;
+        const microGrain = (procSmoothNoise(x * p92 * inv, y * p92 * inv, 4, p92) - 0.5) * 0.06;
 
         let r = rBase * bevel * wear + grain + microGrain;
         let g = gBase * bevel * wear + grain + microGrain;
         let b = bBase * bevel * wear + grain + microGrain;
 
         if (theme.waterPuddles) {
-            const puddle = Math.max(0, procSmoothNoise(x * 0.04, y * 0.04, 120) - 0.50) * 2.2;
+            const puddle = Math.max(0, procSmoothNoise(x * 20 * inv, y * 20 * inv, 120, 20) - 0.50) * 2.2;
             if (puddle > 0) {
                 const darkFactor = 1.0 - Math.min(0.60, puddle * 0.60);
                 r *= darkFactor;
@@ -675,7 +674,7 @@ function procCreateContextualFloorTexture(theme, size = 512) {
 
         if (theme.lichenPatches) {
             const jointReach = Math.max(0, (18 - mortarDist) / 18.0);
-            const mossCluster = procSmoothNoise(x * 0.08, y * 0.08, 88);
+            const mossCluster = procSmoothNoise(x * 40 * inv, y * 40 * inv, 88, 40);
             if (mossCluster > 0.40) {
                 const moss = jointReach * (mossCluster - 0.40) * 1.5;
                 g += moss * 0.45;
@@ -695,7 +694,7 @@ function procCreateContextualFloorTexture(theme, size = 512) {
         }
 
         if (theme.abyssalRunes) {
-            const voidPulse = (procSmoothNoise(x * 0.03, y * 0.03, 66) - 0.5) * 0.08;
+            const voidPulse = (procSmoothNoise(x * 16 * inv, y * 16 * inv, 66, 16) - 0.5) * 0.08;
             r = Math.max(0, r * 0.85 + voidPulse);
             g = Math.max(0, g * 0.80);
             b = Math.max(0, b * 0.90 + voidPulse * 1.5);
@@ -711,7 +710,7 @@ function procCreateContextualFloorTexture(theme, size = 512) {
 
 function procCreateContextualFloorNormal(theme, size = 512) {
     const tileSize = 256;
-    const gScale = theme.grainScale || 1.0;
+    const gScale = theme.grainScale || 1.0, inv = 1 / size, p24 = Math.max(4, Math.round(24 * gScale));
 
     return procCreateTexture(size, (x, y) => {
         const inTileX = x % tileSize;
@@ -723,7 +722,7 @@ function procCreateContextualFloorNormal(theme, size = 512) {
         if (mortarDist <= 4) return [0.5, 0.5, 1.0];
 
         if (theme.waterPuddles) {
-            const puddle = Math.max(0, procSmoothNoise(x * 0.04, y * 0.04, 120) - 0.50);
+            const puddle = Math.max(0, procSmoothNoise(x * 20 * inv, y * 20 * inv, 120, 20) - 0.50);
             if (puddle > 0.15) {
                 return [0.5, 0.5, 1.0];
             }
@@ -740,7 +739,7 @@ function procCreateContextualFloorNormal(theme, size = 512) {
             }
         }
 
-        const rockBump = (procFractalNoise(x * 0.05 * gScale, y * 0.05 * gScale, 3, 4) - 0.5) * 0.20;
+        const rockBump = (procFractalNoise(x * p24 * inv, y * p24 * inv, 3, 4, p24) - 0.5) * 0.20;
         const nx = dx * 0.60 + rockBump;
         const ny = -(dy * 0.60 + rockBump);
         const nz = 1.0;
@@ -750,11 +749,11 @@ function procCreateContextualFloorNormal(theme, size = 512) {
 }
 
 function procCreateContextualFloorRoughness(theme, size = 512) {
-    const baseR = theme.floorRoughness || 0.74;
+    const baseR = theme.floorRoughness || 0.74, inv = 1 / size;
     return procCreateTexture(size, (x, y) => {
         let r = baseR;
         if (theme.waterPuddles) {
-            const puddle = Math.max(0, procSmoothNoise(x * 0.04, y * 0.04, 120) - 0.50) * 2.5;
+            const puddle = Math.max(0, procSmoothNoise(x * 20 * inv, y * 20 * inv, 120, 20) - 0.50) * 2.5;
             if (puddle > 0) {
                 r = Math.max(0.18, r - puddle * 0.55);
             }
@@ -777,10 +776,11 @@ function procCreateContextualPermWallTexture(theme, size = 512) {
     const wallBase = (theme.id === 'hengband_town')
         ? [0.32, 0.30, 0.32] // Authentic Japanese curved Ishigaki castle masonry
         : (theme.wallBase || [0.35, 0.35, 0.38]);
+    const inv = 1 / size;
     return procCreateTexture(size, (x, y) => {
-        const strata = Math.sin(y * 0.04 + procSmoothNoise(x * 0.03, y * 0.015, 11) * 6.0) * 0.09;
-        const fracture = (procFractalNoise(x * 0.03, y * 0.03, 4, 15) - 0.5) * 0.16;
-        const mineralGrain = (procSmoothNoise(x * 0.15, y * 0.15, 17) - 0.5) * 0.05;
+        const strata = Math.sin(y * (Math.PI * 6 * inv) + procSmoothNoise(x * 16 * inv, y * 8 * inv, 11, 8) * 6.0) * 0.09;
+        const fracture = (procFractalNoise(x * 16 * inv, y * 16 * inv, 4, 15, 16) - 0.5) * 0.16;
+        const mineralGrain = (procSmoothNoise(x * 80 * inv, y * 80 * inv, 17, 80) - 0.5) * 0.05;
 
         let r = wallBase[0] * 0.85 + strata + fracture + mineralGrain;
         let g = wallBase[1] * 0.85 + strata + fracture + mineralGrain;
@@ -801,10 +801,11 @@ function procCreateContextualPermWallTexture(theme, size = 512) {
 }
 
 function procCreateContextualPermWallNormal(theme, size = 512) {
+    const inv = 1 / size;
     return procCreateTexture(size, (x, y) => {
-        const h0 = procFractalNoise(x * 0.03, y * 0.03, 4, 15);
-        const hx = procFractalNoise((x + 1) * 0.03, y * 0.03, 4, 15);
-        const hy = procFractalNoise(x * 0.03, (y + 1) * 0.03, 4, 15);
+        const h0 = procFractalNoise(x * 16 * inv, y * 16 * inv, 4, 15, 16);
+        const hx = procFractalNoise((x + 1) * 16 * inv, y * 16 * inv, 4, 15, 16);
+        const hy = procFractalNoise(x * 16 * inv, (y + 1) * 16 * inv, 4, 15, 16);
 
         const dx = (hx - h0) * 4.0;
         const dy = (hy - h0) * 4.0;
@@ -817,10 +818,10 @@ function procCreateContextualPermWallNormal(theme, size = 512) {
 }
 
 function procCreateContextualCeilingTexture(theme, size = 512) {
-    const wallBase = theme.wallBase || [0.35, 0.35, 0.38];
+    const wallBase = theme.wallBase || [0.35, 0.35, 0.38], inv = 1 / size;
     return procCreateTexture(size, (x, y) => {
-        const n1 = (procFractalNoise(x * 0.06, y * 0.06, 3, 10) - 0.5) * 0.16;
-        const n2 = (procSmoothNoise(x * 0.20, y * 0.20, 20) - 0.5) * 0.08;
+        const n1 = (procFractalNoise(x * 32 * inv, y * 32 * inv, 3, 10, 32) - 0.5) * 0.16;
+        const n2 = (procSmoothNoise(x * 100 * inv, y * 100 * inv, 20, 100) - 0.5) * 0.08;
         const r = wallBase[0] * 0.70 + n1 + n2;
         const g = wallBase[1] * 0.70 + n1 + n2;
         const b = wallBase[2] * 0.72 + n1 + n2;
@@ -833,10 +834,11 @@ function procCreateContextualCeilingTexture(theme, size = 512) {
 }
 
 function procCreateContextualCeilingNormal(theme, size = 512) {
+    const inv = 1 / size;
     return procCreateTexture(size, (x, y) => {
-        const h0 = procFractalNoise(x * 0.06, y * 0.06, 3, 10);
-        const hx = procFractalNoise((x + 1) * 0.06, y * 0.06, 3, 10);
-        const hy = procFractalNoise(x * 0.06, (y + 1) * 0.06, 3, 10);
+        const h0 = procFractalNoise(x * 32 * inv, y * 32 * inv, 3, 10, 32);
+        const hx = procFractalNoise((x + 1) * 32 * inv, y * 32 * inv, 3, 10, 32);
+        const hy = procFractalNoise(x * 32 * inv, (y + 1) * 32 * inv, 3, 10, 32);
 
         const dx = (hx - h0) * 3.0;
         const dy = (hy - h0) * 3.0;

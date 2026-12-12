@@ -1,13 +1,13 @@
 [
   {
-    "pattern": "^変身します。よろしいですか？$",
+    "pattern": "^変身します。よろしいですか[?？]$",
     "variants": [
       {
-        "en": "You will polymorph your self. Are you sure? ",
+        "en": "You will polymorph your self. Are you sure?",
         "count": 1
       },
       {
-        "en": "You will polymorph yourself. Are you sure? ",
+        "en": "You will polymorph yourself. Are you sure?",
         "count": 1
       }
     ],
@@ -24,7 +24,7 @@
         "count": 2
       },
       {
-        "en": " object",
+        "en": "object",
         "count": 1
       },
       {
@@ -36,54 +36,6 @@
       "autopick/autopick-describer.cpp",
       "autopick/autopick-keys-table.cpp",
       "view/display-lore-drops.cpp"
-    ]
-  },
-  {
-    "pattern": "^この行は後で削除されます。$",
-    "variants": [
-      {
-        "en": "This line will be deleted later.",
-        "count": 1
-      },
-      {
-        "en": "  This line will be deleted later.",
-        "count": 1
-      }
-    ],
-    "files": [
-      "autopick/autopick-drawer.cpp"
-    ]
-  },
-  {
-    "pattern": "^この行は現在は無効な状態です。$",
-    "variants": [
-      {
-        "en": "This line is bypassed currently.",
-        "count": 1
-      },
-      {
-        "en": "  This line is bypassed currently.",
-        "count": 1
-      }
-    ],
-    "files": [
-      "autopick/autopick-drawer.cpp"
-    ]
-  },
-  {
-    "pattern": "^以上の$",
-    "variants": [
-      {
-        "en": "dice",
-        "count": 1
-      },
-      {
-        "en": "",
-        "count": 1
-      }
-    ],
-    "files": [
-      "autopick/autopick-keys-table.cpp"
     ]
   },
   {
@@ -111,6 +63,10 @@
         "count": 1
       },
       {
+        "en": "Light source",
+        "count": 1
+      },
+      {
         "en": "Lanterns",
         "count": 1
       },
@@ -125,6 +81,7 @@
     ],
     "files": [
       "autopick/autopick-keys-table.cpp",
+      "inventory/inventory-describer.cpp",
       "knowledge/item-group-table.cpp",
       "wizard/spoiler-table.cpp",
       "wizard/tval-descriptions-table.cpp"
@@ -360,7 +317,7 @@
         "count": 6
       },
       {
-        "en": " to stealth",
+        "en": "to stealth",
         "count": 1
       },
       {
@@ -387,7 +344,7 @@
         "count": 2
       },
       {
-        "en": " to infravision",
+        "en": "to infravision",
         "count": 1
       },
       {
@@ -405,6 +362,127 @@
       "flavor/flavor-describer.cpp",
       "smith/smith-tables.cpp",
       "wizard/spoiler-table.cpp"
+    ]
+  },
+  {
+    "pattern": "^魔法\\s+:$",
+    "variants": [
+      {
+        "en": "Magic       :",
+        "count": 2
+      },
+      {
+        "en": "Magic    :",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/birth-select-realm.cpp",
+      "view/display-util.cpp"
+    ]
+  },
+  {
+    "pattern": "^性別\\s+:$",
+    "variants": [
+      {
+        "en": "Sex         :",
+        "count": 1
+      },
+      {
+        "en": "Sex   :",
+        "count": 1
+      },
+      {
+        "en": "Sex      :",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/birth-wizard.cpp",
+      "view/display-player-misc-info.cpp",
+      "view/display-util.cpp"
+    ]
+  },
+  {
+    "pattern": "^種族\\s+:$",
+    "variants": [
+      {
+        "en": "Race        :",
+        "count": 1
+      },
+      {
+        "en": "Race  :",
+        "count": 1
+      },
+      {
+        "en": "Race     :",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/birth-wizard.cpp",
+      "view/display-player-misc-info.cpp",
+      "view/display-util.cpp"
+    ]
+  },
+  {
+    "pattern": "^職業\\s+:$",
+    "variants": [
+      {
+        "en": "Class       :",
+        "count": 1
+      },
+      {
+        "en": "Class :",
+        "count": 1
+      },
+      {
+        "en": "Class    :",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/birth-wizard.cpp",
+      "view/display-player-misc-info.cpp",
+      "view/display-util.cpp"
+    ]
+  },
+  {
+    "pattern": "^一粒種です。$",
+    "variants": [
+      {
+        "en": "You are the only child",
+        "count": 1
+      },
+      {
+        "en": "You are the only child of a Dark Elven",
+        "count": 1
+      },
+      {
+        "en": "You are the only child of",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp",
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^あなたは戦士の$",
+    "variants": [
+      {
+        "en": "Warrior.",
+        "count": 3
+      },
+      {
+        "en": "Fighter.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp",
+      "birth/history.cpp#ifdef"
     ]
   },
   {
@@ -719,10 +797,10 @@
     ]
   },
   {
-    "pattern": "^どの種類の魔法を使いますか？$",
+    "pattern": "^どの種類の魔法を使いますか[?？]$",
     "variants": [
       {
-        "en": "use which type of magic? ",
+        "en": "use which type of magic?",
         "count": 1
       },
       {
@@ -877,14 +955,32 @@
     ]
   },
   {
-    "pattern": "^効力:$",
+    "pattern": "^Lv\\s+MP 失率 効果$",
     "variants": [
       {
-        "en": "power ",
+        "en": "Lv   MP Fail Effect",
         "count": 1
       },
       {
-        "en": "pow ",
+        "en": "Lv Mana Fail Info",
+        "count": 2
+      }
+    ],
+    "files": [
+      "cmd-action/cmd-racial.cpp",
+      "mind/mind-elementalist.cpp",
+      "window/display-sub-windows.cpp"
+    ]
+  },
+  {
+    "pattern": "^効力:$",
+    "variants": [
+      {
+        "en": "power",
+        "count": 1
+      },
+      {
+        "en": "pow",
         "count": 1
       }
     ],
@@ -914,17 +1010,20 @@
     "pattern": "^コマンド:$",
     "variants": [
       {
-        "en": "Command: ",
-        "count": 3
+        "en": "Command:",
+        "count": 7
       },
       {
-        "en": "You may: ",
+        "en": "You may:",
         "count": 1
       }
     ],
     "files": [
       "cmd-io/cmd-diary.cpp",
+      "cmd-io/cmd-dump.cpp",
       "cmd-io/cmd-knowledge.cpp",
+      "cmd-io/cmd-macro.cpp",
+      "io/input-key-requester.cpp",
       "store/cmd-store.cpp",
       "wizard/wizard-spoiler.cpp"
     ]
@@ -1071,7 +1170,24 @@
     ]
   },
   {
-    "pattern": "^初期値  色 / 文字 = ([-+]?\\d[\\d,]*) / ([-+]?\\d[\\d,]*)$",
+    "pattern": "^どのアイテムを調べますか[?？]$",
+    "variants": [
+      {
+        "en": "Examine which item?",
+        "count": 1
+      },
+      {
+        "en": "Meditate on which item?",
+        "count": 1
+      }
+    ],
+    "files": [
+      "cmd-item/cmd-item.cpp",
+      "mind/mind-mindcrafter.cpp"
+    ]
+  },
+  {
+    "pattern": "^初期値\\s+色 / 文字 = ([-+]?\\d[\\d,]*) / ([-+]?\\d[\\d,]*)$",
     "variants": [
       {
         "en": "Default attr/char = %3u / %3u",
@@ -1087,7 +1203,7 @@
     ]
   },
   {
-    "pattern": "^現在値  色 / 文字 = ([-+]?\\d[\\d,]*) / ([-+]?\\d[\\d,]*)$",
+    "pattern": "^現在値\\s+色 / 文字 = ([-+]?\\d[\\d,]*) / ([-+]?\\d[\\d,]*)$",
     "variants": [
       {
         "en": "Current attr/char = %3u / %3u",
@@ -1178,11 +1294,11 @@
     "pattern": "^には効果がなかった。$",
     "variants": [
       {
-        "en": " is unaffected.",
+        "en": "is unaffected.",
         "count": 32
       },
       {
-        "en": " is unaffected!",
+        "en": "is unaffected!",
         "count": 2
       }
     ],
@@ -1309,7 +1425,7 @@
     "pattern": "^加速$",
     "variants": [
       {
-        "en": " to speed",
+        "en": "to speed",
         "count": 1
       },
       {
@@ -1342,7 +1458,7 @@
     "pattern": "^探索$",
     "variants": [
       {
-        "en": " to searching",
+        "en": "to searching",
         "count": 1
       },
       {
@@ -1377,6 +1493,10 @@
         "count": 1
       },
       {
+        "en": "(none)",
+        "count": 1
+      },
+      {
         "en": "do nothing special.",
         "count": 1
       },
@@ -1387,7 +1507,25 @@
     ],
     "files": [
       "flavor/tval-description-switcher.cpp",
+      "io-dump/special-class-dump.cpp",
       "spell-realm/spells-craft.cpp"
+    ]
+  },
+  {
+    "pattern": "^(.+?)とはぐれてしまった。$",
+    "variants": [
+      {
+        "en": "You have lost sight of %s.",
+        "count": 1
+      },
+      {
+        "en": "lost sight of {}.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "floor/floor-changer.cpp",
+      "io/write-diary.cpp"
     ]
   },
   {
@@ -1453,26 +1591,6 @@
     ]
   },
   {
-    "pattern": "^([-+]?\\d[\\d,]*)\\.([-+]?\\d[\\d,]*) kg$",
-    "variants": [
-      {
-        "en": "%3d.%1d lb",
-        "count": 4
-      },
-      {
-        "en": "%3d.%d lb",
-        "count": 2
-      }
-    ],
-    "files": [
-      "floor/object-scanner.cpp",
-      "view/display-inventory.cpp",
-      "view/display-store.cpp",
-      "window/display-sub-windows.cpp",
-      "window/main-window-equipments.cpp"
-    ]
-  },
-  {
     "pattern": "^致命傷$",
     "variants": [
       {
@@ -1486,12 +1604,17 @@
       {
         "en": "Cause Critical Wound",
         "count": 1
+      },
+      {
+        "en": "Mortal wound",
+        "count": 1
       }
     ],
     "files": [
       "hpmp/hp-mp-processor.cpp",
       "mspell/monster-power-table.cpp",
-      "player-info/bluemage-data.cpp"
+      "player-info/bluemage-data.cpp",
+      "timed-effect/player-cut.cpp"
     ]
   },
   {
@@ -1580,6 +1703,92 @@
     "files": [
       "io/input-key-processor.cpp",
       "mind/mind-elementalist.cpp"
+    ]
+  },
+  {
+    "pattern": "^あなたはランダムにテレポートする。$",
+    "variants": [
+      {
+        "en": "You sometimes randomly teleport.",
+        "count": 1
+      },
+      {
+        "en": "You may randomly teleport.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "io/mutations-dump.cpp",
+      "player-info/mutation-info.cpp"
+    ]
+  },
+  {
+    "pattern": "^あなたはアルビノだ。\\(耐久-4\\)$",
+    "variants": [
+      {
+        "en": "You are albino (-4 CON).",
+        "count": 1
+      },
+      {
+        "en": "You are an albino (-4 CON).",
+        "count": 1
+      }
+    ],
+    "files": [
+      "io/mutations-dump.cpp",
+      "player-info/mutation-info.cpp"
+    ]
+  },
+  {
+    "pattern": "^あなたの血管には電流が流れている。$",
+    "variants": [
+      {
+        "en": "Electricity runs through your veins.",
+        "count": 1
+      },
+      {
+        "en": "Electricity is running through your veins.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "io/mutations-dump.cpp",
+      "player-info/mutation-info.cpp"
+    ]
+  },
+  {
+    "pattern": "^あなたの体は炎につつまれている。$",
+    "variants": [
+      {
+        "en": "Your body is enveloped in flames.",
+        "count": 2
+      },
+      {
+        "en": "Your body is enveloped in flames!",
+        "count": 1
+      }
+    ],
+    "files": [
+      "io/mutations-dump.cpp",
+      "mutation/mutation-roll-table.cpp",
+      "player-info/mutation-info.cpp"
+    ]
+  },
+  {
+    "pattern": "^(.+?)を倒した。$",
+    "variants": [
+      {
+        "en": "defeated {}.",
+        "count": 1
+      },
+      {
+        "en": "You have destroyed {}.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "io/write-diary.cpp",
+      "monster/monster-damage.cpp"
     ]
   },
   {
@@ -1717,12 +1926,8 @@
         "count": 1
       },
       {
-        "en": " treasure",
-        "count": 1
-      },
-      {
         "en": "treasure",
-        "count": 1
+        "count": 2
       }
     ],
     "files": [
@@ -1779,22 +1984,6 @@
     ]
   },
   {
-    "pattern": "^(.+?)の魔法書\n$",
-    "variants": [
-      {
-        "en": "%s Spellbook\n",
-        "count": 1
-      },
-      {
-        "en": "\n%s Spellbook\n",
-        "count": 1
-      }
-    ],
-    "files": [
-      "knowledge/knowledge-experiences.cpp"
-    ]
-  },
-  {
     "pattern": "^突然変異$",
     "variants": [
       {
@@ -1809,6 +1998,31 @@
     "files": [
       "knowledge/knowledge-mutations.cpp",
       "wizard/wizard-player-modifier.cpp"
+    ]
+  },
+  {
+    "pattern": "^なし$",
+    "variants": [
+      {
+        "en": "Nothing.",
+        "count": 4
+      },
+      {
+        "en": "None",
+        "count": 4
+      },
+      {
+        "en": "nothing",
+        "count": 1
+      }
+    ],
+    "files": [
+      "knowledge/knowledge-quests.cpp",
+      "player-info/bluemage-data.cpp",
+      "smith/smith-tables.cpp",
+      "system/item/item-entity.cpp",
+      "wizard/artifact-bias-table.cpp",
+      "wizard/wizard-spoiler.cpp"
     ]
   },
   {
@@ -1859,11 +2073,7 @@
       },
       {
         "en": "dragon",
-        "count": 1
-      },
-      {
-        "en": " dragon",
-        "count": 1
+        "count": 2
       }
     ],
     "files": [
@@ -1900,11 +2110,7 @@
       },
       {
         "en": "orc",
-        "count": 1
-      },
-      {
-        "en": " orc",
-        "count": 1
+        "count": 2
       }
     ],
     "files": [
@@ -1922,7 +2128,7 @@
         "count": 1
       },
       {
-        "en": " human",
+        "en": "human",
         "count": 1
       },
       {
@@ -1945,11 +2151,7 @@
       },
       {
         "en": "demon",
-        "count": 1
-      },
-      {
-        "en": " demon",
-        "count": 1
+        "count": 2
       }
     ],
     "files": [
@@ -1966,7 +2168,7 @@
         "count": 2
       },
       {
-        "en": " angel",
+        "en": "angel",
         "count": 1
       }
     ],
@@ -1985,11 +2187,7 @@
       },
       {
         "en": "troll",
-        "count": 1
-      },
-      {
-        "en": " troll",
-        "count": 1
+        "count": 2
       }
     ],
     "files": [
@@ -2102,11 +2300,11 @@
     "pattern": "^かなり$",
     "variants": [
       {
-        "en": " fairly",
+        "en": "fairly",
         "count": 2
       },
       {
-        "en": " extremely",
+        "en": "extremely",
         "count": 1
       }
     ],
@@ -2126,6 +2324,10 @@
         "count": 1
       },
       {
+        "en": "scared",
+        "count": 1
+      },
+      {
         "en": "Afraid",
         "count": 1
       },
@@ -2137,6 +2339,7 @@
     "files": [
       "lore/magic-types-setter.cpp",
       "monster/monster-timed-effects.cpp",
+      "spell-kind/spells-sight.cpp",
       "view/status-bars-table.cpp",
       "wizard/spoiler-table.cpp"
     ]
@@ -2161,6 +2364,10 @@
         "count": 1
       },
       {
+        "en": "confused",
+        "count": 1
+      },
+      {
         "en": "Confused",
         "count": 1
       }
@@ -2173,6 +2380,7 @@
       "object-enchant/dragon-breaths-table.cpp",
       "player-info/bluemage-data.cpp",
       "racial/racial-draconian.cpp",
+      "spell-kind/spells-sight.cpp",
       "view/status-bars-table.cpp",
       "wizard/spoiler-table.cpp"
     ]
@@ -2419,16 +2627,12 @@
     "pattern": "^(.+?)\\^は$",
     "variants": [
       {
-        "en": "%s^ ",
-        "count": 3
+        "en": "%s^",
+        "count": 8
       },
       {
         "en": "%s^ may carry",
         "count": 1
-      },
-      {
-        "en": "%s^",
-        "count": 5
       },
       {
         "en": "%s^ is",
@@ -2493,10 +2697,10 @@
     ]
   },
   {
-    "pattern": "^賭け金？$",
+    "pattern": "^賭け金[?？]$",
     "variants": [
       {
-        "en": "Your wager? ",
+        "en": "Your wager?",
         "count": 1
       },
       {
@@ -3226,6 +3430,23 @@
     ]
   },
   {
+    "pattern": "^不潔な$",
+    "variants": [
+      {
+        "en": "filthy",
+        "count": 1
+      },
+      {
+        "en": "mangy",
+        "count": 1
+      }
+    ],
+    "files": [
+      "monster/horror-descriptions.cpp",
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
     "pattern": "^何かの$",
     "variants": [
       {
@@ -3245,11 +3466,11 @@
     "pattern": "^は痛みでうなった。$",
     "variants": [
       {
-        "en": " grunts with pain.",
+        "en": "grunts with pain.",
         "count": 2
       },
       {
-        "en": " snarls with pain.",
+        "en": "snarls with pain.",
         "count": 2
       }
     ],
@@ -3261,11 +3482,11 @@
     "pattern": "^は痛みで叫んだ。$",
     "variants": [
       {
-        "en": " cries out in pain.",
+        "en": "cries out in pain.",
         "count": 1
       },
       {
-        "en": " squeals in pain.",
+        "en": "squeals in pain.",
         "count": 1
       }
     ],
@@ -3277,11 +3498,11 @@
     "pattern": "^は痛みで絶叫した。$",
     "variants": [
       {
-        "en": " screams in pain.",
+        "en": "screams in pain.",
         "count": 1
       },
       {
-        "en": " shrieks in pain.",
+        "en": "shrieks in pain.",
         "count": 1
       }
     ],
@@ -3293,11 +3514,11 @@
     "pattern": "^は苦痛のあまり絶叫した。$",
     "variants": [
       {
-        "en": " screams in agony.",
+        "en": "screams in agony.",
         "count": 1
       },
       {
-        "en": " shrieks in agony.",
+        "en": "shrieks in agony.",
         "count": 1
       }
     ],
@@ -3309,15 +3530,15 @@
     "pattern": "^はうめいた。$",
     "variants": [
       {
-        "en": " grunts.",
+        "en": "grunts.",
         "count": 1
       },
       {
-        "en": " groans.",
+        "en": "groans.",
         "count": 1
       },
       {
-        "en": " moans.",
+        "en": "moans.",
         "count": 1
       }
     ],
@@ -3329,11 +3550,11 @@
     "pattern": "^は吠えた。$",
     "variants": [
       {
-        "en": " roars.",
+        "en": "roars.",
         "count": 1
       },
       {
-        "en": " howls.",
+        "en": "howls.",
         "count": 1
       }
     ],
@@ -3345,11 +3566,11 @@
     "pattern": "^は痛みでシーッと鳴いた。$",
     "variants": [
       {
-        "en": " hisses with pain.",
+        "en": "hisses with pain.",
         "count": 1
       },
       {
-        "en": " hisses in pain.",
+        "en": "hisses in pain.",
         "count": 1
       }
     ],
@@ -3361,11 +3582,11 @@
     "pattern": "^はよろめいた。$",
     "variants": [
       {
-        "en": " stumbles.",
+        "en": "stumbles.",
         "count": 1
       },
       {
-        "en": " staggers.",
+        "en": "staggers.",
         "count": 2
       }
     ],
@@ -3383,11 +3604,16 @@
       {
         "en": "Sleep",
         "count": 1
+      },
+      {
+        "en": "sleeping",
+        "count": 1
       }
     ],
     "files": [
       "monster/monster-timed-effects.cpp",
-      "player-info/bluemage-data.cpp"
+      "player-info/bluemage-data.cpp",
+      "spell-kind/spells-sight.cpp"
     ]
   },
   {
@@ -3398,12 +3624,18 @@
         "count": 1
       },
       {
-        "en": "Stun",
+        "en": "stunned",
         "count": 1
+      },
+      {
+        "en": "Stun",
+        "count": 2
       }
     ],
     "files": [
       "monster/monster-timed-effects.cpp",
+      "spell-kind/spells-sight.cpp",
+      "timed-effect/player-stun.cpp",
       "view/display-lore-attacks.cpp"
     ]
   },
@@ -3412,7 +3644,7 @@
     "variants": [
       {
         "en": "invulnerable",
-        "count": 1
+        "count": 2
       },
       {
         "en": "Invuln",
@@ -3421,6 +3653,7 @@
     ],
     "files": [
       "monster/monster-timed-effects.cpp",
+      "spell-kind/spells-sight.cpp",
       "view/status-bars-table.cpp"
     ]
   },
@@ -3744,12 +3977,17 @@
       {
         "en": "somewhat wounded",
         "count": 1
+      },
+      {
+        "en": "Light cut",
+        "count": 1
       }
     ],
     "files": [
       "mspell/monster-power-table.cpp",
       "player-info/bluemage-data.cpp",
-      "system/monster-entity.cpp"
+      "system/monster-entity.cpp",
+      "timed-effect/player-cut.cpp"
     ]
   },
   {
@@ -3766,12 +4004,17 @@
       {
         "en": "badly wounded",
         "count": 1
+      },
+      {
+        "en": "Severe cut",
+        "count": 1
       }
     ],
     "files": [
       "mspell/monster-power-table.cpp",
       "player-info/bluemage-data.cpp",
-      "system/monster-entity.cpp"
+      "system/monster-entity.cpp",
+      "timed-effect/player-cut.cpp"
     ]
   },
   {
@@ -4284,23 +4527,6 @@
     ]
   },
   {
-    "pattern": "^あなたの体は炎につつまれている。$",
-    "variants": [
-      {
-        "en": "Your body is enveloped in flames!",
-        "count": 1
-      },
-      {
-        "en": "Your body is enveloped in flames.",
-        "count": 1
-      }
-    ],
-    "files": [
-      "mutation/mutation-roll-table.cpp",
-      "player-info/mutation-info.cpp"
-    ]
-  },
-  {
     "pattern": "^(.+?)が青白く光った．．．$",
     "variants": [
       {
@@ -4583,7 +4809,7 @@
         "count": 1
       },
       {
-        "en": " creature",
+        "en": "creature",
         "count": 1
       }
     ],
@@ -4628,23 +4854,37 @@
     ]
   },
   {
-    "pattern": "^なし$",
+    "pattern": "^\\[召喚魔法\\]$",
     "variants": [
       {
-        "en": "None",
-        "count": 4
+        "en": "[Summonning]",
+        "count": 1
       },
       {
-        "en": "nothing",
+        "en": "[Summon magic]",
         "count": 1
       }
     ],
     "files": [
       "player-info/bluemage-data.cpp",
-      "smith/smith-tables.cpp",
-      "system/item/item-entity.cpp",
-      "wizard/artifact-bias-table.cpp",
-      "wizard/wizard-spoiler.cpp"
+      "view/display-lore-magics.cpp"
+    ]
+  },
+  {
+    "pattern": "^傭兵$",
+    "variants": [
+      {
+        "en": "Mercenary",
+        "count": 5
+      },
+      {
+        "en": "Mercenary.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "player-info/class-info.cpp",
+      "birth/history.cpp#ifdef"
     ]
   },
   {
@@ -4677,6 +4917,23 @@
     ],
     "files": [
       "player-info/class-info.cpp"
+    ]
+  },
+  {
+    "pattern": "^魔術師$",
+    "variants": [
+      {
+        "en": "Warlock",
+        "count": 5
+      },
+      {
+        "en": "Mage.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "player-info/class-info.cpp",
+      "birth/history.cpp#ifdef"
     ]
   },
   {
@@ -4761,6 +5018,23 @@
     ],
     "files": [
       "player-info/class-info.cpp"
+    ]
+  },
+  {
+    "pattern": "^空腹$",
+    "variants": [
+      {
+        "en": "starvation",
+        "count": 1
+      },
+      {
+        "en": "Hungry",
+        "count": 1
+      }
+    ],
+    "files": [
+      "player/digestion-processor.cpp",
+      "window/main-window-stat-poster.cpp"
     ]
   },
   {
@@ -5018,7 +5292,7 @@
     ]
   },
   {
-    "pattern": "^どれを呪いますか？$",
+    "pattern": "^どれを呪いますか[?？]$",
     "variants": [
       {
         "en": "Which weapon do you curse?",
@@ -5122,11 +5396,7 @@
     "variants": [
       {
         "en": "giant",
-        "count": 1
-      },
-      {
-        "en": " giant",
-        "count": 1
+        "count": 2
       },
       {
         "en": "Giant",
@@ -5441,6 +5711,10 @@
         "count": 2
       },
       {
+        "en": "REFLECTING",
+        "count": 2
+      },
+      {
         "en": "Reflect",
         "count": 1
       },
@@ -5451,6 +5725,7 @@
     ],
     "files": [
       "smith/smith-tables.cpp",
+      "view/display-lore-status.cpp",
       "view/status-bars-table.cpp",
       "wizard/spoiler-table.cpp"
     ]
@@ -6280,6 +6555,23 @@
     ]
   },
   {
+    "pattern": "^探索\\s+:$",
+    "variants": [
+      {
+        "en": "Add Search  :",
+        "count": 1
+      },
+      {
+        "en": "Searching  :",
+        "count": 1
+      }
+    ],
+    "files": [
+      "view/display-characteristic.cpp",
+      "view/display-util.cpp"
+    ]
+  },
+  {
     "pattern": "^壁抜け$",
     "variants": [
       {
@@ -6294,6 +6586,23 @@
     "files": [
       "view/display-lore-status.cpp",
       "view/status-bars-table.cpp"
+    ]
+  },
+  {
+    "pattern": "^レベル$",
+    "variants": [
+      {
+        "en": "Level",
+        "count": 1
+      },
+      {
+        "en": "LEVEL",
+        "count": 1
+      }
+    ],
+    "files": [
+      "view/display-util.cpp",
+      "window/main-window-left-frame.cpp"
     ]
   },
   {
@@ -6379,6 +6688,91 @@
     ]
   },
   {
+    "pattern": "^盗賊$",
+    "variants": [
+      {
+        "en": "Rogue",
+        "count": 1
+      },
+      {
+        "en": "Thief.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "wizard/artifact-bias-table.cpp",
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^戦士$",
+    "variants": [
+      {
+        "en": "Warrior",
+        "count": 1
+      },
+      {
+        "en": "Warrior.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "wizard/artifact-bias-table.cpp",
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^黒い$",
+    "variants": [
+      {
+        "en": "Dark",
+        "count": 1
+      },
+      {
+        "en": "and black",
+        "count": 1
+      }
+    ],
+    "files": [
+      "wizard/monster-info-spoiler.cpp",
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^白い$",
+    "variants": [
+      {
+        "en": "White",
+        "count": 1
+      },
+      {
+        "en": "and white",
+        "count": 1
+      }
+    ],
+    "files": [
+      "wizard/monster-info-spoiler.cpp",
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^青い$",
+    "variants": [
+      {
+        "en": "Blue",
+        "count": 1
+      },
+      {
+        "en": "and blue",
+        "count": 1
+      }
+    ],
+    "files": [
+      "wizard/monster-info-spoiler.cpp",
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
     "pattern": "^歌集$",
     "variants": [
       {
@@ -6444,6 +6838,218 @@
     "files": [
       "wizard/spoiler-table.cpp",
       "wizard/tval-descriptions-table.cpp"
+    ]
+  },
+  {
+    "pattern": "^理解できない。向こうが先に死んでるはずだ。$",
+    "variants": [
+      {
+        "en": "I don't understand. It should be dead by now.",
+        "count": 1
+      },
+      {
+        "en": "I don't understand.  It should be dead by now.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "lib/file/death_j.txt"
+    ]
+  },
+  {
+    "pattern": "^あなたは深いブラウンの瞳と$",
+    "variants": [
+      {
+        "en": "You have dark brown eyes,",
+        "count": 2
+      },
+      {
+        "en": "You have dark brown eyes, straight",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^あなたはブラウンの瞳と$",
+    "variants": [
+      {
+        "en": "You have brown eyes,",
+        "count": 1
+      },
+      {
+        "en": "You have brown eyes, straight",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^あなたは淡い色の瞳と$",
+    "variants": [
+      {
+        "en": "You have hazel eyes,",
+        "count": 1
+      },
+      {
+        "en": "You have hazel eyes, straight",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^あなたはグリーンの瞳と$",
+    "variants": [
+      {
+        "en": "You have green eyes,",
+        "count": 1
+      },
+      {
+        "en": "You have green eyes, straight",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^あなたは青い瞳と$",
+    "variants": [
+      {
+        "en": "You have blue eyes,",
+        "count": 2
+      },
+      {
+        "en": "You have pale eyes,",
+        "count": 1
+      },
+      {
+        "en": "You have blue eyes, straight",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^あなたはブルーグレイの瞳と$",
+    "variants": [
+      {
+        "en": "You have blue-gray eyes,",
+        "count": 1
+      },
+      {
+        "en": "You have blue-gray eyes, straight",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^白い肌をしています。$",
+    "variants": [
+      {
+        "en": "and a fair complexion.",
+        "count": 1
+      },
+      {
+        "en": "and an utterly white complexion.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^透き通るような白い肌をしています。$",
+    "variants": [
+      {
+        "en": "and a very fair complexion.",
+        "count": 1
+      },
+      {
+        "en": "and an extremely fair complexion.",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^何人かの子供のうちの一人です。$",
+    "variants": [
+      {
+        "en": "You are one of several children of a Dark Elven",
+        "count": 1
+      },
+      {
+        "en": "You are one of several children of",
+        "count": 2
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^あなたは黒い瞳と$",
+    "variants": [
+      {
+        "en": "You have black eyes,",
+        "count": 1
+      },
+      {
+        "en": "You have black eyes, straight",
+        "count": 1
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^髪のない頭、$",
+    "variants": [
+      {
+        "en": "no hair at all,",
+        "count": 1
+      },
+      {
+        "en": "a hairless head,",
+        "count": 2
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
+    ]
+  },
+  {
+    "pattern": "^あなたは$",
+    "variants": [
+      {
+        "en": "You have",
+        "count": 5
+      },
+      {
+        "en": "You were created by",
+        "count": 3
+      }
+    ],
+    "files": [
+      "birth/history.cpp#ifdef"
     ]
   }
 ]

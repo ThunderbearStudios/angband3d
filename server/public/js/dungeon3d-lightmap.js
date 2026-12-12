@@ -216,7 +216,7 @@
                 return true;
             }
 
-            const rawOv = overrideIdleMs !== null && overrideIdleMs !== undefined ? overrideIdleMs : this.liquidIdleMs;
+            const rawOv = overrideIdleMs !== null && overrideIdleMs !== undefined ? overrideIdleMs : (this.liquidIdleMs != null ? Math.max(25, this.liquidIdleMs) : null);
             const effIdle = (Number.isFinite(rawOv) && rawOv > 0)
                 ? Math.min(this.idleIntervalMs, rawOv)
                 : this.idleIntervalMs;

@@ -212,7 +212,7 @@
             d3d._activePmremKey = key;
             const compat = getCompat();
             if (compat && compat.isV2(T) && 'environmentIntensity' in d3d.scene) {
-                d3d.scene.environmentIntensity = outdoors ? 0.92 : 0.84;
+                d3d.scene.environmentIntensity = outdoors ? 0.42 : 0.84;
             }
         }
         return key;
@@ -275,7 +275,7 @@
         const hdrTarget = (typeof T.WebGLRenderTarget === 'function')
             ? new T.WebGLRenderTarget(Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr)), {
                 type: rtType,
-                samples: isWebGL2 ? 2 : 0
+                samples: isWebGL2 ? Math.min(4, (d3d.renderer.capabilities && d3d.renderer.capabilities.maxSamples) || 4) : 0
             })
             : undefined;
 
@@ -293,6 +293,18 @@
                 gtaoPass.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.8, samples: 8 });
             }
             if ('blendIntensity' in gtaoPass) gtaoPass.blendIntensity = 0.65;
+            if (typeof gtaoPass.render === 'function') {
+                const origGtaoRender = gtaoPass.render.bind(gtaoPass);
+                gtaoPass.render = function wrappedGtaoRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
+                    const prevStarVis = d3d.starGroup ? d3d.starGroup.visible : false;
+                    if (d3d.starGroup) d3d.starGroup.visible = false;
+                    try {
+                        return origGtaoRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+                    } finally {
+                        if (d3d.starGroup) d3d.starGroup.visible = prevStarVis;
+                    }
+                };
+            }
             composer.addPass(gtaoPass);
         }
 
@@ -314,6 +326,18 @@
             outputPass
         };
         return d3d._postFx;
+    }
+
+    function updatePostFxBiome(d3d, outdoors, isNight) {
+        if (!d3d || !d3d._postFx || !d3d._postFx.bloomPass) return;
+        const bp = d3d._postFx.bloomPass;
+        if (outdoors) {
+            bp.threshold = isNight ? 0.88 : 1.08;
+            bp.strength = isNight ? 0.22 : 0.07;
+        } else {
+            bp.threshold = 0.78;
+            bp.strength = 0.28;
+        }
     }
 
     function resizePostFx(d3d, w, h, dpr) {
@@ -342,11 +366,17 @@
         if (!mat || mat._yasdFresnelWaterPatched) return;
         mat._yasdFresnelWaterPatched = true;
         mat.customProgramCacheKey = () => (isDeep ? 'yasd_fresnel_water_deep_v1' : 'yasd_fresnel_water_shallow_v1');
+        const outMod = (root && root.Dungeon3DOutdoor) || null;
+        if (outMod) {
+            mat.userData = mat.userData || {};
+            mat.userData.outdoorUniforms = Object.assign(mat.userData.outdoorUniforms || {}, outMod.createUniforms(null));
+        }
         const prevCompile = mat.onBeforeCompile;
         mat.onBeforeCompile = (shader, renderer) => {
             if (typeof prevCompile === 'function') prevCompile.call(mat, shader, renderer);
             shader.uniforms.uYasdLiquidTime = timeUniform;
             shader.uniforms.uYasdWaterSkyTint = skyTintUniform || { value: new (getThree() ? getThree().Color : Object)(isDeep ? 0x265e8a : 0x569dc4) };
+            if (mat.userData && mat.userData.outdoorUniforms) Object.assign(shader.uniforms, mat.userData.outdoorUniforms);
             shader.vertexShader = [
                 'uniform float uYasdLiquidTime;',
                 'varying vec3 vYasdWaterWorldPos;',
@@ -376,7 +406,8 @@ vYasdWaterUv2 = yasdWwp.xz * 0.58 + vec2(-uYasdLiquidTime * 0.036, uYasdLiquidTi
                 'varying vec3 vYasdWaterTanX;',
                 'varying vec3 vYasdWaterTanZ;',
                 'varying vec2 vYasdWaterUv;',
-                'varying vec2 vYasdWaterUv2;'
+                'varying vec2 vYasdWaterUv2;',
+                outMod ? outMod.getArchWallUniformDecls() : ''
             ].join('\n') + '\n' + shader.fragmentShader;
             const compat = getCompat();
             if (frag.includes('#include <uv_pars_fragment>')) {
@@ -420,6 +451,7 @@ vYasdWaterUv2 = yasdWwp.xz * 0.58 + vec2(-uYasdLiquidTime * 0.036, uYasdLiquidTi
     vec3 skyRefl = mix(yasdTint, uYasdWaterSkyTint * 0.78, 0.62);
     float crestSpec = pow(max(0.0, dot(yasdN, normalize(vec3(0.35, 0.82, 0.45)))), 28.0) * 0.44;
     totalEmissiveRadiance += skyRefl * (yasdFresnel * 0.36) + yasdTint * (yasdCaustic * 0.22) + vec3(0.92, 0.97, 1.0) * (yasdFoam * 0.20 + crestSpec);
+    ${outMod ? outMod.getWaterShoreGlsl() : ''}
 }`
                 );
             }
@@ -671,7 +703,7 @@ ${uvV}`;
             if (frag.includes('#include <roughnessmap_fragment>')) {
                 let extra = `\n#ifdef USE_ROUGHNESSMAP\nfloat yArchAo = clamp(texelRoughness.r, 0.12, 1.0);\ndiffuseColor.rgb *= mix(1.0, yArchAo, ${kind === 'stone' ? '0.68' : '0.62'});\n#endif`;
                 if (kind === 'gable') {
-                    extra += `\nfloat yTone = yasdArchNoise(vYasdArchWp.xz * 0.35 + vYasdArchWp.y * 0.42);\nfloat yMicro = sin(vYasdArchWp.x * 24.0 + vYasdArchWp.y * 19.0) * cos(vYasdArchWp.z * 21.0 - vYasdArchWp.y * 17.0);\nfloat yPlasterBand = smoothstep(0.4, 3.2, vYasdArchWp.y);\nfloat yIsTrim = 0.0;\n#if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)\nyIsTrim = step(vColor.r, 0.34) * step(vColor.b, 0.22);\n#endif\ndiffuseColor.rgb *= mix((0.88 + 0.14 * yPlasterBand) * (1.0 + yTone * 0.08 + yMicro * 0.03), 0.94 + 0.14 * (0.5 + 0.5 * sin(vYasdArchWp.x * 38.0 + vYasdArchWp.z * 38.0)), yIsTrim);\nroughnessFactor = mix(roughnessFactor, 0.88, yIsTrim);`;
+                    extra += `\nfloat yTone = yasdArchNoise(vYasdArchWp.xz * 0.35 + vYasdArchWp.y * 0.42);\nfloat yMicro = sin(vYasdArchWp.x * 24.0 + vYasdArchWp.y * 19.0) * cos(vYasdArchWp.z * 21.0 - vYasdArchWp.y * 17.0);\nfloat yPlasterBand = smoothstep(0.4, 3.2, vYasdArchWp.y);\nfloat yEaveAo = smoothstep(2.35, 3.05, vYasdArchWp.y) * (1.0 - abs(vYasdArchWn.y));\nfloat yIsTrim = 0.0;\n#if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)\nyIsTrim = step(vColor.r, 0.34) * step(vColor.b, 0.22);\n#endif\ndiffuseColor.rgb *= mix((0.88 + 0.14 * yPlasterBand) * (1.0 + yTone * 0.08 + yMicro * 0.03), 0.94 + 0.14 * (0.5 + 0.5 * sin(vYasdArchWp.x * 38.0 + vYasdArchWp.z * 38.0)), yIsTrim);\ndiffuseColor.rgb *= mix(1.0, 0.78, yEaveAo * 0.55);\nroughnessFactor = mix(roughnessFactor, 0.88, yIsTrim);`;
                 } else if (kind === 'stone') {
                     extra += `\nfloat yDamp = (1.0 - smoothstep(0.05, 0.42, vYasdArchWp.y)) * clamp(0.5 + 0.5 * yasdArchNoise(vYasdArchWp.xz * 0.75), 0.25, 1.0);\nfloat yAshlar = yasdArchNoise(vYasdArchWp.xz * 1.4 + vYasdArchWp.y * 1.8) * 0.08;\ndiffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + yAshlar), diffuseColor.rgb * vec3(0.64, 0.75, 0.62), yDamp * 0.46);`;
                 } else if (kind === 'roof') {
@@ -780,6 +812,7 @@ ${uvV}`;
         syncBiomePmrem,
         preservePhysicalMaterial,
         initPostFx,
+        updatePostFxBiome,
         resizePostFx,
         renderWorldPass,
         patchWaterShader,

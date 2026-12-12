@@ -36,7 +36,14 @@
         const mirror = model.mirror;
         const r = (realm || (frame && frame.realm) || 'angband').toLowerCase();
         const prompt = model.prompt || {};
-        const title = prompt.text || defaultTitleFor(mirror);
+        const ht = (r === 'hengband' && typeof window !== 'undefined') ? window.HengTranslate : null;
+        const lm = (typeof window !== 'undefined' && window.__langMode) || 'en';
+        let title = prompt.text || defaultTitleFor(mirror);
+        if (ht && lm !== 'jp') {
+            const trL = ht.translateLine ? ht.translateLine(title, lm) : title;
+            title = (trL && trL !== title) ? trL : (ht.translateRow ? ht.translateRow(title, '', lm, 0).text : title);
+        }
+        const locItemName = (nm) => (ht && lm !== 'jp' && nm && ht.translateName) ? ht.translateName(nm, 1, lm) : nm;
 
         let actions = [], items = [], switchChips = [], targetChip = null, desc = '';
         const row0Text = (frame && frame.term && frame.term.rows && frame.term.rows[0] && frame.term.rows[0].g) ? frame.term.rows[0].g : '';
@@ -50,7 +57,7 @@
                 switchChips = (r === 'angband' || r === 'silq' || r === 'frogcomposband' || r === 'hengband') ? [{ key: '/', label: 'Equip [/]' }, { key: '|', label: 'Quiver [|]' }, { key: '-', label: 'Floor [-]' }] : [];
                 if (/\*\s*(?:to see|=list)|'\*'で一覧/i.test(row0Text + ' ' + title)) switchChips.push({ key: '*', label: 'Show All [*]' });
                 actions = [{ key: 'escape', label: 'Cancel', badge: '[Esc]' }];
-                items = (model.items || []).map((it) => ({ letter: it.letter || it.key || '', name: it.name || it.label || it.rowLabel || 'Item', slot: it.slot !== undefined ? it.slot : null, source: it.source || 'pack', vm: it.vm }));
+                items = (model.items || []).map((it) => ({ letter: it.letter || it.key || '', name: locItemName(it.name || it.label || it.rowLabel || 'Item'), slot: it.slot !== undefined ? it.slot : null, source: it.source || 'pack', vm: it.vm }));
                 break;
             case 'item-menu': {
                 actions = [{ key: 'escape', label: 'Cancel', badge: '[Esc]' }];
@@ -149,7 +156,7 @@
             hide(container);
             return;
         }
-        const sig = `${spec.mirror}:${spec.title}:${spec.desc || ''}:${(spec.items || []).map(i => `${i.letter || i.key || ''}=${i.name || i.label || ''}:${i.cost !== undefined ? i.cost : ''}:${i.info || ''}`).join('|')}:${(spec.actions || []).map(a => `${a.key || ''}=${a.label || ''}`).join('|')}:${(spec.switchChips || []).map(c => `${c.key || ''}=${c.label || ''}`).join('|')}`;
+        const sig = `${(typeof window !== 'undefined' && window.__langMode) || 'en'}:${spec.mirror}:${spec.title}:${spec.desc || ''}:${(spec.items || []).map(i => `${i.letter || i.key || ''}=${i.name || i.label || ''}:${i.cost !== undefined ? i.cost : ''}:${i.info || ''}`).join('|')}:${(spec.actions || []).map(a => `${a.key || ''}=${a.label || ''}`).join('|')}:${(spec.switchChips || []).map(c => `${c.key || ''}=${c.label || ''}`).join('|')}`;
         if (sig === _lastSig) return;
         _lastSig = sig;
         const wasAlreadyOpen = !container.hidden && !container.classList.contains('hidden') && container.childNodes.length > 0;

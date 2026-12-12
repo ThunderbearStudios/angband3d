@@ -186,21 +186,22 @@
 
   function setMode(mode, options = {}) {
     const norm = normalizeMode(mode);
+    const rk = options.realm || getActiveRealm();
     _activeLang = norm;
     if (typeof window !== 'undefined') {
       window.__langMode = norm;
       window.__currentLanguage = norm;
       try {
-        if (window.localStorage && options.persist !== false) {
+        if (window.localStorage && options.persist !== false && (options.forcePersist || rk === 'hengband')) {
+          localStorage.setItem('angband3d_lang_mode', norm);
           localStorage.setItem('hengband_lang', norm);
         }
       } catch (_) {}
-      ['hengband-lang-select', 'main-menu-hengband-lang-select', 'rc-hengband-lang-select'].forEach((id) => {
+      ['hengband-lang-select', 'main-menu-hengband-lang-select', 'rc-hengband-lang-select', 'yasd-set-heng-lang'].forEach((id) => {
         const el = typeof document !== 'undefined' ? document.getElementById(id) : null;
         if (el && el.value !== norm) el.value = norm;
       });
     }
-    const rk = options.realm || getActiveRealm();
     syncChronicleNarrator(rk, norm);
     for (const fn of _listeners) {
       try { fn(norm, rk); } catch (_) {}
@@ -355,7 +356,7 @@
 
   if (typeof window !== 'undefined') {
     try {
-      const saved = window.localStorage && localStorage.getItem('hengband_lang');
+      const saved = window.localStorage && (localStorage.getItem('angband3d_lang_mode') || localStorage.getItem('hengband_lang'));
       if (saved) _activeLang = normalizeMode(saved);
       const savedNarr = window.localStorage && localStorage.getItem('angband3d_narrator_lang_override');
       if (savedNarr === 'jp' || savedNarr === 'en') _narratorOverride = savedNarr;

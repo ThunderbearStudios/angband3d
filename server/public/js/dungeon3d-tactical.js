@@ -2162,6 +2162,8 @@
             const fowUniforms = FowTex ? FowTex.createUniforms(d3d) : {};
             const LightsMod = (root && root.Dungeon3DLights) || (typeof Dungeon3DLights !== 'undefined' ? Dungeon3DLights : null);
             const dynLightUniforms = LightsMod ? LightsMod.createUniforms(d3d) : {};
+            const OutdoorMod = (root && root.Dungeon3DOutdoor) || (typeof Dungeon3DOutdoor !== 'undefined' ? Dungeon3DOutdoor : null);
+            const outdoorUniforms = OutdoorMod ? OutdoorMod.createUniforms(d3d) : {};
             const uniforms = Object.assign({
                 uHeightMap: { value: null },
                 uHasHeightMap: { value: 0.0 },
@@ -2180,7 +2182,7 @@
                 uVeinEmissive: { value: new THREE.Color(0.0, 0.0, 0.0) },
                 uRoughnessScale: { value: 1.0 },
                 uVeinMode: { value: Number(veinMode) || 0 }
-            }, fowUniforms, dynLightUniforms);
+            }, fowUniforms, dynLightUniforms, outdoorUniforms);
             mat._fowGpuSampled = Boolean(FowTex);
             mat.userData.ws81Uniforms = uniforms;
             mat.userData.ws81Kind = kind;
@@ -2310,6 +2312,7 @@
                     'vec3 yasdInstShade;',
                     'float yasdSavedSeam;',
                     window.Dungeon3DCompat ? window.Dungeon3DCompat.getUvRedefines(shader.fragmentShader) : '#define vUv yasdUv',
+                    OutdoorMod ? OutdoorMod.getArchWallUniformDecls() : '',
                     FowTex ? FowTex.getFragHeaderGlsl() : '',
                     LightsMod ? LightsMod.getFragHeaderGlsl() : '',
                     isVein ? [
@@ -2354,8 +2357,7 @@
                     '    float edgeMask = 1.0;',
                     '    #ifdef YASD_IS_WALL',
                     '        float distY = (0.5 - abs(vFaceUv.y - 0.5)) * (2.0 * vHalfSpanY);',
-                    '        float distX = (0.5 - abs(vFaceUv.x - 0.5)) * vFaceWidthM;',
-                    '        edgeMask = smoothstep(0.0, 0.05, min(distY, distX));',
+                    '        edgeMask = smoothstep(0.0, 0.05, distY);',
                     '    #endif',
                     '    float effPom = uPomScale * pomFade * edgeMask;',
                     '    vec3 V = normalize(cameraPosition - vWorldPos);',
@@ -2409,7 +2411,7 @@
                     '#if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)',
                     '    yasdInstShade = vColor.rgb;',
                     '#endif',
-                    'float antiTileTone = mix(0.92, 1.08, yasdNoiseMacro * 0.65 + yasdNoiseDetail * 0.35);',
+                    'float antiTileTone = mix(0.89, 1.09, yasdNoiseMacro * 0.65 + yasdNoiseDetail * 0.35);',
                     '#ifdef YASD_IS_WALL',
                     '    float wallMicro = sin(vWorldPos.x * 26.0 + vWorldPos.y * 19.0) * cos(vWorldPos.z * 23.0 - vWorldPos.y * 17.0) * 0.025;',
                     '    antiTileTone += (yasdNoiseDetail - 0.5) * 0.08 + wallMicro;',
@@ -2511,6 +2513,7 @@
                     '        diffuseColor.rgb *= mix(1.0, 0.64, wetMask);',
                     '        roughnessFactor = mix(roughnessFactor, 0.16, wetMask * 0.82);',
                     '    }',
+                    OutdoorMod ? OutdoorMod.getArchWallRoughnessGlsl() : '',
                     '#endif'
                 ].join('\n');
 
@@ -2564,12 +2567,18 @@
                     '    if (yasdVeinCreviceMask > 0.005) {',
                     '        totalEmissiveRadiance += uVeinEmissive * (yasdVeinCreviceMask * yasdFowVis);',
                     '    }',
-                    '#endif'
+                    '#endif',
+                    OutdoorMod ? OutdoorMod.getArchWallEmissiveAndFogGlsl() : ''
                 ].join('\n');
 
                 shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', emissiveGeoFrag);
                 if (LightsMod && shader.fragmentShader.includes('#include <lights_fragment_end>')) {
                     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', LightsMod.getLightsAccumGlsl());
+                }
+                if (OutdoorMod && shader.fragmentShader.includes('#include <opaque_fragment>')) {
+                    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `${OutdoorMod.getArchWallFogGlsl()}\n#include <opaque_fragment>`);
+                } else if (OutdoorMod && shader.fragmentShader.includes('#include <tonemapping_fragment>')) {
+                    shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', `${OutdoorMod.getArchWallFogGlslR128()}\n#include <tonemapping_fragment>`);
                 }
             };
         },
@@ -2649,6 +2658,8 @@
                 if (FowTexSync) FowTexSync.syncMaterialUniforms(mat, d3d);
                 const LightsSync = (root && root.Dungeon3DLights) || (typeof Dungeon3DLights !== 'undefined' ? Dungeon3DLights : null);
                 if (LightsSync) LightsSync.syncMaterialUniforms(mat, d3d);
+                const OutdoorSync = (root && root.Dungeon3DOutdoor) || (typeof Dungeon3DOutdoor !== 'undefined' ? Dungeon3DOutdoor : null);
+                if (OutdoorSync) OutdoorSync.syncMaterialUniforms(mat, d3d);
             }
 
             this.setWallFixtureArchetype(d3d, gp.fixtureArchetype);
@@ -2732,37 +2743,37 @@
             if (depth <= 0) {
                 if (r === 'hengband') {
                     const n = ['Eastern Overworld (Mount Fuji Foothills)', 'Eastern Overworld (Bamboo Forest Glade)', 'Eastern Overworld (Jingu Shrine Valley)', 'Eastern Overworld (Ancient Pine Sanctuary)'];
-                    return mk(n[sub], 0x19182c, 0x948aa3, 0.36, 0x19182c, 0.0035, 1.02, 0xffe099, 2.2, [0.76, 0.76, 0.78], [0.43, 0.42, 0.41], [0.70, 0.70, 0.75], 0.88, 0.92, { sunLight: true, sunEnergy: 1.28, sunColor: 0xffcfa0, fixtureArchetype: 'sengoku_lantern' });
+                    return mk(n[sub], 0x19182c, 0x766e88, 0.25, 0x19182c, 0.0035, 1.02, 0xffe099, 2.2, [0.70, 0.69, 0.72], [0.41, 0.40, 0.39], [0.70, 0.70, 0.75], 0.88, 0.92, { sunLight: true, sunEnergy: 2.25, sunColor: 0xffc88a, fixtureArchetype: 'sengoku_lantern' });
                 }
                 if (r === 'frogcomposband') {
                     const n = ['Wilderness Overworld (Verdant Meadow)', 'Wilderness Overworld (Whispering Woods)', 'Wilderness Overworld (Highland Moors)', 'Wilderness Overworld (Sunlit Dale)'];
-                    return mk(n[sub], 0x111a2e, 0x8f9eb8, 0.36, 0x111a2e, 0.003, 1.02, 0xffe0a6, 2.2, [0.78, 0.76, 0.72], [0.44, 0.43, 0.41], [0.70, 0.70, 0.75], 0.86, 0.88, { sunLight: true, sunEnergy: 1.32, sunColor: 0xffdfb2 });
+                    return mk(n[sub], 0x111a2e, 0x73849e, 0.25, 0x111a2e, 0.003, 1.02, 0xffe0a6, 2.2, [0.72, 0.70, 0.66], [0.42, 0.41, 0.39], [0.70, 0.70, 0.75], 0.86, 0.88, { sunLight: true, sunEnergy: 2.30, sunColor: 0xffe0a8 });
                 }
                 if (r === 'silq') {
-                    return mk('Gates of Thangorodrim (Cold Northern Bastion)', 0x101829, 0x7688a6, 0.36, 0x101829, 0.0048, 1.04, 0xffc878, 2.3, [0.74, 0.76, 0.82], [0.44, 0.46, 0.50], [0.62, 0.64, 0.70], 0.84, 0.88, { sunLight: true, sunEnergy: 1.26, sunColor: 0xffcca0, fixtureArchetype: 'abyssal_brazier' });
+                    return mk('Gates of Thangorodrim (Cold Northern Bastion)', 0x101829, 0x627494, 0.24, 0x101829, 0.0048, 1.04, 0xffc878, 2.3, [0.68, 0.70, 0.76], [0.42, 0.44, 0.48], [0.62, 0.64, 0.70], 0.84, 0.88, { sunLight: true, sunEnergy: 2.15, sunColor: 0xffcca0, fixtureArchetype: 'abyssal_brazier' });
                 }
                 if (r === 'nethack') {
-                    return mk('Dungeons of Doom Threshold', 0x141a2b, 0x8892ad, 0.36, 0x141a2b, 0.0038, 1.02, 0xffd28a, 2.2, [0.78, 0.76, 0.72], [0.44, 0.43, 0.40], [0.68, 0.68, 0.72], 0.86, 0.88, { sunLight: true, sunEnergy: 1.30, sunColor: 0xffd6a5 });
+                    return mk('Dungeons of Doom Threshold', 0x141a2b, 0x6e7894, 0.25, 0x141a2b, 0.0038, 1.02, 0xffd28a, 2.2, [0.72, 0.70, 0.66], [0.42, 0.41, 0.38], [0.68, 0.68, 0.72], 0.86, 0.88, { sunLight: true, sunEnergy: 2.25, sunColor: 0xffd6a5 });
                 }
                 if (r === 'dcss') {
-                    return mk('Dungeon Approach (Orb Expedition Camp)', 0x12192a, 0x8490ab, 0.36, 0x12192a, 0.0038, 1.02, 0xffcf88, 2.2, [0.77, 0.77, 0.79], [0.44, 0.44, 0.45], [0.68, 0.70, 0.74], 0.86, 0.88, { sunLight: true, sunEnergy: 1.30, sunColor: 0xffd6a5 });
+                    return mk('Dungeon Approach (Orb Expedition Camp)', 0x12192a, 0x6a7692, 0.25, 0x12192a, 0.0038, 1.02, 0xffcf88, 2.2, [0.71, 0.71, 0.73], [0.42, 0.42, 0.43], [0.68, 0.70, 0.74], 0.86, 0.88, { sunLight: true, sunEnergy: 2.25, sunColor: 0xffd6a5 });
                 }
                 if (r === 'brogue') {
-                    return mk('Cavern Mouth (Sunlit Fern Glade)', 0x0e1c26, 0x78989c, 0.38, 0x0e1c26, 0.0042, 1.02, 0x7ef2c8, 2.1, [0.74, 0.80, 0.76], [0.42, 0.48, 0.44], [0.64, 0.70, 0.68], 0.86, 0.88, { sunLight: true, sunEnergy: 1.28, sunColor: 0xffe4b8, fixtureArchetype: 'bio_crystal' });
+                    return mk('Cavern Mouth (Sunlit Fern Glade)', 0x0e1c26, 0x607e84, 0.26, 0x0e1c26, 0.0042, 1.02, 0x7ef2c8, 2.1, [0.68, 0.74, 0.70], [0.40, 0.46, 0.42], [0.64, 0.70, 0.68], 0.86, 0.88, { sunLight: true, sunEnergy: 2.20, sunColor: 0xffe4b8, fixtureArchetype: 'bio_crystal' });
                 }
                 if (r === 'rogue') {
-                    return mk('Citadel of Doom Gatehouse', 0x161926, 0x8c8ea6, 0.36, 0x161926, 0.0040, 1.02, 0xffc470, 2.3, [0.78, 0.74, 0.68], [0.43, 0.42, 0.39], [0.66, 0.64, 0.62], 0.86, 0.88, { sunLight: true, sunEnergy: 1.30, sunColor: 0xffcfa0 });
+                    return mk('Citadel of Doom Gatehouse', 0x161926, 0x70748e, 0.24, 0x161926, 0.0040, 1.02, 0xffc470, 2.3, [0.72, 0.68, 0.62], [0.41, 0.40, 0.37], [0.66, 0.64, 0.62], 0.86, 0.88, { sunLight: true, sunEnergy: 2.25, sunColor: 0xffcfa0 });
                 }
                 if (r === 'ryod') {
-                    return mk('Sovereign Realm Overworld', 0x14192c, 0x8894b2, 0.37, 0x14192c, 0.0036, 1.02, 0xffd894, 2.2, [0.78, 0.77, 0.80], [0.44, 0.43, 0.45], [0.68, 0.68, 0.74], 0.86, 0.88, { sunLight: true, sunEnergy: 1.32, sunColor: 0xffdab0 });
+                    return mk('Sovereign Realm Overworld', 0x14192c, 0x6c7896, 0.25, 0x14192c, 0.0036, 1.02, 0xffd894, 2.2, [0.72, 0.71, 0.74], [0.42, 0.41, 0.43], [0.68, 0.68, 0.74], 0.86, 0.88, { sunLight: true, sunEnergy: 2.28, sunColor: 0xffd0a0 });
                 }
                 const towns = [
-                    { n: 'Town (Hobbiton Shire)', bg: 0x151d2e, amb: 0x8892b0, fog: 0x151d2e, wc: [0.78, 0.75, 0.72], fc: [0.43, 0.41, 0.39] },
-                    { n: 'Town (Bree Crossroads)', bg: 0x181d29, amb: 0x8b90a2, fog: 0x181d29, wc: [0.74, 0.71, 0.67], fc: [0.42, 0.40, 0.38] },
-                    { n: 'Town (Gondor Outpost)', bg: 0x121b2c, amb: 0x8694b4, fog: 0x121b2c, wc: [0.80, 0.80, 0.82], fc: [0.44, 0.45, 0.47] },
-                    { n: 'Town (Rivendell Sanctuary)', bg: 0x102026, amb: 0x7e9e9c, fog: 0x102026, wc: [0.76, 0.80, 0.77], fc: [0.43, 0.45, 0.44] }
+                    { n: 'Town (Hobbiton Shire)', bg: 0x151d2e, amb: 0x6c7898, fog: 0x151d2e, wc: [0.72, 0.69, 0.66], fc: [0.41, 0.39, 0.37] },
+                    { n: 'Town (Bree Crossroads)', bg: 0x181d29, amb: 0x6e7488, fog: 0x181d29, wc: [0.68, 0.65, 0.61], fc: [0.40, 0.38, 0.36] },
+                    { n: 'Town (Gondor Outpost)', bg: 0x121b2c, amb: 0x687696, fog: 0x121b2c, wc: [0.74, 0.74, 0.76], fc: [0.42, 0.43, 0.45] },
+                    { n: 'Town (Rivendell Sanctuary)', bg: 0x102026, amb: 0x648080, fog: 0x102026, wc: [0.70, 0.74, 0.71], fc: [0.41, 0.43, 0.42] }
                 ][sub];
-                return mk(towns.n, towns.bg, towns.amb, 0.36, towns.fog, 0.0038, 1.02, 0xffdc99, 1.8, towns.wc, towns.fc, [0.70, 0.70, 0.72], 0.88, 0.90, { sunLight: true, sunEnergy: 1.30, sunColor: 0xffd9a0 });
+                return mk(towns.n, towns.bg, towns.amb, 0.25, towns.fog, 0.0038, 1.02, 0xffdc99, 1.8, towns.wc, towns.fc, [0.70, 0.70, 0.72], 0.88, 0.90, { sunLight: true, sunEnergy: 2.30, sunColor: 0xffdba4 });
             }
 
             // Subterranean 9-Realm & Multi-Branch Profiles (Moody Chiaroscuro: ambientEnergy 0.16..0.19)
@@ -3760,6 +3771,9 @@
             d3d._setDressingMeshes = [];
             if (d3d._setDressingInitStarted) return;
             d3d._setDressingInitStarted = true;
+            if (!d3d._propTrimTexCache) d3d._propTrimTexCache = new Map();
+            const compat = (typeof root !== 'undefined' && root.Dungeon3DCompat) || null;
+            const isV2 = Boolean(compat && typeof compat.isV2 === 'function' && compat.isV2(THREE));
             const specs = [
                 { url: '/assets/models/props/CandleStick_Triple.gltf', targetH: 0.78, color: 0xcaa24c },
                 { url: '/assets/models/props/bone_A.gltf', targetH: 0.32, color: 0xd6d3c8 },
@@ -3772,10 +3786,52 @@
             const loader = (typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
             if (!loader || typeof loader.load !== 'function') return;
 
-            const normalizePropGeo = (scene, targetH, tintHex) => {
+            const dedupeTrimTexture = (tex) => {
+                if (!tex) return null;
+                const raw = (tex.image && (tex.image.currentSrc || tex.image.src)) || tex.name || '';
+                const key = String(raw).split('/').pop().split('?')[0];
+                if (!key) return tex;
+                const cached = d3d._propTrimTexCache.get(key);
+                if (cached) {
+                    if (cached !== tex && typeof tex.dispose === 'function') {
+                        try { tex.dispose(); } catch (_) {}
+                    }
+                    return cached;
+                }
+                tex._sharedTexture = true;
+                d3d._propTrimTexCache.set(key, tex);
+                if (d3d.renderer && typeof d3d.renderer.initTexture === 'function') {
+                    try { d3d.renderer.initTexture(tex); } catch (_) {}
+                }
+                return tex;
+            };
+
+            const normalizePropEntry = (scene, targetH, tintHex) => {
                 scene.updateMatrixWorld(true);
                 const geos = [];
+                let primaryMap = null;
+                let primaryNormal = null;
+                let primaryKey = 'flat';
                 scene.traverse((c) => {
+                    if (c.material) {
+                        const mList = Array.isArray(c.material) ? c.material : [c.material];
+                        for (const m of mList) {
+                            if (!m) continue;
+                            const dMap = dedupeTrimTexture(m.map);
+                            const dNor = isV2 ? dedupeTrimTexture(m.normalMap) : null;
+                            if (!isV2 && m.normalMap && typeof m.normalMap.dispose === 'function') {
+                                try { m.normalMap.dispose(); } catch (_) {}
+                            }
+                            if (m.roughnessMap && typeof m.roughnessMap.dispose === 'function') {
+                                try { m.roughnessMap.dispose(); } catch (_) {}
+                            }
+                            if (!primaryMap && dMap) {
+                                primaryMap = dMap;
+                                primaryNormal = dNor;
+                                primaryKey = String((dMap.image && (dMap.image.currentSrc || dMap.image.src)) || dMap.name || 'tex').split('/').pop().split('?')[0];
+                            }
+                        }
+                    }
                     if (!c.isMesh || !c.geometry || !c.geometry.attributes || !c.geometry.attributes.position) return;
                     let g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone();
                     g.applyMatrix4(c.matrixWorld);
@@ -3783,7 +3839,7 @@
                     const cnt = g.attributes.position.count;
                     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(cnt * 2), 2));
                     const cols = new Float32Array(cnt * 3);
-                    const tc = new THREE.Color(tintHex);
+                    const tc = primaryMap ? new THREE.Color(0xffffff) : new THREE.Color(tintHex);
                     for (let i = 0; i < cnt; i++) { cols[i * 3] = tc.r; cols[i * 3 + 1] = tc.g; cols[i * 3 + 2] = tc.b; }
                     g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
                     for (const k of Object.keys(g.attributes)) {
@@ -3803,38 +3859,72 @@
                 merged.scale(s, s, s);
                 merged.computeBoundingBox();
                 merged.computeBoundingSphere();
-                return merged;
+                return { geo: merged, trimKey: primaryKey, map: primaryMap, normalMap: primaryNormal };
             };
 
             Promise.all(specs.map((sp) => new Promise((resolve) => {
                 const u = (typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(sp.url) : sp.url;
                 loader.load(u, (gltf) => {
                     const sc = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
-                    resolve(sc ? normalizePropGeo(sc, sp.targetH, sp.color) : null);
+                    resolve(sc ? normalizePropEntry(sc, sp.targetH, sp.color) : null);
                 }, undefined, () => resolve(null));
-            }))).then((loadedGeos) => {
-                const validGeos = loadedGeos.filter(Boolean);
-                if (!validGeos.length || !d3d.scene) return;
-                const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.14 });
-                if (typeof THREE.BatchedMesh === 'function') {
-                    const maxInst = 64;
-                    const totV = validGeos.reduce((s, g) => s + g.attributes.position.count, 0);
-                    const batch = new THREE.BatchedMesh(maxInst, totV, Math.max(64, totV * 2), mat);
-                    batch.name = 'DungeonSetDressingBatch';
-                    batch.frustumCulled = false;
-                    const geoIds = validGeos.map((g) => batch.addGeometry(g));
-                    const instIds = [];
-                    for (let i = 0; i < maxInst; i++) {
-                        const iid = batch.addInstance(geoIds[i % geoIds.length]);
-                        batch.setVisibleAt(iid, false);
-                        instIds.push(iid);
+            }))).then((loadedEntries) => {
+                const valid = loadedEntries.filter(Boolean);
+                if (!valid.length || !d3d.scene) return;
+                const matByKey = new Map();
+                const buckets = new Map();
+                for (let vi = 0; vi < valid.length; vi++) {
+                    const item = valid[vi];
+                    let mat = matByKey.get(item.trimKey);
+                    if (!mat) {
+                        mat = new THREE.MeshStandardMaterial({
+                            color: 0xffffff,
+                            map: item.map || null,
+                            normalMap: item.normalMap || null,
+                            vertexColors: !item.map,
+                            roughness: 0.78,
+                            metalness: item.trimKey.includes('Metal') ? 0.42 : 0.14
+                        });
+                        mat._sharedMaterial = true;
+                        matByKey.set(item.trimKey, mat);
                     }
-                    d3d.scene.add(batch);
-                    d3d._setDressingBatch = { mesh: batch, geoIds, instIds, maxInst };
-                    d3d._setDressingMeshes = [batch];
+                    if (!buckets.has(item.trimKey)) buckets.set(item.trimKey, { mat, entries: [] });
+                    buckets.get(item.trimKey).entries.push({ geo: item.geo, kindIdx: vi });
+                }
+
+                if (typeof THREE.BatchedMesh === 'function') {
+                    const batchBuckets = [];
+                    const meshes = [];
+                    const slotMap = new Array(valid.length);
+                    for (const [bKey, bk] of buckets.entries()) {
+                        const maxInst = Math.max(16, bk.entries.length * 10);
+                        const totV = bk.entries.reduce((s, e) => s + e.geo.attributes.position.count, 0);
+                        const batch = new THREE.BatchedMesh(maxInst, totV, Math.max(64, totV * 2), bk.mat);
+                        batch.name = `DungeonSetDressingBatch_${bKey}`;
+                        batch.frustumCulled = false;
+                        const geoIds = bk.entries.map((e) => {
+                            const gid = batch.addGeometry(e.geo);
+                            slotMap[e.kindIdx] = { bucketIdx: batchBuckets.length, gid };
+                            return gid;
+                        });
+                        const instIds = [];
+                        for (let i = 0; i < maxInst; i++) {
+                            const iid = batch.addInstance(geoIds[i % geoIds.length]);
+                            batch.setVisibleAt(iid, false);
+                            instIds.push(iid);
+                        }
+                        d3d.scene.add(batch);
+                        meshes.push(batch);
+                        batchBuckets.push({ mesh: batch, geoIds, instIds, maxInst });
+                    }
+                    d3d._setDressingBatches = batchBuckets;
+                    d3d._setDressingSlotMap = slotMap;
+                    d3d._setDressingBatch = batchBuckets[0] || null;
+                    d3d._setDressingMeshes = meshes;
                 } else {
-                    const insts = validGeos.map((g, gi) => {
-                        const im = new THREE.InstancedMesh(g, mat, 16);
+                    const insts = valid.map((item, gi) => {
+                        const mat = matByKey.get(item.trimKey);
+                        const im = new THREE.InstancedMesh(item.geo, mat, 16);
                         im.name = `DungeonSetDressing_${gi}`;
                         im.count = 0;
                         im.frustumCulled = false;
@@ -3862,10 +3952,18 @@
 
         emitDungeonSetDressing(d3d, map, w, h, minX, maxX, minY, maxY, px, py, depth, outdoors) {
             if (!d3d || !d3d.dummy) return;
+            const batches = d3d._setDressingBatches;
+            const slotMap = d3d._setDressingSlotMap;
             const batchState = d3d._setDressingBatch;
             const instList = d3d._setDressingInsts;
             const hideAll = () => {
-                if (batchState && batchState.mesh) {
+                if (Array.isArray(batches)) {
+                    for (const bs of batches) {
+                        if (!bs || !bs.mesh) continue;
+                        for (let i = 0; i < bs.instIds.length; i++) bs.mesh.setVisibleAt(bs.instIds[i], false);
+                        bs.mesh.visible = false;
+                    }
+                } else if (batchState && batchState.mesh) {
                     for (let i = 0; i < batchState.instIds.length; i++) batchState.mesh.setVisibleAt(batchState.instIds[i], false);
                     batchState.mesh.visible = false;
                 }
@@ -3878,12 +3976,13 @@
                 d3d._lastSetDressingSig = isBlind ? 'blind' : 'outdoors';
                 return;
             }
-            if (!batchState && (!instList || !instList.length)) {
+            if ((!Array.isArray(batches) || !batches.length) && !batchState && (!instList || !instList.length)) {
                 if (!d3d._setDressingInitStarted) this.initDungeonSetDressing(d3d);
                 return;
             }
             const cs = d3d.cellSize || 2.0;
-            const cap = batchState ? batchState.maxInst : 48;
+            const cap = Array.isArray(batches) ? 64 : (batchState ? batchState.maxInst : 48);
+            const totalKinds = Array.isArray(slotMap) ? slotMap.length : (batchState ? batchState.geoIds.length : instList.length);
             const placements = [];
             const cardDirs = [[0, 1, 0], [0, -1, Math.PI], [1, 0, Math.PI * 0.5], [-1, 0, -Math.PI * 0.5]];
             for (let y = Math.max(1, minY); y <= Math.min(h - 2, maxY) && placements.length < cap; y++) {
@@ -3909,7 +4008,7 @@
                     }
                     if (!wallDir || nearBlocked) continue;
                     placements.push({
-                        kindIdx: hsh % (batchState ? batchState.geoIds.length : instList.length),
+                        kindIdx: hsh % totalKinds,
                         wx: x * cs + wallDir[0] * 0.68,
                         wy: 0.0,
                         wz: y * cs + wallDir[1] * 0.68,
@@ -3917,26 +4016,31 @@
                     });
                 }
             }
-            if (batchState && batchState.mesh) {
-                const b = batchState.mesh;
-                for (let i = 0; i < batchState.instIds.length; i++) {
-                    const iid = batchState.instIds[i];
-                    if (i < placements.length) {
-                        const pl = placements[i];
-                        b.setGeometryIdAt(iid, batchState.geoIds[pl.kindIdx]);
-                        d3d.dummy.position.set(pl.wx, pl.wy, pl.wz);
-                        d3d.dummy.rotation.set(0, pl.yaw, 0);
-                        d3d.dummy.scale.set(1, 1, 1);
-                        d3d.dummy.updateMatrix();
-                        b.setMatrixAt(iid, d3d.dummy.matrix);
-                        b.setVisibleAt(iid, true);
-                    } else {
-                        b.setVisibleAt(iid, false);
-                    }
+            if (Array.isArray(batches) && Array.isArray(slotMap)) {
+                const counts = batches.map(() => 0);
+                for (const pl of placements) {
+                    const sl = slotMap[pl.kindIdx];
+                    if (!sl) continue;
+                    const bs = batches[sl.bucketIdx];
+                    const idx = counts[sl.bucketIdx];
+                    if (!bs || idx >= bs.instIds.length) continue;
+                    const iid = bs.instIds[idx];
+                    bs.mesh.setGeometryIdAt(iid, sl.gid);
+                    d3d.dummy.position.set(pl.wx, pl.wy, pl.wz);
+                    d3d.dummy.rotation.set(0, pl.yaw, 0);
+                    d3d.dummy.scale.set(1, 1, 1);
+                    d3d.dummy.updateMatrix();
+                    bs.mesh.setMatrixAt(iid, d3d.dummy.matrix);
+                    bs.mesh.setVisibleAt(iid, true);
+                    counts[sl.bucketIdx]++;
                 }
-                b.visible = placements.length > 0;
+                for (let bi = 0; bi < batches.length; bi++) {
+                    const bs = batches[bi];
+                    for (let i = counts[bi]; i < bs.instIds.length; i++) bs.mesh.setVisibleAt(bs.instIds[i], false);
+                    bs.mesh.visible = counts[bi] > 0;
+                    bs.mesh.computeBoundingSphere();
+                }
                 d3d._setDressingBatchedCount = placements.length;
-                b.computeBoundingSphere();
             } else if (instList) {
                 const counts = instList.map(() => 0);
                 for (const pl of placements) {

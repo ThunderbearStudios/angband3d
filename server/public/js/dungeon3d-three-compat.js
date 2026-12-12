@@ -136,8 +136,8 @@
         if (typeof fragSrc !== 'string' || !isV2(threeRef)) return fragSrc;
         if (fragSrc.indexOf('#include <colorspace_fragment>') !== -1) return fragSrc;
         return fragSrc.replace(
-            'gl_FragColor = vec4(sky, 1.0);',
-            'gl_FragColor = vec4(sky, 1.0);\n                    #include <colorspace_fragment>'
+            /gl_FragColor\s*=\s*vec4\((sky|finalSky),\s*1\.0\);/,
+            'gl_FragColor = vec4($1, 1.0);\n                    #include <tonemapping_fragment>\n                    #include <colorspace_fragment>'
         );
     }
 

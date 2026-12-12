@@ -237,12 +237,13 @@ function __initApp() {
     const _bootLang = _bootParams.get('lang');
     let langMode = (_bootLang && (_bootLang === 'jp' || _bootLang === 'kanji' || _bootLang === 'ja') ? 'jp' : (_bootLang === 'bilingual' ? 'bilingual' : (_bootLang === 'en' ? 'en' : null)))
         || localStorage.getItem('angband3d_lang_mode')
+        || localStorage.getItem('hengband_lang')
         || 'en';
     window.__langMode = (activeRealm === 'hengband') ? langMode : 'en';
     window.activeRealm = activeRealm;
     window.__activeRealm = activeRealm;
     if (window.LocaleSpine && typeof window.LocaleSpine.setMode === 'function') {
-        window.LocaleSpine.setMode(window.__langMode, { realm: activeRealm, silent: true });
+        window.LocaleSpine.setMode(window.__langMode, { realm: activeRealm, silent: true, persist: activeRealm === 'hengband' && Boolean(_bootLang) });
     }
 
     window.updateRyodRealmMetadata = (bp) => {
@@ -565,6 +566,7 @@ function __initApp() {
     };
 
     const confirmHeroBirth = () => {
+        if (birthConfirming) return;
         cancelQuickBirth();
         wantBirthReview = false;
         birthReviewActive = false;
@@ -616,7 +618,9 @@ function __initApp() {
             termEscapeBtn.style.display = 'inline-flex';
             termEscapeBtn.textContent = 'Back (Esc)';
         }
-        if (terminalTitle) terminalTitle.textContent = '⚔ ANGBAND CLASSIC TERMINAL';
+        if (terminalTitle) {
+            terminalTitle.textContent = (REALM_DATA[activeRealm] ? REALM_DATA[activeRealm].name.toUpperCase() : 'ANGBAND') + ' CLASSIC TERMINAL';
+        }
         updateViewMode(lastFrame);
     };
 
@@ -3117,11 +3121,11 @@ function __initApp() {
             const p = lastFrame.player;
             const trHeng = (val) => {
                 if (!val || activeRealm !== 'hengband' || langMode === 'jp') return val || '';
-                if (JP_TERM_TRANSLATIONS && JP_TERM_TRANSLATIONS[val]) return JP_TERM_TRANSLATIONS[val];
                 if (window.HengTranslate && typeof window.HengTranslate.translateName === 'function') {
                     return window.HengTranslate.translateName(val, 1, langMode) || val;
                 }
-                return val;
+                const m = window.__JP_TERM_TRANSLATIONS;
+                return (m && m[val]) || val;
             };
             const charDesc = p.name ? `${p.name} (${trHeng(p.race)} ${trHeng(p.class)})` : 'Hero of Angband';
             pauseCharDisplay.textContent = `Current Character: ${charDesc}`;
@@ -5373,7 +5377,7 @@ function __initApp() {
             } catch (_) {}
         }
         if (window.LocaleSpine && typeof window.LocaleSpine.setMode === 'function') {
-            window.LocaleSpine.setMode(window.__langMode, { realm: realmKey, silent: true });
+            window.LocaleSpine.setMode(window.__langMode, { realm: realmKey, silent: true, persist: false });
         }
         if (audio) {
             if (typeof audio.playMenuSelect === 'function') {
@@ -5449,62 +5453,63 @@ function __initApp() {
         return langMode;
     }
 
-    function setLanguageMode(mode) {
-        if (activeRealm !== 'hengband') {
+    function setLanguageMode(mode, opts = {}) {
+        const allowAny = Boolean(opts && opts.allowAnyRealm);
+        if (mode !== 'en' && mode !== 'bilingual' && mode !== 'jp') mode = 'en';
+        if (activeRealm !== 'hengband' && !allowAny) {
             langMode = 'en';
             window.__langMode = 'en';
             if (window.LocaleSpine && typeof window.LocaleSpine.setMode === 'function') {
-                window.LocaleSpine.setMode('en', { realm: activeRealm, silent: true });
+                window.LocaleSpine.setMode('en', { realm: activeRealm, silent: true, persist: false });
             }
             return;
         }
-        if (mode !== 'en' && mode !== 'bilingual' && mode !== 'jp') mode = 'en';
         langMode = mode;
-        window.__langMode = mode;
+        window.__langMode = (activeRealm === 'hengband' || allowAny) ? mode : 'en';
         if (window.LocaleSpine && typeof window.LocaleSpine.setMode === 'function') {
-            window.LocaleSpine.setMode(mode, { realm: activeRealm, silent: true });
+            window.LocaleSpine.setMode(mode, { realm: 'hengband', silent: true, forcePersist: true });
         }
         try {
             localStorage.setItem('angband3d_lang_mode', mode);
+            localStorage.setItem('hengband_lang', mode);
         } catch (_) {}
+        if (activeRealm !== 'hengband') {
+            updateLanguageUI();
+            return;
+        }
         updateLanguageUI();
-        const desc = mode === 'en' ? 'English (純英語)' : (mode === 'jp' ? 'Japanese / 漢字 (Kanji)' : 'Bilingual (日本語 + English)');
-        showRealmToast(`🌐 Hengband Language Mode: ${desc} [Alt+L]`);
-        if (audio && typeof audio.playMenuNav === 'function') audio.playMenuNav();
-        // If in setup or play, re-render terminal & HUD to reflect updated language immediately
-        const effFrame = window.__lastFrame || lastFrame || (window.__app && window.__app.lastFrame);
-        if (effFrame) {
-            updateViewMode(effFrame);
-            if (terminal && terminal.render) {
-                terminal.render(effFrame.term || terminal.lastTermData || {});
+        const desc = mode === 'en' ? 'English' : (mode === 'jp' ? '日本語 (JP)' : 'Bilingual (EN + 日本語)');
+        showRealmToast(`🌐 Hengband Language: ${desc} [Alt+L]`);
+        if (audio && audio.playMenuNav) audio.playMenuNav();
+
+        const reRenderLang = () => {
+            const ef = window.__lastFrame || lastFrame || window.__app?.lastFrame;
+            if (ef) {
+                updateViewMode(ef);
+                terminal?.render?.(ef.term || terminal.lastTermData || {});
+                hud?.update?.(ef);
+                if (promptMirror?.render) {
+                    const nt = needsTerminal(ef) || forceTerminal;
+                    const mm = (!nt && currentPhase === 'play' && !(ef._screenModel?.mirror === 'direction')) ? ef._screenModel : null;
+                    promptMirror.render(ef, mm, activeRealm, { sendKey: (k) => network?.sendKey(k), onToggleCrt: () => toggleTerminalView() });
+                }
+                input?.updateContextualControls?.(ef);
+                updateTerminalToolbar(ef);
+            } else if (terminal?.render && terminal.lastTermData) {
+                terminal.render(terminal.lastTermData);
+                updateTerminalToolbar();
             }
-            if (hud && typeof hud.update === 'function') {
-                hud.update(effFrame);
+            dungeon?.refreshMonsterNameplates?.();
+            dungeon?.refreshItemCaptions?.();
+            if (window.__dungeon && window.__dungeon !== dungeon) {
+                window.__dungeon.refreshMonsterNameplates?.();
+                window.__dungeon.refreshItemCaptions?.();
             }
-            if (input && typeof input.updateContextualControls === 'function') {
-                input.updateContextualControls(effFrame);
-            }
-            updateTerminalToolbar(effFrame);
-        } else if (terminal && terminal.render && terminal.lastTermData) {
-            terminal.render(terminal.lastTermData);
-            updateTerminalToolbar();
-        }
-        // Refresh 3D dungeon creature overhead nameplates and item caption labels immediately
-        if (dungeon) {
-            if (typeof dungeon.refreshMonsterNameplates === 'function') {
-                dungeon.refreshMonsterNameplates();
-            }
-            if (typeof dungeon.refreshItemCaptions === 'function') {
-                dungeon.refreshItemCaptions();
-            }
-        }
-        if (typeof window !== 'undefined' && window.__dungeon && window.__dungeon !== dungeon) {
-            if (typeof window.__dungeon.refreshMonsterNameplates === 'function') {
-                window.__dungeon.refreshMonsterNameplates();
-            }
-            if (typeof window.__dungeon.refreshItemCaptions === 'function') {
-                window.__dungeon.refreshItemCaptions();
-            }
+        };
+
+        reRenderLang();
+        if (mode !== 'jp' && !window.HengTranslate?.isLoaded?.()) {
+            loadHengLang().then(() => { window.HengTranslate?.setMode?.(langMode); reRenderLang(); }).catch(() => {});
         }
     }
 
@@ -5520,6 +5525,13 @@ function __initApp() {
         const isHengband = activeRealm === 'hengband';
         const effLang = isHengband ? langMode : 'en';
         window.__langMode = effLang;
+        if (typeof document !== 'undefined' && document.body && document.body.dataset) {
+            document.body.dataset.lang = effLang;
+        }
+        ['main-menu-hengband-lang-select', 'hengband-lang-select', 'rc-hengband-lang-select', 'yasd-set-heng-lang', 'splash-hengband-lang-select'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el && el.value !== langMode) el.value = langMode;
+        });
         if (btnLang) {
             btnLang.style.display = isHengband ? 'inline-flex' : 'none';
             btnLang.classList.toggle('lang-kanji', isHengband && langMode === 'jp');
@@ -5529,7 +5541,6 @@ function __initApp() {
         if (langLabel) {
             langLabel.textContent = effLang === 'en' ? 'EN' : (effLang === 'jp' ? '漢 (JP)' : 'EN/漢');
         }
-        // Delegate to WebHUD to update all HUD widgets, stats, gauges, action bar, death screen, dpad, and minimap
         if (hud && typeof hud.updateLanguageUI === 'function') {
             hud.updateLanguageUI(activeRealm, effLang);
         }
@@ -5609,7 +5620,7 @@ function __initApp() {
         });
         const splashLangSelect = document.getElementById('splash-hengband-lang-select');
         if (splashLangSelect) {
-            try { const storedLang = localStorage.getItem('angband3d_lang_mode') || 'en'; splashLangSelect.value = (storedLang === 'jp' ? 'jp' : 'en'); } catch (_) {}
+            try { const storedLang = langMode || localStorage.getItem('angband3d_lang_mode') || localStorage.getItem('hengband_lang') || 'en'; splashLangSelect.value = storedLang; } catch (_) {}
         }
         // 2. Main Menu UI Synchronization
         setTxt('menu-active-realm-name', realm.name);
@@ -5696,7 +5707,13 @@ function __initApp() {
         });
         const langSelect = document.getElementById('hengband-lang-select');
         if (langSelect) {
-            try { const storedLang = localStorage.getItem('angband3d_lang_mode') || 'en'; langSelect.value = storedLang; } catch (_) {}
+            try { const storedLang = langMode || localStorage.getItem('angband3d_lang_mode') || localStorage.getItem('hengband_lang') || 'en'; langSelect.value = storedLang; } catch (_) {}
+            if (!langSelect._langBound) {
+                langSelect._langBound = true;
+                langSelect.addEventListener('change', (e) => {
+                    if (e.target && e.target.value) setLanguageMode(e.target.value, { allowAnyRealm: true });
+                });
+            }
         }
         // 4. Action Bar Synchronization (Variant actions & bilingual labels via RealmKeys)
         if (typeof RealmKeys !== 'undefined') {
@@ -6109,40 +6126,7 @@ function __initApp() {
     let lastPopulatedScreenHead = '';
     let _lastToolbarSig = null;
 
-    // Japanese-to-English translation mapping for Hengband character creation & HUD
-    const JP_TERM_TRANSLATIONS = {
-        '女性': 'Female', '男性': 'Male',
-        '人間': 'Human', 'ハーフエルフ': 'Half-Elf', 'エルフ': 'Elf', 'ホビット': 'Hobbit', 'ノーム': 'Gnome',
-        'ドワーフ': 'Dwarf', 'ハーフオーク': 'Half-Orc', 'ハーフトロル': 'Half-Troll', 'ハーフトロール': 'Half-Troll',
-        'アンバライト': 'Amberite', 'ハイエルフ': 'High-Elf', '野蛮人': 'Barbarian', 'ハーフオーガ': 'Half-Ogre',
-        '半巨人': 'Half-Giant', '半タイタン': 'Half-Titan', 'サイクロプス': 'Cyclops', 'イーク': 'Yeek',
-        'クラッコン': 'Klackon', 'コボルド': 'Kobold', 'ニーベルング': 'Nibelung', 'ダークエルフ': 'Dark-Elf',
-        'ドラコニアン': 'Draconian', 'マインドフレア': 'Mindflayer', 'インプ': 'Imp', 'ゴーレム': 'Golem',
-        '骸骨': 'Skeleton', 'ゾンビ': 'Zombie', '吸血鬼': 'Vampire', '幽霊': 'Spectre', '妖精': 'Sprite',
-        '獣人': 'Beastman', 'エント': 'Ent', 'アルコン': 'Archon', 'バルログ': 'Balrog', 'ドゥナダン': 'Dúnadan',
-        '影フェアリー': 'Shadow-Fairy', 'クター': 'Kutar', 'アンドロイド': 'Android', 'マーフォーク': 'Merfolk',
-        '戦士': 'Warrior', 'メイジ': 'Mage', 'プリースト': 'Priest', '盗賊': 'Rogue', 'レンジャー': 'Ranger',
-        'パラディン': 'Paladin', '魔法戦士': 'Warrior-Mage', '混沌の戦士': 'Chaos-Warrior', '修行僧': 'Monk',
-        '超能力者': 'Mindcrafter', 'ハイ=メイジ': 'High-Mage', 'ハイメイジ': 'High-Mage', '観光客': 'Tourist',
-        'ものまね師': 'Imitator', '魔獣使い': 'Beastmaster', 'スペルマスター': 'Sorcerer', 'アーチャー': 'Archer',
-        '魔道具術師': 'Magic-Eater', '吟遊詩人': 'Bard', '赤魔道師': 'Red-Mage', '剣術家': 'Swordsman',
-        '練気術師': 'Ki-Master', '青魔道師': 'Blue-Mage', '騎兵': 'Cavalry', '狂戦士': 'Berserker',
-        '鍛冶師': 'Weaponsmith', '鏡使い': 'Mirror-Master', '忍者': 'Ninja', 'スナイパー': 'Sniper',
-        '元素使い': 'Elementalist',
-        'ふつう': 'Ordinary', 'ちからじまん': 'Strong', 'きれもの': 'Clever', 'しあわせもの': 'Lucky',
-        'すばしっこい': 'Nimble', 'いのちしらず': 'Fearless', 'コンバット': 'Combatant', 'なまけもの': 'Lazy',
-        'セクシーギャル': 'Sexy', 'がまんづよい': 'Patient', 'いかさま': 'Trickster', 'チャージマン': 'Chargeman',
-        '生命': 'Life', '仙術': 'Sorcery', '自然': 'Nature', 'カオス': 'Chaos', '暗黒': 'Death',
-        'トランプ': 'Trump', '秘術': 'Arcane', '匠': 'Craft', '悪魔': 'Daemon', '破邪': 'Crusade',
-        'ランダム': 'Random', '決定': 'Accept', 'やり直し': 'Reroll'
-    };
-    window.__JP_TERM_TRANSLATIONS = JP_TERM_TRANSLATIONS;
-    if (!window.__EN_TO_JP_TRANSLATIONS) {
-        window.__EN_TO_JP_TRANSLATIONS = {};
-        for (const [jp, en] of Object.entries(JP_TERM_TRANSLATIONS)) {
-            window.__EN_TO_JP_TRANSLATIONS[en] = jp;
-        }
-    }
+    // Hengband term lookup maps are populated lazily by heng-translate.js (window.__JP_TERM_TRANSLATIONS)
 
     /**
      * renderTerminalMirrors — Renders terminal contextual buttons and ribbon
@@ -6758,15 +6742,15 @@ function __initApp() {
             }
             return;
         }
+        const isHeng = (curRealm === 'hengband') || (activeRealm === 'hengband') || (window.activeRealm === 'hengband') || (window.__activeRealm === 'hengband');
+        const effLang = isHeng ? (window.__langMode || langMode || 'en') : 'en';
         const row0 = effFrame.term.rows[0]?.g || '';
         const row23 = effFrame.term.rows[effFrame.term.rows.length - 1]?.g || '';
         const screenDigest = effFrame.term.rows.slice(1, 22).map(r => (r && r.g) ? r.g.trimEnd() : '').join('|');
-        const toolbarSig = `${inTermView ? 1 : 0}_${ui.overlay || 0}_${ui.awaiting_command ? 1 : 0}_${ui.more ? 1 : 0}_${curRealm}_${gMode}_${mrPending}_${row0}_${row23}_${screenDigest}`;
+        const toolbarSig = `${inTermView ? 1 : 0}_${ui.overlay || 0}_${ui.awaiting_command ? 1 : 0}_${ui.more ? 1 : 0}_${curRealm}_${effLang}_${gMode}_${mrPending}_${row0}_${row23}_${screenDigest}`;
         if ((this && this._lastToolbarSig === toolbarSig) || _lastToolbarSig === toolbarSig) return;
         if (this && typeof this === 'object') this._lastToolbarSig = toolbarSig;
         _lastToolbarSig = toolbarSig;
-        const isHeng = (curRealm === 'hengband') || (activeRealm === 'hengband') || (window.activeRealm === 'hengband') || (window.__activeRealm === 'hengband');
-        const effLang = isHeng ? (window.__langMode || langMode || 'en') : 'en';
         const hengLabel = (en, bilingual, jp) => {
             if (!isHeng || effLang === 'en') return en;
             if (effLang === 'jp') return jp || bilingual;
@@ -7310,7 +7294,19 @@ function __initApp() {
         const btnToggleMap = document.getElementById('btn-toggle-minimap');
         const btnToggleDpad = document.getElementById('btn-toggle-dpad');
         const btnToggleChronicle = document.getElementById('btn-toggle-chronicle');
+        let playerFeat = 0;
+        if (currentFrame && currentFrame.map && currentFrame.map.rows && currentFrame.player) {
+            const py = currentFrame.player.y;
+            const px = currentFrame.player.x;
+            if (currentFrame.map.rows[py] && currentFrame.map.rows[py].f) {
+                playerFeat = parseInt(currentFrame.map.rows[py].f.substring(px * 2, px * 2 + 2), 16) || 0;
+            }
+        }
+        const isHengFrame = Boolean((currentFrame && currentFrame.realm === 'hengband') || (window.__app && typeof window.__app.getActiveRealm === 'function' && window.__app.getActiveRealm() === 'hengband'));
+        const isStoreFeat = (playerFeat >= 7 && playerFeat <= 14) || (playerFeat >= 0x20 && playerFeat <= 0x28) || (isHengFrame && playerFeat === 4);
+        const inStore = isStoreFeat && Boolean(currentFrame && currentFrame.ui && currentFrame.ui.overlay > 0);
         if (needsTerm) {
+            wasInStore = inStore;
             const isInGameModal = Boolean(currentFrame && currentFrame.phase === 'play' && !forceTerminal);
             terminalContainer.classList.remove('hidden');
             terminalContainer.classList.toggle('in-game-modal', isInGameModal);
@@ -7384,18 +7380,6 @@ function __initApp() {
                     topMessageBanner.style.paddingRight = '';
                 }
             }
-            // Check if player was in a store and just exited back into town
-            let playerFeat = 0;
-            if (currentFrame && currentFrame.map && currentFrame.map.rows && currentFrame.player) {
-                const py = currentFrame.player.y;
-                const px = currentFrame.player.x;
-                if (currentFrame.map.rows[py] && currentFrame.map.rows[py].f) {
-                    playerFeat = parseInt(currentFrame.map.rows[py].f.substring(px * 2, px * 2 + 2), 16) || 0;
-                }
-            }
-            const isHengFrame = Boolean((currentFrame && currentFrame.realm === 'hengband') || (window.__app && typeof window.__app.getActiveRealm === 'function' && window.__app.getActiveRealm() === 'hengband'));
-            const isStoreFeat = (playerFeat >= 7 && playerFeat <= 14) || (playerFeat >= 0x20 && playerFeat <= 0x28) || (isHengFrame && playerFeat === 4);
-            const inStore = isStoreFeat && Boolean(currentFrame && currentFrame.ui && currentFrame.ui.overlay > 0);
             if (wasInStore && !inStore && currentFrame && currentFrame.phase === 'play') {
                 if (dungeon && typeof dungeon.turn === 'function') {
                     // Turn 180 degrees so player faces out into the street instead of into the shop door

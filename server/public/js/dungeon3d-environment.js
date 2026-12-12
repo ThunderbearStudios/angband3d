@@ -128,18 +128,18 @@ function _createFoliageLobeGeometry(rx, ry, rz, cx, cy, cz, lonSegs, latSegs, se
 }
 Dungeon3DProto.createBotanicalTreeTrunkGeometry = function createBotanicalTreeTrunkGeometry() {
     const parts = [_createSpineLimbGeometry([
-        { x: 0.0, y: 0.0, z: 0.0, r: 0.30, ao: 0.52 },
-        { x: 0.02, y: 0.36, z: 0.01, r: 0.155, ao: 0.74 },
-        { x: -0.02, y: 1.05, z: 0.02, r: 0.115, ao: 0.86 },
-        { x: 0.01, y: 1.68, z: -0.01, r: 0.082, ao: 0.92 },
-        { x: -0.01, y: 2.26, z: 0.01, r: 0.044, ao: 0.96 }
+        { x: 0.0, y: 0.0, z: 0.0, r: 0.34, ao: 0.50 },
+        { x: 0.02, y: 0.42, z: 0.01, r: 0.165, ao: 0.72 },
+        { x: -0.02, y: 1.25, z: 0.02, r: 0.125, ao: 0.85 },
+        { x: 0.01, y: 2.08, z: -0.01, r: 0.088, ao: 0.90 },
+        { x: -0.01, y: 2.94, z: 0.01, r: 0.048, ao: 0.84 }
     ], 6)];
     for (let b = 0; b < 4; b++) {
         const ang = b * 1.5708 + 0.42, dx = Math.cos(ang), dz = Math.sin(ang);
         parts.push(_createSpineLimbGeometry([
-            { x: 0.0, y: 1.24 + (b % 2) * 0.14, z: 0.0, r: 0.064, ao: 0.70 },
-            { x: dx * 0.32, y: 1.64 + b * 0.04, z: dz * 0.32, r: 0.040, ao: 0.82 },
-            { x: dx * 0.60, y: 2.04 + (b % 2) * 0.08, z: dz * 0.60, r: 0.018, ao: 0.94 }
+            { x: 0.0, y: 1.65 + (b % 2) * 0.14, z: 0.0, r: 0.068, ao: 0.72 },
+            { x: dx * 0.38, y: 2.18 + b * 0.04, z: dz * 0.38, r: 0.044, ao: 0.84 },
+            { x: dx * 0.72, y: 2.68 + (b % 2) * 0.10, z: dz * 0.72, r: 0.020, ao: 0.78 }
         ], 3));
     }
     return this._mergeBufferGeometries(parts);
@@ -685,10 +685,10 @@ Dungeon3DProto._buildThresholdAndStorefrontGeos = function _buildThresholdAndSto
     const { shopStoneGeo, shopStoneOccupiedGeo, shopFrameGeo, shopAwningGeo, shopDoorGeo, specialShopDoorGeo } = sf;
     // Sculpted Town Oak Sill Beam (slimmer chamfered timber), Mid-Rail & Projecting Eave Plate + Chamfered Corner Posts w/ Stone Quoins
     const townTimberGeo = createMergedBoxGeometry([
-        { pos: [0, 0.70, 0], size: [2.044, 0.075, 2.044], color: [0.30, 0.25, 0.21] },
-        { pos: [0, 1.58, 0], size: [2.036, 0.085, 2.036], color: [0.33, 0.28, 0.24] },
-        { pos: [0, 2.86, 0], size: [2.052, 0.095, 2.052], color: [0.29, 0.25, 0.21] },
-        { pos: [0, 2.96, 0], size: [2.085, 0.075, 2.085], color: [0.26, 0.22, 0.19] }
+        { pos: [0, 0.70, 0], size: [2.018, 0.070, 2.018], color: [0.30, 0.25, 0.21] },
+        { pos: [0, 1.06, 0], size: [2.016, 0.075, 2.016], color: [0.33, 0.28, 0.24] },
+        { pos: [0, 2.86, 0], size: [2.024, 0.085, 2.024], color: [0.29, 0.25, 0.21] },
+        { pos: [0, 2.96, 0], size: [2.036, 0.070, 2.036], color: [0.26, 0.22, 0.19] }
     ]);
     const townCornerPostGeo = createMergedBoxGeometry([
         { pos: [0, 1.80, 0], size: [0.15, 2.34, 0.15], rotY: 0.785, color: [0.30, 0.25, 0.21] },
@@ -726,6 +726,10 @@ Dungeon3DProto._buildThresholdAndStorefrontGeos = function _buildThresholdAndSto
 };
 
 Dungeon3DProto._mountStorefrontClusterProps = function _mountStorefrontClusterProps(shopPropAnchor, storeIdx, storeDisplayWares) {
+    const compat = (typeof window !== 'undefined' && window.Dungeon3DCompat) || null;
+    const isV2 = Boolean(compat && typeof compat.isV2 === 'function' && compat.isV2());
+    const rLow = String(this.realm || '').toLowerCase();
+    if (!isV2 || rLow === 'angband' || rLow === 'frogcomposband') return;
     const attachStoreProp = (propKey, lx, ly, lz, targetSize = 0.34, rotY = 0) => {
         const mount = (tmpl) => {
             if (!tmpl || !shopPropAnchor.parent) return;

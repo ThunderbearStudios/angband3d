@@ -161,7 +161,7 @@ class GameNetwork {
         this.isDead = false;
         this.currentChar = charName || this.currentChar || 'Adventurer';
         this.currentIsNew = isNew;
-        const effectiveSave = saveFile || (!isNew ? this.currentSave : null) || (this.currentChar !== 'Adventurer' ? this.currentChar : null);
+        const effectiveSave = saveFile || (!isNew ? (this.currentSave || (this.currentChar !== 'Adventurer' ? this.currentChar : null)) : null);
         this.currentSave = effectiveSave;
         this.requestedRealm = realm || this.currentRealm || 'angband';
         this.currentRealm = this.requestedRealm;
@@ -213,7 +213,7 @@ class GameNetwork {
         if (this.currentRealm) {
             wsUrl += `&realm=${encodeURIComponent(this.currentRealm)}`;
             if (this.currentRealm === 'hengband') {
-                const langMode = window.__langMode || (typeof localStorage !== 'undefined' ? localStorage.getItem('angband3d_lang_mode') : null) || 'en';
+                const langMode = window.__langMode || (typeof localStorage !== 'undefined' ? (localStorage.getItem('angband3d_lang_mode') || localStorage.getItem('hengband_lang')) : null) || 'en';
                 wsUrl += `&lang=${encodeURIComponent(langMode)}`;
             } else if (this.currentRealm === 'ryod' && isNew && typeof window !== 'undefined' && window.RyodCompiler && window.__activeRyodBlueprint) {
                 wsUrl += `&bp=${encodeURIComponent(window.RyodCompiler.encodePermalink(window.__activeRyodBlueprint))}`;

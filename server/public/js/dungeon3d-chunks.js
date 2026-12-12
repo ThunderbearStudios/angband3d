@@ -89,6 +89,15 @@
             m.boundingBox.getBoundingSphere(m.boundingSphere);
             m.frustumCulled = false;
         }
+        if (d3d._outdoorActive && d3d._outdoorHasWater) {
+            if (d3d.waterMesh) d3d.waterMesh.visible = false;
+            if (d3d.deepWaterMesh) d3d.deepWaterMesh.visible = false;
+            if (d3d.swampMesh) d3d.swampMesh.visible = false;
+        } else {
+            for (const wm of [d3d.waterMesh, d3d.deepWaterMesh, d3d.swampMesh]) {
+                if (wm) wm.visible = (wm.count || 0) > 0;
+            }
+        }
     }
 
     function keepVeinDetail() {
@@ -98,6 +107,17 @@
     function applySplitShadows(d3d, canSunShadow) {
         if (!d3d) return;
         const gpuTier = d3d.renderBudget && String(d3d.renderBudget.gpuTier || '').toLowerCase();
+        const tier = d3d.renderBudget && String(d3d.renderBudget.tier || '').toLowerCase();
+        if (d3d.sunLight && d3d.sunLight.shadow && d3d.sunLight.shadow.normalBias !== undefined) {
+            d3d.sunLight.shadow.normalBias = 0.035;
+        }
+        if (d3d.camera && tier !== 'phone') {
+            const targetFar = Math.max(220, (d3d.renderBudget && d3d.renderBudget.farDistance) || 220);
+            if (d3d.camera.far < targetFar) {
+                d3d.camera.far = targetFar;
+                if (typeof d3d.camera.updateProjectionMatrix === 'function') d3d.camera.updateProjectionMatrix();
+            }
+        }
         const wallCast = Boolean(canSunShadow && (!isEnabled() || gpuTier !== 'mobile-saver'));
         const highTreeCast = Boolean(canSunShadow && gpuTier === 'ultra');
         if (d3d.wallMesh) d3d.wallMesh.castShadow = wallCast;

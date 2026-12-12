@@ -288,8 +288,8 @@
               <ul class="rc-pillars-list" id="rc-card-pillars"></ul>
 
               <div class="rc-heng-inline hidden" id="hengband-lang-container">
-                <label for="hengband-lang-select" style="font-weight:700; color:#ebe3d0;">🈯 Hengband Language & Study Aid:</label>
-                <select id="hengband-lang-select">
+                <label for="rc-hengband-lang-select" style="font-weight:700; color:#ebe3d0;">🈯 Hengband Language & Study Aid:</label>
+                <select id="rc-hengband-lang-select">
                   <option value="en">English (Localized)</option>
                   <option value="bilingual">Bilingual Study (EN + 日本語 Kanji Aid)</option>
                   <option value="jp">日本語 (Native Kanji + JP Narrator)</option>
@@ -390,15 +390,19 @@
       });
     }
 
-    const hengSel = document.getElementById('hengband-lang-select');
+    const hengSel = document.getElementById('rc-hengband-lang-select');
     if (hengSel) {
-      if (typeof window !== 'undefined' && window.LocaleSpine) {
-        hengSel.value = window.LocaleSpine.getMode();
-      }
+      try {
+        const stored = typeof localStorage !== 'undefined' && (localStorage.getItem('angband3d_lang_mode') || localStorage.getItem('hengband_lang'));
+        if (stored) hengSel.value = stored;
+        else if (typeof window !== 'undefined' && window.LocaleSpine) hengSel.value = window.LocaleSpine.getMode();
+      } catch (_) {}
       hengSel.addEventListener('change', (e) => {
         const val = e.target.value || 'en';
-        if (typeof window !== 'undefined' && window.LocaleSpine) {
-          window.LocaleSpine.setMode(val, { realm: 'hengband' });
+        if (typeof window !== 'undefined' && window.__app && typeof window.__app.setLanguageMode === 'function') {
+          window.__app.setLanguageMode(val, { allowAnyRealm: true });
+        } else if (typeof window !== 'undefined' && window.LocaleSpine) {
+          window.LocaleSpine.setMode(val, { realm: 'hengband', forcePersist: true });
         } else if (typeof window !== 'undefined') {
           window.__langMode = val;
         }
@@ -528,6 +532,15 @@
 
     const hengRow = document.getElementById('hengband-lang-container');
     if (hengRow) hengRow.classList.toggle('hidden', card.id !== 'hengband');
+    const rcHengSel = document.getElementById('rc-hengband-lang-select');
+    if (rcHengSel) {
+      try {
+        const curLang = (typeof window !== 'undefined' && window.__app && typeof window.__app.getLanguageMode === 'function')
+          ? window.__app.getLanguageMode()
+          : (localStorage.getItem('angband3d_lang_mode') || localStorage.getItem('hengband_lang') || 'en');
+        if (curLang && rcHengSel.value !== curLang) rcHengSel.value = curLang;
+      } catch (_) {}
+    }
 
     const cta = document.getElementById('btn-realm-select-confirm');
     if (cta) {

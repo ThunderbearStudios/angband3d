@@ -245,7 +245,7 @@
             if (rowText.includes('建物から出る')) {
                 return { text: rowText.replace('建物から出る', 'Exit(出る)'), attrs: attrs || '' };
             }
-            if (rowText.includes('たいまつ') || rowText.includes('松明')) {
+            if ((rowText.includes('たいまつ') || rowText.includes('松明')) && !/^\s*[a-zA-Z]\)/.test(rowText)) {
                 return { text: 'Wooden Torch(松明) (5000 turns(寿命))', attrs: attrs || '' };
             }
             if (/^あと\s*3\s*つの祈りを学べる/i.test(rowText.trim())) {

@@ -19,6 +19,8 @@ const DIST_DIR = path.join(PUB_DIR, 'dist');
 
 const ENGINE3D_APP_FILES = [
     'js/dungeon3d-three-compat.js',
+    'js/dungeon3d-outdoor.js',
+    'js/dungeon3d-foliage.js',
     'js/dungeon3d-v2-pipeline.js',
     'js/dungeon3d-lightmap.js',
     'js/dungeon3d-model-governor.js',
@@ -37,7 +39,8 @@ const ENGINE3D_APP_FILES = [
     'js/dungeon3d-mechanisms.js',
     'js/dungeon3d-realm-kits.js',
     'js/dungeon3d-tactical.js',
-    'js/dungeon3d-town.js'
+    'js/dungeon3d-town.js',
+    'js/dungeon3d-outdoor-props.js'
 ];
 
 const JS_BUNDLES = {

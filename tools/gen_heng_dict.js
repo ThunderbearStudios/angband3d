@@ -22,8 +22,10 @@ const zlib = require('zlib');
 const ROOT = path.join(__dirname, '..');
 const SRC_DIR = path.join(ROOT, 'variants', 'hengband-src', 'src');
 const EDIT_DIR = path.join(ROOT, 'variants', 'hengband-src', 'lib', 'edit');
+const FILE_DIR = path.join(ROOT, 'variants', 'hengband-src', 'lib', 'file');
 const OUT_DIR = path.join(ROOT, 'server', 'public', 'js', 'heng');
 const REPORTS_DIR = path.join(ROOT, 'tools', 'reports');
+const RE_CJK = /[\u3040-\u30ff\u3400-\u9fff]/;
 
 // Ensure output directories exist
 if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -184,19 +186,25 @@ function parseMacroPairsFromSource(files) {
 
 // --- 3. Placeholder to Regex Conversion ---
 
-function escapeRegex(str) {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function escapeRegexLiteral(str) {
+    return str
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        .replace(/ {2,}/g, '\\s+')
+        .replace(/\\\?|？/g, '[?？]');
 }
 
 function convertTemplate(jaStr, enStr) {
-    // Check if ja has fewer than 2 literal non-placeholder chars
+    jaStr = String(jaStr || '').trim();
+    enStr = String(enStr || '').trim();
+    if (!jaStr || !enStr) return null;
+
+    // Check if ja has fewer than 2 literal non-placeholder chars or zero CJK chars
     const strippedJa = jaStr.replace(/%(\^?s|d|ld|lld|u|c|x|\d*\$?[sdlucx]|[-+0#]*\d*(\.\d+)?[sdlucx]|%)/g, '').replace(/\{[^}]*\}/g, '').trim();
-    if (strippedJa.length < 2) return null;
+    if (strippedJa.length < 2 || !RE_CJK.test(strippedJa)) return null;
 
     // Placeholders regex: printf style and std::format {} style
     const PH_REGEX = /(%(\^?[sdlucx%]|[-+0#]*\d*(\.\d+)?[sdlucx]|(\d+)\$[sdlucx])|\{(:[^}]*)?\})/g;
 
-    const jaParts = [];
     let lastIdx = 0;
     let phCount = 0;
     let match;
@@ -206,7 +214,7 @@ function convertTemplate(jaStr, enStr) {
 
     while ((match = PH_REGEX.exec(jaStr)) !== null) {
         const literal = jaStr.slice(lastIdx, match.index);
-        if (literal) regexSegments.push(escapeRegex(literal));
+        if (literal) regexSegments.push(escapeRegexLiteral(literal));
 
         const ph = match[0];
         if (ph === '%%') {
@@ -226,7 +234,7 @@ function convertTemplate(jaStr, enStr) {
         lastIdx = match.index + match[0].length;
     }
     const tail = jaStr.slice(lastIdx);
-    if (tail) regexSegments.push(escapeRegex(tail));
+    if (tail) regexSegments.push(escapeRegexLiteral(tail));
     regexSegments.push('$');
 
     const pattern = regexSegments.join('');
@@ -300,7 +308,82 @@ function parseNamesFromJsonc(editDir) {
     return names;
 }
 
-// --- 5. Flavored Kinds Definition ---
+// --- 5. Flavored Kinds & lib/file Pairs ---
+
+function parseFilePairs(fileDir) {
+    const filePairs = [];
+    if (!fs.existsSync(fileDir)) return filePairs;
+    const targets = ['error_j.txt', 'death_j.txt', 'dead_j.txt', 'silly_j.txt', 'timenorm_j.txt', 'timefun_j.txt'];
+    for (const fname of targets) {
+        const full = path.join(fileDir, fname);
+        if (!fs.existsSync(full)) continue;
+        let content = fs.readFileSync(full, 'utf8');
+        if (content.charCodeAt(0) === 0xFEFF) content = content.slice(1);
+        const lines = content.split(/\r?\n/);
+        let pendingEn = '';
+        for (const rawLine of lines) {
+            const line = rawLine.trimEnd();
+            if (!line.trim()) { pendingEn = ''; continue; }
+            if (/^N:/.test(line)) { pendingEn = ''; continue; }
+            if (line.startsWith('#')) {
+                const candidate = line.slice(1).trim();
+                if (candidate && !RE_CJK.test(candidate) && !/^[*=\-]+$/.test(candidate)) {
+                    pendingEn = candidate;
+                } else {
+                    pendingEn = '';
+                }
+                continue;
+            }
+            if (pendingEn && RE_CJK.test(line)) {
+                filePairs.push({ ja: line.trim(), en: pendingEn, file: `lib/file/${fname}` });
+            }
+            pendingEn = '';
+        }
+    }
+    return filePairs;
+}
+
+function parseIfdefJpPairs(filePath) {
+    const pairs = [];
+    if (!fs.existsSync(filePath)) return pairs;
+    let content = fs.readFileSync(filePath, 'utf8');
+    if (content.charCodeAt(0) === 0xFEFF) content = content.slice(1);
+    const lines = content.split(/\r?\n/);
+    let state = null;
+    let jpBuf = [];
+    let enBuf = [];
+    const extractFirstStr = (line) => {
+        const m = line.match(/^\s*\{\s*"((?:[^"\\]|\\.)*)"\s*,/);
+        return m ? m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\') : null;
+    };
+    for (const line of lines) {
+        const t = line.trim();
+        if (t.startsWith('#ifdef JP')) {
+            state = 'jp'; jpBuf = []; enBuf = []; continue;
+        }
+        if (state === 'jp' && t.startsWith('#else')) {
+            state = 'en'; continue;
+        }
+        if ((state === 'jp' || state === 'en') && t.startsWith('#endif')) {
+            if (jpBuf.length > 0 && jpBuf.length === enBuf.length) {
+                for (let i = 0; i < jpBuf.length; i++) {
+                    if (RE_CJK.test(jpBuf[i]) && !RE_CJK.test(enBuf[i])) {
+                        pairs.push({ ja: jpBuf[i], en: enBuf[i], file: 'birth/history.cpp#ifdef' });
+                    }
+                }
+            }
+            state = null; jpBuf = []; enBuf = []; continue;
+        }
+        if (state === 'jp') {
+            const s = extractFirstStr(line);
+            if (s !== null) jpBuf.push(s);
+        } else if (state === 'en') {
+            const s = extractFirstStr(line);
+            if (s !== null) enBuf.push(s);
+        }
+    }
+    return pairs;
+}
 
 function getFlavoredKinds() {
     return [
@@ -328,7 +411,10 @@ function generate() {
     console.log(`[gen_heng_dict] Found ${srcFiles.length} source files.`);
 
     const { rawPairs, skippedNonLiteral } = parseMacroPairsFromSource(srcFiles);
-    console.log(`[gen_heng_dict] Extracted ${rawPairs.length} raw pairs (${skippedNonLiteral} skipped non-literal).`);
+    const filePairs = parseFilePairs(FILE_DIR);
+    const historyPairs = parseIfdefJpPairs(path.join(SRC_DIR, 'birth', 'history.cpp'));
+    rawPairs.push(...filePairs, ...historyPairs);
+    console.log(`[gen_heng_dict] Extracted ${rawPairs.length} raw pairs (${filePairs.length} lib/file, ${historyPairs.length} history, ${skippedNonLiteral} skipped non-literal).`);
 
     // Group by ja pattern to detect conflicts and count frequencies
     const jaMap = new Map();
@@ -427,8 +513,8 @@ function generate() {
     const manifestPath = path.join(OUT_DIR, 'heng-manifest.json');
     const conflictsReportPath = path.join(REPORTS_DIR, 'heng_conflicts.json');
 
-    fs.writeFileSync(namesPath, JSON.stringify(sortedNames, null, 2) + '\n', 'utf8');
-    fs.writeFileSync(templatesPath, JSON.stringify({ buckets: sortedBuckets }, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(namesPath, JSON.stringify(sortedNames) + '\n', 'utf8');
+    fs.writeFileSync(templatesPath, JSON.stringify({ buckets: sortedBuckets }) + '\n', 'utf8');
     fs.writeFileSync(kindsPath, JSON.stringify(kinds, null, 2) + '\n', 'utf8');
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
     fs.writeFileSync(conflictsReportPath, JSON.stringify(conflicts, null, 2) + '\n', 'utf8');

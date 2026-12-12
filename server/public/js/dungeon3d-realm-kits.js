@@ -419,6 +419,12 @@
         if (st.fixturePromises) st.fixturePromises.clear();
         d3d._activeKitPillarGeo = null;
         d3d._realmKitState = null;
+        if (root && root.Dungeon3DOutdoorProps && typeof root.Dungeon3DOutdoorProps.dispose === 'function') {
+            root.Dungeon3DOutdoorProps.dispose(d3d);
+        }
+        if (root && root.Dungeon3DTown && typeof root.Dungeon3DTown.disposeTownKitState === 'function') {
+            root.Dungeon3DTown.disposeTownKitState(d3d);
+        }
     }
 
     function ensureCageMesh(d3d) {

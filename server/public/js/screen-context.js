@@ -46,7 +46,7 @@
     }
 
     function isPopupCommandMenu(screenText) {
-        return Boolean(screenText && (/\|\s*>\s*(?:song\/special|action|item|equi|info|save|呪文|行動|道具|装備|情報)/i.test(screenText) || (/\+---+\+/.test(screenText) && /\|\s*>\s*\S+/.test(screenText))));
+        return Boolean(screenText && (/\|\s*[>》]\s*(?:song\/special|action|item|equi|info|save|呪文|魔法|行動|道具|装備|情報|設定|その他)/i.test(screenText) || (/\+---+\+/.test(screenText) && /\|\s*[>》]\s*\S+/.test(screenText))));
     }
 
     function isCharacterSheet(screenText) {
@@ -77,7 +77,7 @@
         if (!screenText) return false;
         if (screenText.includes('discovered lore & knowledge') || screenText.includes('realm commands & help') || screenText.includes('nethack commands & options')) return true;
         if (/display\s+current\s+knowledge|knowledge\s+menu|known\s+artifacts|known\s+uniques|known\s+objects|現在の知識|既知の/i.test(screenText)) return true;
-        if (/options?\s+menu|game[\s-]*play\s+options|interface\s+options|disturbance\s+options|set\s+options|オプション設定/i.test(screenText)) return true;
+        if (/options?\s+menu|game[\s-]*play\s+options|interface\s+options|disturbance\s+options|set\s+options|オプションの設定|オプション設定|リターン:次|ウィンドウ・フラグ|自動拾いエディタ|簡易自動破壊/i.test(screenText)) return true;
         if (/please\s+choose\s+one\s+of\s+the\s+following\s+online\s+help|angband\s+help|help\s+system|ヘルプ/i.test(screenText)) return true;
         return false;
     }
@@ -114,7 +114,7 @@
         if (!fullText) return false;
         return ['direction?', 'which direction?', 'in what direction', 'direction to fire', 'aim which direction?',
             'direction or <click>', 'direction (', 'target [', 'target:', 'select target',
-            '方向?', 'どの方向', 'どちらの方向', '標的:', '照準:', 'ターゲット:'].some(s => fullText.includes(s));
+            '方向?', 'どの方向', 'どちらの方向', '標的:', '照準:', 'ターゲット:', '[q止', '上にいる['].some(s => fullText.includes(s));
     }
 
     function needsTerminal(frame, opts) {
@@ -157,14 +157,15 @@
         const isBuildingFeat = (playerFeat >= 0x20 && playerFeat <= 0x28) || (isHeng && playerFeat === 4);
         const isStoreFeat = isRetailStoreFeat || isHomeFeat || isBuildingFeat;
         const inOverlay = Boolean(frame && frame.ui && (frame.ui.overlay || 0) > 0);
-        const hasStoreText = ['store inventory', 'home inventory', 'gold remaining', 'purchase which item', 'sell which item',
+        const isKnowOpt = inPlay && isKnowledgeOrOptions(screenText);
+        const hasStoreText = !isKnowOpt && (['store inventory', 'home inventory', 'gold remaining', 'purchase which item', 'sell which item',
             'examine which item', '商品の一覧', '雑貨屋', '万屋', '防具屋', '武器屋', '寺院', '錬金術の店', '魔術師の店',
-            'ブラック・マーケット', '我が家', '博物館'].some(s => screenText.includes(s)) || (screenText.includes('重さ') && screenText.includes('価格'));
-        const isTargeting = inPlay && ['target [', 'target:', 'direction?', 'which direction?', 'in what direction', 'direction to fire', 'select target', 'aim which direction?'].some(s => screenText.includes(s));
-        const isStoreItemPrompt = ['purchase which item', 'buy which item', 'which item to buy', 'which item do you want to purchase',
+            'ブラック・マーケット', '我が家', '博物館'].some(s => screenText.includes(s)) || (screenText.includes('重さ') && screenText.includes('価格')));
+        const isTargeting = inPlay && ['target [', 'target:', 'direction?', 'which direction?', 'in what direction', 'direction to fire', 'select target', 'aim which direction?', '[q止', '上にいる['].some(s => screenText.includes(s));
+        const isStoreItemPrompt = !isKnowOpt && (['purchase which item', 'buy which item', 'which item to buy', 'which item do you want to purchase',
             'sell which item', 'which item to sell', 'drop which item', 'examine which item', 'inspect which item'].some(s => screenText.includes(s)) ||
-            (isHeng && ['どのアイテムを売', 'どれを売', '何を売りますか', 'どのアイテムを調', 'どれを調', 'どのアイテムを買', '何を買いますか', 'どれを落としますか'].some(s => screenText.includes(s)));
-        const isItemPrompt = inPlay && !isTargeting && (
+            (isHeng && ['どのアイテムを売', 'どれを売', '何を売りますか', 'どのアイテムを調', 'どれを調', 'どのアイテムを買', '何を買いますか', 'どれを落としますか'].some(s => screenText.includes(s))));
+        const isItemPrompt = inPlay && !isTargeting && !isKnowOpt && (
             isStoreItemPrompt ||
             /inventory\s*\|\s*equipment/.test(screenText) ||
             ['select item:', 'inven:', '(inven', '(inventory)', 'inventory pack (', 'inventory |', '| equipment', 'equip:', '(equip', '(equipment)', 'equipped gear (',

@@ -7969,6 +7969,22 @@ body.grimoire-primary-open .streetview-nav-rosette { display:none!important; }
     white-space:nowrap;
 }
 
+body[data-lang="bilingual"] #char-panel #stats-strip {
+    grid-template-columns:repeat(3, 1fr);
+}
+
+body[data-lang="bilingual"] #char-panel #stats-strip .stat-item[id="stat-item-ac"],
+body[data-lang="bilingual"] #char-panel #stats-strip .stat-item[id="stat-item-gold"] {
+    grid-column:span 3;
+}
+
+body[data-lang="bilingual"] #char-panel #stats-strip .stat-label {
+    font-size:0.6875rem;
+    letter-spacing:-0.01em;
+    line-height:1.1;
+    white-space:nowrap;
+}
+
 #char-panel #stats-strip .stat-value {
     font-variant-numeric:tabular-nums;
     font-size:11px;

@@ -816,7 +816,7 @@ class Dungeon3D {
 
         const stage = this._getViewportStageMetrics();
         const initAspect = stage.w / Math.max(1, stage.h);
-        this._baseVerticalFov = 82.0;
+        this._baseVerticalFov = 68.0;
         const initFov = this._resolveVerticalFov(this._baseVerticalFov, initAspect, stage.handheld);
         this._resolvedBaseFov = initFov;
         this.camera = new THREE.PerspectiveCamera(initFov, initAspect, 0.1, farDistance);
@@ -842,10 +842,13 @@ class Dungeon3D {
         if (compat) compat.setExposure(this.renderer, 1.05);
         else this.renderer.toneMappingExposure = 1.05;
         this._enableDynamicShadows = !isPhoneTier && (budget.gpuTier === 'discrete' || budget.gpuTier === 'performance' || budget.gpuTier === 'ultra');
+        this._enableSunShadow = Boolean(this._enableDynamicShadows);
         if (compat) compat.configureRenderer(this.renderer);
         else if (typeof THREE.sRGBEncoding !== 'undefined') this.renderer.outputEncoding = THREE.sRGBEncoding;
-        this.renderer.shadowMap.enabled = Boolean(this._enableDynamicShadows);
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.enabled = Boolean(this._enableDynamicShadows || this._enableSunShadow);
+        this.renderer.shadowMap.type = this._enableDynamicShadows
+            ? (THREE.PCFShadowMap !== undefined ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap)
+            : (THREE.BasicShadowMap !== undefined ? THREE.BasicShadowMap : 0);
         this.renderer.shadowMap.autoUpdate = false;
         this.renderer.shadowMap.needsUpdate = true;
         if (window.Dungeon3DV2Pipeline) {
@@ -882,8 +885,10 @@ class Dungeon3D {
         if (this.sunLight.layers) this.sunLight.layers.enable(1);
         this.sunLight.castShadow = Boolean(this._enableDynamicShadows);
         if (this.sunLight.shadow) {
+            const shadowRes = (budget.gpuTier === 'discrete' || budget.gpuTier === 'performance' || budget.gpuTier === 'ultra') ? 2048 : 1024;
+            this._sunShadowMapSize = shadowRes;
             if (this.sunLight.shadow.mapSize && typeof this.sunLight.shadow.mapSize.set === 'function') {
-                this.sunLight.shadow.mapSize.set(1024, 1024);
+                this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
             }
             if (this.sunLight.shadow.camera) {
                 this.sunLight.shadow.camera.left = -26;
@@ -2487,11 +2492,10 @@ class Dungeon3D {
 
                     vAlpha = twinkle * horizonFade * uVisibility;
 
-                    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-                    gl_PointSize = aSize * (150.0 / -mvPosition.z) * (0.94 + 0.06 * twinkle);
-                    vec4 clipPos = projectionMatrix * mvPosition;
-                    clipPos.z = clipPos.w * 0.9998;
-                    gl_Position = clipPos;
+                    vec3 viewDir = (modelViewMatrix * vec4(position, 0.0)).xyz;
+                    gl_PointSize = aSize * (150.0 / max(8.0, -viewDir.z)) * (0.94 + 0.06 * twinkle);
+                    vec4 clipPos = projectionMatrix * vec4(viewDir, 1.0);
+                    gl_Position = clipPos.xyww;
                 }
             `,
             fragmentShader: `
@@ -2508,6 +2512,7 @@ class Dungeon3D {
             transparent: true,
             depthWrite: false,
             depthTest: true,
+            depthFunc: THREE.LessEqualDepth !== undefined ? THREE.LessEqualDepth : 3,
             blending: THREE.AdditiveBlending,
             vertexColors: true
         });
@@ -2517,13 +2522,15 @@ class Dungeon3D {
         this.starPoints.renderOrder = 1;
 
         // Dedicated Celestial Sky Dome: Deep gradient, Milky Way dust lanes, aurora ribbons, crescent moon
-        // Radius 42m + depthTest: false + renderOrder: -10 guarantees zero far-plane clipping ("sky bubble")
-        const skyDomeGeo = new THREE.SphereGeometry(42, 40, 24);
+        // Camera-invariant view-rotation projection + xyww + LessEqualDepth guarantees zero far-plane wedge
+        const skyDomeGeo = new THREE.SphereGeometry(2.0, 40, 24);
         const skyCompat = (typeof window !== 'undefined' && window.Dungeon3DCompat) || null;
         this.skyDomeMaterial = new THREE.ShaderMaterial({
             side: THREE.BackSide,
             depthWrite: false,
             depthTest: true,
+            depthFunc: THREE.LessEqualDepth !== undefined ? THREE.LessEqualDepth : 3,
+            toneMapped: true,
             transparent: false,
             fog: false,
             uniforms: {
@@ -2544,9 +2551,9 @@ class Dungeon3D {
                 varying vec3 vWorldDir;
                 void main() {
                     vWorldDir = position;
-                    vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-                    clipPos.z = clipPos.w * 0.99995;
-                    gl_Position = clipPos;
+                    vec3 viewDir = mat3(viewMatrix) * (mat3(modelMatrix) * position);
+                    vec4 clipPos = projectionMatrix * vec4(viewDir, 1.0);
+                    gl_Position = clipPos.xyww;
                 }
             `,
             fragmentShader: (skyCompat ? skyCompat.patchSkyDomeFragment : (s) => s)(`
@@ -2593,6 +2600,35 @@ class Dungeon3D {
                     p = (rot * p) * 2.05 + vec3(7.7, 19.3, 29.1);
                     v += 0.10 * noise(p);
                     return v;
+                }
+
+                float hash2(vec2 p) {
+                    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+                }
+
+                float noise2(vec2 x) {
+                    vec2 i = floor(x);
+                    vec2 f = fract(x);
+                    f = f * f * (3.0 - 2.0 * f);
+                    return mix(
+                        mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+                        mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+                }
+
+                float fbm3_2d(vec2 p) {
+                    float v = 0.54 * noise2(p);
+                    p = p * 2.04 + vec2(17.1, 31.7);
+                    v += 0.29 * noise2(p);
+                    p = p * 2.03 + vec2(23.4, 13.9);
+                    v += 0.17 * noise2(p);
+                    return v;
+                }
+
+                float skyRidgeFbm(vec2 p) {
+                    float r1 = 1.0 - abs(noise2(p) * 2.0 - 1.0);
+                    float r2 = 1.0 - abs(noise2(p * 2.13 + vec2(7.1, 11.9)) * 2.0 - 1.0);
+                    float r3 = 1.0 - abs(noise2(p * 4.41 + vec2(19.3, 2.7)) * 2.0 - 1.0);
+                    return r1 * 0.56 + r2 * 0.29 + r3 * 0.15;
                 }
 
                 void main() {
@@ -2653,58 +2689,65 @@ class Dungeon3D {
                         skyDay += vec3(1.0, 0.84, 0.60) * mieGlow * smoothstep(0.0, 0.45, elev + 0.12);
                         float horizonMist = pow(max(0.0, 1.0 - elev), 3.6);
                         skyDay = mix(skyDay, uDayHorizonColor * 1.08 + vec3(0.06, 0.06, 0.04), horizonMist * 0.36);
-                        float dElev = max(elev, 0.035);
-                        vec3 cDir = vec3(d.x / (0.28 + dElev), d.y, d.z / (0.28 + dElev));
-                        float cloudFbm = fbm4(vec3(cDir.x * 1.45 + uTime * 0.006, d.y * 3.8, cDir.z * 1.45 - uTime * 0.004));
-                        float cloudLitSample = fbm4(vec3((cDir.x + sDir.x * 0.18) * 1.45 + uTime * 0.006, (d.y + sDir.y * 0.10) * 3.8, (cDir.z + sDir.z * 0.18) * 1.45 - uTime * 0.004));
-                        vec3 cp = vec3(cDir.x * 2.9 - uTime * 0.009, d.y * 7.0, cDir.z * 2.9);
-                        float cirrusFbm = 0.65 * noise(cp) + 0.35 * noise(cp * 2.1 + vec3(9.3, 4.1, 13.7));
-                        float cloudBand = smoothstep(0.05, 0.24, elev) * (1.0 - smoothstep(0.34, 0.95, elev));
-                        float cloudMask = smoothstep(0.49, 0.76, cloudFbm) * cloudBand;
-                        float cloudSelfShadow = clamp((cloudFbm - cloudLitSample) * 2.6 + 0.54, 0.0, 1.0);
-                        vec3 cloudShadowCol = mix(uDayZenithColor * 0.88, uDayHorizonColor * 0.92, 0.50);
-                        vec3 cloudHighlightCol = mix(vec3(1.0, 0.97, 0.92), uDayHorizonColor * 1.15 + vec3(0.14, 0.13, 0.10), 0.24) + vec3(0.20, 0.16, 0.08) * pow(sunDot, 4.0);
-                        vec3 warmCloudCol = mix(cloudShadowCol, cloudHighlightCol, cloudSelfShadow);
-                        skyDay = mix(skyDay, warmCloudCol, cloudMask * 0.64);
-                        float cirrusMask = smoothstep(0.56, 0.82, cirrusFbm) * smoothstep(0.16, 0.55, elev) * 0.22;
-                        skyDay = mix(skyDay, cloudHighlightCol, cirrusMask);
+                        if (elev > 0.04 && elev < 0.96) {
+                            float dElev = max(elev, 0.035);
+                            vec2 cDir = vec2(d.x / (0.28 + dElev), d.z / (0.28 + dElev));
+                            vec2 cUv = cDir * 1.45 + vec2(uTime * 0.006, -uTime * 0.004);
+                            float cloudFbm = fbm3_2d(cUv);
+                            vec2 cLitUv = cUv + sDir.xz * 0.26;
+                            float cloudLitSample = 0.65 * noise2(cLitUv) + 0.35 * noise2(cLitUv * 2.04 + vec2(17.1, 31.7));
+                            vec2 cp = cDir * 2.9 - vec2(uTime * 0.009, 0.0);
+                            float cirrusFbm = 0.65 * noise2(cp) + 0.35 * noise2(cp * 2.1 + vec2(9.3, 13.7));
+                            float cloudBand = smoothstep(0.05, 0.24, elev) * (1.0 - smoothstep(0.34, 0.95, elev));
+                            float cloudMask = smoothstep(0.49, 0.76, cloudFbm) * cloudBand;
+                            float cloudSelfShadow = clamp((cloudFbm - cloudLitSample) * 2.6 + 0.54, 0.0, 1.0);
+                            vec3 cloudShadowCol = mix(uDayZenithColor * 0.88, uDayHorizonColor * 0.92, 0.50);
+                            vec3 cloudHighlightCol = mix(vec3(1.0, 0.97, 0.92), uDayHorizonColor * 1.15 + vec3(0.14, 0.13, 0.10), 0.24) + vec3(0.20, 0.16, 0.08) * pow(sunDot, 4.0);
+                            vec3 warmCloudCol = mix(cloudShadowCol, cloudHighlightCol, cloudSelfShadow);
+                            skyDay = mix(skyDay, warmCloudCol, cloudMask * 0.64);
+                            float cirrusMask = smoothstep(0.56, 0.82, cirrusFbm) * smoothstep(0.16, 0.55, elev) * 0.22;
+                            skyDay = mix(skyDay, cloudHighlightCol, cirrusMask);
+                        }
                         float sunDisc = smoothstep(0.9986, 0.9996, sunDot);
                         skyDay += vec3(1.0, 0.92, 0.72) * (pow(sunDot, 12.0) * 0.18 + pow(sunDot, 140.0) * 0.65 + sunDisc * 1.35);
                     }
 
                     vec3 finalSky = mix(sky, skyDay, clamp(uDayFactor, 0.0, 1.0));
 
-                    // 6. 3-Layer 360° Atmospheric-Perspective Mountain & Realm Landmark Panorama (visible above Town roofs!)
-                    float az = atan(d.z, d.x);
+                    // 6. Fast 2D Ridged FBM 360° Atmospheric-Perspective Mountain & Realm Landmark Panorama
                     vec3 horizCol = mix(uHorizonColor, uDayHorizonColor, clamp(uDayFactor, 0.0, 1.0));
                     vec3 peakBaseDay = mix(uDayZenithColor * 0.42, horizCol * 0.54, 0.34);
                     vec3 peakBaseCol = mix(uHorizonColor * 0.46, peakBaseDay, clamp(uDayFactor, 0.0, 1.0));
-                    float ridgeFar = 0.145 + 0.055 * (0.5 + 0.5 * (0.52 * sin(az * 3.0 + 1.1) + 0.28 * cos(az * 7.0 - 0.8) + 0.20 * sin(az * 13.0 + 2.4)));
-                    float ridgeMid = 0.098 + 0.046 * (0.5 + 0.5 * (0.48 * sin(az * 5.0 - 1.7) + 0.32 * cos(az * 11.0 + 0.9) + 0.20 * sin(az * 19.0 - 0.5)));
-                    float ridgeNear = 0.060 + 0.032 * (0.5 + 0.5 * (0.50 * sin(az * 8.0 + 0.6) + 0.30 * cos(az * 17.0 - 1.3) + 0.20 * sin(az * 27.0 + 1.9)));
-                    float isThang = (uRealmSkyId < 1.5) ? 1.0 : 0.0;
-                    float isSilq = (uRealmSkyId > 0.5 && uRealmSkyId < 1.5) ? 1.0 : 0.0;
-                    float isFuji = (uRealmSkyId > 1.5 && uRealmSkyId < 2.5) ? 1.0 : 0.0;
-                    float thangPeak1 = exp(-pow((az + 1.57) / 0.22, 2.0)) * 0.155;
-                    float thangPeak2 = exp(-pow((az + 1.16) / 0.16, 2.0)) * 0.115;
-                    float thangPeak3 = exp(-pow((az + 1.98) / 0.17, 2.0)) * 0.108;
-                    ridgeFar += isThang * (thangPeak1 + thangPeak2 + thangPeak3);
-                    float fujiCone = (exp(-pow((az + 2.35) / 0.28, 2.0)) + exp(-pow((az + 1.15) / 0.24, 2.0)) * 0.65) * 0.165 * isFuji;
-                    ridgeMid += fujiCone;
-                    float mFarMask = (1.0 - smoothstep(ridgeFar - 0.006, ridgeFar + 0.008, d.y)) * smoothstep(-0.18, -0.01, d.y);
-                    float mMidMask = (1.0 - smoothstep(ridgeMid - 0.005, ridgeMid + 0.007, d.y)) * smoothstep(-0.18, -0.01, d.y);
-                    float mNearMask = (1.0 - smoothstep(ridgeNear - 0.004, ridgeNear + 0.006, d.y)) * smoothstep(-0.18, -0.01, d.y);
-                    float sunRim = 0.78 + 0.36 * max(0.0, dot(normalize(vec3(cos(az), 0.35, sin(az))), sDir));
-                    vec3 farCol = mix(horizCol, peakBaseCol * sunRim, 0.48);
-                    vec3 midCol = mix(horizCol, peakBaseCol * 0.76 * sunRim, 0.72);
-                    vec3 nearCol = mix(horizCol, peakBaseCol * 0.54 * sunRim, 0.90);
-                    float snowCap = isFuji * smoothstep(ridgeMid - 0.055, ridgeMid - 0.008, d.y) * smoothstep(0.15, 0.21, d.y) * mMidMask;
-                    float frostRidge = isSilq * smoothstep(ridgeFar - 0.044, ridgeFar - 0.004, d.y) * smoothstep(0.14, 0.21, d.y) * mFarMask;
-                    farCol = mix(farCol, vec3(0.88, 0.93, 0.99), frostRidge * 0.68);
-                    midCol = mix(midCol, vec3(0.98, 0.97, 1.00), snowCap * 0.90);
-                    finalSky = mix(finalSky, farCol, mFarMask * 0.86);
-                    finalSky = mix(finalSky, midCol, mMidMask * 0.92);
-                    finalSky = mix(finalSky, nearCol, mNearMask * 0.96);
+                    if (d.y > -0.18 && d.y < 0.38) {
+                        float az = atan(d.z, d.x);
+                        vec2 horiz2 = normalize(vec2(d.x, d.z) + vec2(1e-4, 0.0));
+                        float ridgeFar = 0.132 + 0.078 * skyRidgeFbm(horiz2 * 2.8 + vec2(1.1, 2.4));
+                        float ridgeMid = d.y < 0.32 ? (0.088 + 0.058 * skyRidgeFbm(horiz2 * 4.9 + vec2(5.3, -3.1))) : -1.0;
+                        float ridgeNear = d.y < 0.14 ? (0.052 + 0.038 * skyRidgeFbm(horiz2 * 8.4 + vec2(-2.7, 6.2))) : -1.0;
+                        float isThang = (uRealmSkyId < 1.5) ? 1.0 : 0.0;
+                        float isSilq = (uRealmSkyId > 0.5 && uRealmSkyId < 1.5) ? 1.0 : 0.0;
+                        float isFuji = (uRealmSkyId > 1.5 && uRealmSkyId < 2.5) ? 1.0 : 0.0;
+                        float thangPeak1 = exp(-pow((az + 1.57) / 0.22, 2.0)) * 0.155;
+                        float thangPeak2 = exp(-pow((az + 1.16) / 0.16, 2.0)) * 0.115;
+                        float thangPeak3 = exp(-pow((az + 1.98) / 0.17, 2.0)) * 0.108;
+                        ridgeFar += isThang * (thangPeak1 + thangPeak2 + thangPeak3);
+                        float fujiCone = d.y < 0.32 ? (exp(-pow((az + 2.35) / 0.28, 2.0)) + exp(-pow((az + 1.15) / 0.24, 2.0)) * 0.65) * 0.165 * isFuji : 0.0;
+                        ridgeMid += fujiCone;
+                        float mFarMask = (1.0 - smoothstep(ridgeFar - 0.006, ridgeFar + 0.008, d.y)) * smoothstep(-0.18, -0.01, d.y);
+                        float mMidMask = ridgeMid > -0.5 ? (1.0 - smoothstep(ridgeMid - 0.005, ridgeMid + 0.007, d.y)) * smoothstep(-0.18, -0.01, d.y) : 0.0;
+                        float mNearMask = ridgeNear > -0.5 ? (1.0 - smoothstep(ridgeNear - 0.004, ridgeNear + 0.006, d.y)) * smoothstep(-0.18, -0.01, d.y) : 0.0;
+                        float sunRim = 0.78 + 0.36 * max(0.0, dot(normalize(vec3(cos(az), 0.35, sin(az))), sDir));
+                        vec3 farCol = mix(horizCol, peakBaseCol * sunRim, 0.48);
+                        vec3 midCol = mix(horizCol, peakBaseCol * 0.76 * sunRim, 0.72);
+                        vec3 nearCol = mix(horizCol, peakBaseCol * 0.54 * sunRim, 0.90);
+                        float snowCap = isFuji * smoothstep(ridgeMid - 0.055, ridgeMid - 0.008, d.y) * smoothstep(0.15, 0.21, d.y) * mMidMask;
+                        float frostRidge = isSilq * smoothstep(ridgeFar - 0.044, ridgeFar - 0.004, d.y) * smoothstep(0.14, 0.21, d.y) * mFarMask;
+                        farCol = mix(farCol, vec3(0.88, 0.93, 0.99), frostRidge * 0.68);
+                        midCol = mix(midCol, vec3(0.98, 0.97, 1.00), snowCap * 0.90);
+                        finalSky = mix(finalSky, farCol, mFarMask * 0.86);
+                        finalSky = mix(finalSky, midCol, mMidMask * 0.92);
+                        finalSky = mix(finalSky, nearCol, mNearMask * 0.96);
+                    }
                     if (d.y < 0.0) {
                         vec3 groundBelow = peakBaseCol * 0.42;
                         finalSky = mix(finalSky, groundBelow, 1.0 - smoothstep(-0.14, -0.005, d.y));
@@ -3384,7 +3427,8 @@ class Dungeon3D {
 
         // # ROOT-CAUSE: Only update camera FOV when base stature/aspect FOV changes; never fight animate() _statusFovBias smoothing
         if (this.camera) {
-            const nextFov = Math.max(78.0, Math.min(88.0, 86.0 - (this.heightRatio - 0.60) * (6.0 / 0.85)));
+            const fovCenter = this._isOutdoorsMode ? 68.0 : 78.0;
+            const nextFov = Math.max(fovCenter - 4.0, Math.min(fovCenter + 6.0, (fovCenter + 4.0) - (this.heightRatio - 0.60) * (6.0 / 0.85)));
             this._baseVerticalFov = nextFov;
             const handheld = Boolean(typeof window !== 'undefined' && window.DeviceProfile && typeof window.DeviceProfile.isHandheld === 'function' && window.DeviceProfile.isHandheld());
             const effFov = this._resolveVerticalFov(nextFov, this.camera.aspect || 1, handheld);
@@ -3893,33 +3937,39 @@ class Dungeon3D {
                 gateDone = true;
             }
 
-            // Tier-2 deferred background stream: ONLY start after Tier-1 core PBR sets & room models finish so bandwidth is never starved
-            const bgTasks = [];
-            const addBg = (p) => { if (p && typeof p.then === 'function') bgTasks.push(p.catch(() => null)); };
-            const allPbrIds = this.getRequiredPbrSetIds(theme, outdoors, frame.realm || this.realm, false, depth, frame);
-            for (const id of allPbrIds) {
-                if (!tier1Set.has(id)) addBg(this.ensurePbrSetReady(id));
-            }
-            const prewarm = this.getLevelPrewarmManifest(depth, outdoors);
-            const monsterTemplateKeys = new Set(prewarm.monsters || []);
-            if (String((frame && frame.realm) || this.realm || '').toLowerCase() === 'nethack') {
-                monsterTemplateKeys.add('bestiary_husky');
-                monsterTemplateKeys.add('bestiary_wolf');
-            }
-            const heldItemPhKeys = new Set(prewarm.items || []);
-            for (const tKey of monsterTemplateKeys) {
-                if (!visibleMonsterKeys.has(tKey)) addBg(this._ensureMonster3DTemplate(tKey));
-            }
-            for (const hKey of heldItemPhKeys) {
-                if (!visibleItemKeys.has(hKey)) addBg(this._ensurePolyHavenFloorItem(hKey));
-            }
-            if (bgTasks.length > 0) {
-                Promise.all(bgTasks).then(() => {
-                    if (typeof this.upgradeAllMonsterEntities === 'function') this.upgradeAllMonsterEntities();
-                    if (typeof this.upgradeAllItemEntities === 'function') this.upgradeAllItemEntities();
-                    if (this.renderGovernor && typeof this.renderGovernor.wake === 'function') this.renderGovernor.wake(350);
-                }).catch(() => null);
-            }
+            // Tier-2 deferred background stream: defer past first-frame render so bandwidth/upload never stalls initial DL1 presentation
+            const tier2Token = (this._tier2BgSeq = (this._tier2BgSeq || 0) + 1);
+            const startTier2Bg = () => {
+                if (this._tier2BgSeq !== tier2Token || this._disposed) return;
+                const bgTasks = [];
+                const addBg = (p) => { if (p && typeof p.then === 'function') bgTasks.push(p.catch(() => null)); };
+                const allPbrIds = this.getRequiredPbrSetIds(theme, outdoors, frame.realm || this.realm, false, depth, frame);
+                for (const id of allPbrIds) {
+                    if (!tier1Set.has(id)) addBg(this.ensurePbrSetReady(id));
+                }
+                const prewarm = this.getLevelPrewarmManifest(depth, outdoors);
+                const monsterTemplateKeys = new Set(prewarm.monsters || []);
+                if (String((frame && frame.realm) || this.realm || '').toLowerCase() === 'nethack') {
+                    monsterTemplateKeys.add('bestiary_husky');
+                    monsterTemplateKeys.add('bestiary_wolf');
+                }
+                const heldItemPhKeys = new Set(prewarm.items || []);
+                for (const tKey of monsterTemplateKeys) {
+                    if (!visibleMonsterKeys.has(tKey)) addBg(this._ensureMonster3DTemplate(tKey));
+                }
+                for (const hKey of heldItemPhKeys) {
+                    if (!visibleItemKeys.has(hKey)) addBg(this._ensurePolyHavenFloorItem(hKey));
+                }
+                if (bgTasks.length > 0) {
+                    Promise.all(bgTasks).then(() => {
+                        if (this._tier2BgSeq !== tier2Token || this._disposed) return;
+                        if (typeof this.upgradeAllMonsterEntities === 'function') this.upgradeAllMonsterEntities();
+                        if (typeof this.upgradeAllItemEntities === 'function') this.upgradeAllItemEntities();
+                        if (this.renderGovernor && typeof this.renderGovernor.wake === 'function') this.renderGovernor.wake(350);
+                    }).catch(() => null);
+                }
+            };
+            setTimeout(startTier2Bg, 2500);
 
             await yieldFrame();
             this._currentThemeId = null;
@@ -5342,6 +5392,22 @@ class Dungeon3D {
         const starsEnabled = cfg.starrySky !== false;
         const isNightFrame = Boolean(frame.is_night || (frame.player && frame.player.is_night));
         const isDaylight = Boolean(outdoors && !isMenuDiorama && !isNightFrame);
+        this._isOutdoorsMode = Boolean(outdoors);
+        this._isDaylightOutdoors = isDaylight;
+        if (this._lastOutdoorsFov !== this._isOutdoorsMode && this.camera) {
+            this._lastOutdoorsFov = this._isOutdoorsMode;
+            const fovCenter = this._isOutdoorsMode ? 68.0 : 78.0;
+            const nextBase = Math.max(fovCenter - 4.0, Math.min(fovCenter + 6.0, (fovCenter + 4.0) - ((this.heightRatio || 1.0) - 0.60) * (6.0 / 0.85)));
+            this._baseVerticalFov = nextBase;
+            const hh = Boolean(typeof window !== 'undefined' && window.DeviceProfile && typeof window.DeviceProfile.isHandheld === 'function' && window.DeviceProfile.isHandheld());
+            const effFov = this._resolveVerticalFov(nextBase, this.camera.aspect || 1, hh);
+            this._resolvedBaseFov = effFov;
+            this.camera.fov = effFov + (this._statusFovBias || 0);
+            if (typeof this.camera.updateProjectionMatrix === 'function') this.camera.updateProjectionMatrix();
+        }
+        if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.updatePostFxBiome === 'function') {
+            window.Dungeon3DV2Pipeline.updatePostFxBiome(this, outdoors, !isDaylight);
+        }
         if (this.starGroup) {
             if (outdoors && starsEnabled) {
                 this.starGroup.visible = true;
@@ -5375,16 +5441,31 @@ class Dungeon3D {
             const skyProf = (outdoors && isDaylight && townSkies && townSkies[this.realm]) || null;
             this.sunLight.color.setHex(skyProf && skyProf.sun ? skyProf.sun : biome.sunColor);
         }
-        const canSunShadow = Boolean(outdoors && this._enableDynamicShadows);
+        const canSunShadow = Boolean(outdoors && (this._enableSunShadow || this._enableDynamicShadows));
         this.sunLight.castShadow = canSunShadow;
         if (this.sunLight.visible) {
+            const townSkiesSun = window.Dungeon3DAtmosphere && window.Dungeon3DAtmosphere.REALM_TOWN_SKIES;
+            const sp = (outdoors && isDaylight && townSkiesSun && townSkiesSun[this.realm] && townSkiesSun[this.realm].sunPos) || [-24, 18, 20];
             const pwx = px * this.cellSize;
             const pwz = py * this.cellSize;
-            this.sunLight.position.set(pwx - 18, 30, pwz + 14);
-            if (this.sunLight.target && this.sunLight.target.position) {
-                this.sunLight.target.position.set(pwx, 0, pwz);
-                if (typeof this.sunLight.target.updateMatrixWorld === 'function') {
-                    this.sunLight.target.updateMatrixWorld();
+            const texelSz = 52.0 / Math.max(512, this._sunShadowMapSize || 1024);
+            const snapX = Math.round(pwx / texelSz) * texelSz;
+            const snapZ = Math.round(pwz / texelSz) * texelSz;
+            const shadowKey = `${this.realm}:${depth}:${isDaylight ? 1 : 0}`;
+            const needRebake = !this._lastShadowSnap || this._lastShadowSnapKey !== shadowKey ||
+                Math.abs(snapX - this._lastShadowSnap.x) > 8.0 || Math.abs(snapZ - this._lastShadowSnap.z) > 8.0;
+            if (needRebake) {
+                this._lastShadowSnap = { x: snapX, z: snapZ };
+                this._lastShadowSnapKey = shadowKey;
+                this.sunLight.position.set(snapX + sp[0], sp[1], snapZ + sp[2]);
+                if (this.sunLight.target && this.sunLight.target.position) {
+                    this.sunLight.target.position.set(snapX, 0, snapZ);
+                    if (typeof this.sunLight.target.updateMatrixWorld === 'function') {
+                        this.sunLight.target.updateMatrixWorld();
+                    }
+                }
+                if (canSunShadow && this.renderer && this.renderer.shadowMap) {
+                    this.renderer.shadowMap.needsUpdate = true;
                 }
             }
         }
@@ -5661,9 +5742,19 @@ class Dungeon3D {
             }
         }
 
+        const outMod = (typeof window !== 'undefined' && window.Dungeon3DOutdoor) || null;
+        const outdoorActive = Boolean(outdoors && outMod && outMod.updateOutdoorMap(this, map, w, h, outdoors, this.currentBiome));
+        const isSurfaceTown = outdoors && depth === 0;
+        const maxTileDistSq = isSurfaceTown ? 3025 : (outdoors ? 1296 : 784);
+        const foliageMod = (typeof window !== 'undefined' && window.Dungeon3DFoliage) || null;
+        const foliageActive = Boolean(outdoorActive && foliageMod && foliageMod.updateOutdoorFoliage(this, map, w, h, outdoors, this.currentBiome, px, py, maxTileDistSq));
+        if (!outdoorActive && foliageMod && typeof foliageMod.clearFoliage === 'function') foliageMod.clearFoliage(this);
+        const reliefY = outdoorActive ? outMod.sampleReliefY(this, px * this.cellSize, py * this.cellSize) : 0.0;
+        this._curReliefY = reliefY;
+
         if (this.renderGovernor) this.renderGovernor.wake(1500);
         const targetX = px * this.cellSize;
-        const targetY = this.eyeHeight + waterYOffset + thresholdYOffset;
+        const targetY = this.eyeHeight + waterYOffset + thresholdYOffset + reliefY;
         const targetZ = py * this.cellSize;
         if (!this._logicalCamPos) this._logicalCamPos = new THREE.Vector3().copy(this.currentCamPos);
 
@@ -5803,9 +5894,7 @@ class Dungeon3D {
 
         const anchorX = this._terrainAnchorX;
         const anchorY = this._terrainAnchorY;
-        const isSurfaceTown = outdoors && depth === 0;
         const sightRange = isSurfaceTown ? 55 : (outdoors ? 36 : 28);
-        const maxTileDistSq = isSurfaceTown ? 3025 : (outdoors ? 1296 : 784);
         const minX = Math.max(0, anchorX - sightRange);
         const maxX = Math.min(w - 1, anchorX + sightRange);
         const minY = Math.max(0, anchorY - sightRange);
@@ -5839,7 +5928,7 @@ class Dungeon3D {
         }
         this._lastTerrainSig = sig;
         this._lastDoorStateSig = doorStateSig;
-        this.markShadowsDirty();
+        if (this._enableDynamicShadows || !outdoors) this.markShadowsDirty();
 
         this._stairCompassPositions = [];
         let doorStateMap = null;
@@ -6117,7 +6206,7 @@ class Dungeon3D {
                         setCol(this.floorMesh, floorCount, bedCol);
                         floorCount++;
                     }
-                    if (this.waterBankMesh) {
+                    if (this.waterBankMesh && (!outdoorActive || outMod.hasOutdoorUrbanWater(this, map, w, h, x, y))) {
                         const edges = [
                             { dx: 0, dy: -1, ox: 0, oz: -0.94, yaw: 0 },
                             { dx: 0, dy: 1, ox: 0, oz: 0.94, yaw: 0 },
@@ -6208,7 +6297,7 @@ class Dungeon3D {
                         setCol(this.floorMesh, floorCount, floorShade);
                         floorCount++;
                     }
-                    if (mountainCount < this.maxInstances) {
+                    if (!outdoorActive && mountainCount < this.maxInstances) {
                         this.dummy.position.set(wx, 0, wz);
                         const mYaw = ((x * 53 + y * 97) % 8) * (Math.PI / 4);
                         const mTiltX = (((x * 31 + y * 13) % 5) - 2) * 0.032;
@@ -6745,12 +6834,14 @@ class Dungeon3D {
                 const isWebFeat = (feat === 56) || (this.realm === 'silq' && feat === 55);
                 const isRuneFeat = (feat === 57);
                 if (feat === 1 || feat === 24 || isSunlightTile || isWireTrapFeat || isWebFeat || isRuneFeat || staticTrapTok === '^') {
-                    this.dummy.position.set(wx, -0.05, wz);
-                    this.dummy.rotation.set(0, floorRot, 0);
-                    this.dummy.updateMatrix();
-                    this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
-                    setCol(this.floorMesh, floorCount, isSunlightTile ? this._sunlightFloorColor : floorShade);
-                    floorCount++;
+                    if (!(outdoorActive && feat === 1)) {
+                        this.dummy.position.set(wx, -0.05, wz);
+                        this.dummy.rotation.set(0, floorRot, 0);
+                        this.dummy.updateMatrix();
+                        this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
+                        setCol(this.floorMesh, floorCount, isSunlightTile ? this._sunlightFloorColor : floorShade);
+                        floorCount++;
+                    }
                     if (feat === 24 && glyph !== '~' && this.rubbleMesh && rubbleCount < 256) {
                         this.dummy.position.set(wx, 0.02, wz);
                         this.dummy.rotation.set(0, ((x * 37 + y * 59) % 4) * (Math.PI * 0.5), 0);
@@ -6762,7 +6853,7 @@ class Dungeon3D {
                         this.dummy.scale.set(1, 1, 1);
                     }
 
-                    if (outdoors && feat === 1 && this.waterBankMesh) {
+                    if (outdoors && feat === 1 && this.waterBankMesh && (!outdoorActive || outMod.hasOutdoorUrbanWater(this, map, w, h, x, y))) {
                         const curbEdges = [
                             [0, -1, 0, -0.94, 0],
                             [0, 1, 0, 0.94, 0],
@@ -6851,7 +6942,7 @@ class Dungeon3D {
 
                 // Forest Trees (feat 25: TREE)
                 if (feat === 25) {
-                    if (grassCount < this.maxInstances) {
+                    if (!outdoorActive && grassCount < this.maxInstances) {
                         this.dummy.position.set(wx, -0.05, wz);
                         this.dummy.rotation.set(0, floorRot, 0);
                         this.dummy.updateMatrix();
@@ -6868,7 +6959,8 @@ class Dungeon3D {
                     if (!cullThinTree) {
                         const tOffX = (((x * 37 + y * 53) % 7) - 3) * 0.095;
                         const tOffZ = (((x * 61 + y * 29) % 7) - 3) * 0.095;
-                        this.dummy.position.set(wx + tOffX, 0, wz + tOffZ);
+                        const tRelY = outdoorActive ? outMod.sampleReliefY(this, wx + tOffX, wz + tOffZ) : 0.0;
+                        this.dummy.position.set(wx + tOffX, tRelY, wz + tOffZ);
                         const treeYaw = ((x * 67 + y * 97) % 8) * (Math.PI / 4);
                         this.dummy.rotation.set(0, treeYaw, 0);
                         const s = 0.96 + ((x * 7 + y * 13) % 5) * 0.09;
@@ -6883,7 +6975,7 @@ class Dungeon3D {
                             setCol(this.treeTrunkMesh, treeTrunkCount, trunkShade);
                             treeTrunkCount++;
                         }
-                        if (treeLeavesCount < this.maxInstances) {
+                        if (!foliageActive && treeLeavesCount < this.maxInstances) {
                             const canopyScale = (distSq > 324) ? s * 1.44 : ((isInteriorForest && distSq > 144) ? s * 1.28 : s);
                             this.dummy.scale.set(canopyScale, canopyScale, canopyScale);
                             this.dummy.updateMatrix();
@@ -6921,7 +7013,7 @@ class Dungeon3D {
 
                 // Dense Brush / Thicket / Flowers (feat 42: BUSH)
                 if (feat === 42) {
-                    if (grassCount < this.maxInstances) {
+                    if (!outdoorActive && grassCount < this.maxInstances) {
                         this.dummy.position.set(wx, -0.05, wz);
                         this.dummy.rotation.set(0, floorRot, 0);
                         this.dummy.updateMatrix();
@@ -6942,12 +7034,13 @@ class Dungeon3D {
                         bushBase = this.getBaseColour(42, biome);
                     }
                     const bushShade = this.computeTileShade(this._scratchTreeColor, bushBase, inView, outdoors, lighting, x, y, isRoom, depth);
+                    const bRelY = outdoorActive ? outMod.sampleReliefY(this, wx, wz) : 0.0;
                     const bushOcc = (px === x && py === y) || camDistSq < 0.5625;
                     if (bushOcc) {
                         for (let by = -1; by <= 1; by += 2) {
                             for (let bx = -1; bx <= 1; bx += 2) {
                                 if (bushCount >= this.maxInstances) break;
-                                this.dummy.position.set(wx + bx * 0.64, -0.06, wz + by * 0.64);
+                                this.dummy.position.set(wx + bx * 0.64, -0.06 + bRelY, wz + by * 0.64);
                                 this.dummy.rotation.set(0, ((x + bx) * 43 + (y + by) * 71) * 0.4, 0);
                                 this.dummy.scale.set(0.45, 0.45, 0.45);
                                 this.dummy.updateMatrix();
@@ -6960,7 +7053,7 @@ class Dungeon3D {
                     } else if (bushCount < this.maxInstances && distSq <= (outdoors ? 576 : 676) && !(distSq > 256 && ((x + y) & 1))) {
                         const bOffX = (((x * 41 + y * 19) % 7) - 3) * 0.085;
                         const bOffZ = (((x * 23 + y * 67) % 7) - 3) * 0.085;
-                        this.dummy.position.set(wx + bOffX, 0, wz + bOffZ);
+                        this.dummy.position.set(wx + bOffX, bRelY, wz + bOffZ);
                         const bushYaw = ((x * 43 + y * 71) % 8) * (Math.PI / 4);
                         this.dummy.rotation.set(0, bushYaw, 0);
                         const bs = 0.92 + ((x * 11 + y * 5) % 5) * 0.08;
@@ -6977,7 +7070,7 @@ class Dungeon3D {
 
                 // Verdant Meadow Grass (feat 26: GRASS) - continuous shader variation, zero 2m tile seams!
                 if (feat === 26) {
-                    if (grassCount < this.maxInstances) {
+                    if (!outdoorActive && grassCount < this.maxInstances) {
                         this.dummy.position.set(wx, -0.05, wz);
                         this.dummy.rotation.set(0, 0, 0);
                         this.dummy.updateMatrix();
@@ -6992,7 +7085,7 @@ class Dungeon3D {
 
                 // Packed Dirt Road / Trail (feat 27: DIRT)
                 if (feat === 27) {
-                    if (dirtCount < this.maxInstances) {
+                    if (!outdoorActive && dirtCount < this.maxInstances) {
                         this.dummy.position.set(wx, -0.05, wz);
                         this.dummy.rotation.set(0, floorRot, 0);
                         this.dummy.updateMatrix();
@@ -7244,6 +7337,7 @@ class Dungeon3D {
         const updateMesh = (mesh, newCount) => {
             const oldCount = mesh.count;
             mesh.count = newCount;
+            if (mesh !== this.floorMesh) mesh.visible = (newCount > 0);
             if (newCount > 0 || oldCount > 0) {
                 setAttrRange(mesh.instanceMatrix, newCount * 16);
                 mesh.instanceMatrix.needsUpdate = true;
@@ -7473,7 +7567,7 @@ class Dungeon3D {
             if (this._terrainLabelSprites) {
                 for (const sprite of this._terrainLabelSprites.values()) {
                     if (sprite.parent) sprite.parent.remove(sprite);
-                    if (sprite._ownedSignTexture) sprite._ownedSignTexture.dispose();
+                    if (sprite._ownedSignTexture && !sprite._sharedAtlasTexture) sprite._ownedSignTexture.dispose();
                     if (sprite._ownedSignMaterial) sprite._ownedSignMaterial.dispose();
                     if (sprite._ownedWayfinderTexture) sprite._ownedWayfinderTexture.dispose();
                     if (sprite._wayfinderMat) sprite._wayfinderMat.dispose();
@@ -7570,104 +7664,39 @@ class Dungeon3D {
         const storeIcons = ['⚖', '🛡', '⚔', (isHengOrFcb || isCartridgeTown) ? '⛩' : '📖', '⚗', '🔮', '🗝', '🏠'];
 
         const createCaption = (text, pos, colorHex, isStore = false, storeIdx = 0, subOverride = '', iconOverride = '') => {
+            // # ROOT-CAUSE: Per-store 512x64 plaques allocate 8 separate textures; delegating to Dungeon3DTown 512x512 atlas reclaims 7 textures and r128 geometry overhead.
+            if (isStore && typeof window !== 'undefined' && window.Dungeon3DTown && typeof window.Dungeon3DTown.createStorefrontSignGroup === 'function') {
+                const delegatedSign = window.Dungeon3DTown.createStorefrontSignGroup(
+                    this,
+                    THREE,
+                    text,
+                    pos,
+                    colorHex,
+                    storeIdx,
+                    subOverride || storeSubtitles[storeIdx] || 'MERCHANT GUILD',
+                    iconOverride || storeIcons[storeIdx] || '\u269c'
+                );
+                if (delegatedSign) return delegatedSign;
+            }
             const canvas = document.createElement('canvas');
-            canvas.width = isStore ? 512 : 256;
+            canvas.width = 256;
             canvas.height = 64;
             const ctx = canvas.getContext('2d');
 
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.scale(0.5, 0.5);
 
-            if (isStore) {
-                ctx.save();
-                // Illuminated Medieval Carved-Oak & Brass Guild Lintel Signboard (1024x128 = exact 8:1 aspect ratio)
-                const w = 1004, h = 116, x0 = 10, y0 = 6;
+            // High-legibility Dungeon Landmark Pill (512x128 @ 40px bold, 3px outline)
+            ctx.font = '700 40px "Cinzel", "Noto Sans JP", "Yu Gothic", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
 
-                // Weathered dark oak plaque background
-                const woodGrad = ctx.createLinearGradient(0, y0, 0, y0 + h);
-                woodGrad.addColorStop(0, '#2c1c11');
-                woodGrad.addColorStop(0.5, '#1d120a');
-                woodGrad.addColorStop(1, '#120b06');
-                ctx.fillStyle = woodGrad;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(x0, y0, w, h, 10);
-                else ctx.rect(x0, y0, w, h);
-                ctx.fill();
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.95)';
+            ctx.lineWidth = 3;
+            ctx.strokeText(text, 256, 64, 480);
 
-                // Subtle horizontal oak grain lines
-                ctx.strokeStyle = 'rgba(255, 210, 145, 0.06)';
-                ctx.lineWidth = 1.5;
-                for (let gy = y0 + 16; gy < y0 + h - 12; gy += 16) {
-                    ctx.beginPath();
-                    ctx.moveTo(x0 + 14, gy);
-                    ctx.lineTo(x0 + w - 14, gy);
-                    ctx.stroke();
-                }
-
-                // Outer burnished brass border & inner filigree frame
-                ctx.strokeStyle = '#c89b3c';
-                ctx.lineWidth = 4;
-                ctx.strokeRect(x0 + 2, y0 + 2, w - 4, h - 4);
-                ctx.strokeStyle = colorHex || '#f3d078';
-                ctx.lineWidth = 1.5;
-                ctx.strokeRect(x0 + 8, y0 + 8, w - 16, h - 16);
-
-                // 4 corner brass rivets
-                ctx.fillStyle = '#e5b85c';
-                for (const [rx, ry] of [[x0 + 16, y0 + 16], [x0 + w - 16, y0 + 16], [x0 + 16, y0 + h - 16], [x0 + w - 16, y0 + h - 16]]) {
-                    ctx.beginPath();
-                    ctx.arc(rx, ry, 4, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-
-                // Guild crest medallion on left
-                const cx = x0 + 60, cy = y0 + h / 2;
-                ctx.fillStyle = '#150d08';
-                ctx.beginPath();
-                ctx.arc(cx, cy, 40, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.strokeStyle = colorHex || '#e5b85c';
-                ctx.lineWidth = 3;
-                ctx.stroke();
-
-                ctx.font = '38px "Segoe UI Symbol", "Noto Sans Symbols", serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillStyle = colorHex || '#ffd866';
-                ctx.fillText(iconOverride || storeIcons[storeIdx] || '⚜', cx, cy + 2);
-
-                // Main Shop Title (crisp single-line serif centered right of crest)
-                ctx.font = '700 44px "Cinzel", "Georgia", serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.strokeStyle = 'rgba(0, 0, 0, 0.96)';
-                ctx.lineWidth = 6;
-                ctx.strokeText(text, 558, y0 + 42, 810);
-                ctx.fillStyle = '#fff9e6';
-                ctx.fillText(text, 558, y0 + 42, 810);
-
-                // Guild Subtitle
-                const sub = subOverride || storeSubtitles[storeIdx] || 'MERCHANT GUILD';
-                ctx.font = '600 22px "Cinzel", "Georgia", serif';
-                ctx.strokeStyle = 'rgba(0, 0, 0, 0.88)';
-                ctx.lineWidth = 4;
-                ctx.strokeText(sub, 558, y0 + 88, 810);
-                ctx.fillStyle = colorHex || '#ffd873';
-                ctx.fillText(sub, 558, y0 + 88, 810);
-                ctx.restore();
-            } else {
-                // High-legibility Dungeon Landmark Pill (512x128 @ 40px bold, 3px outline)
-                ctx.font = '700 40px "Cinzel", "Noto Sans JP", "Yu Gothic", sans-serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-
-                ctx.strokeStyle = 'rgba(0, 0, 0, 0.95)';
-                ctx.lineWidth = 3;
-                ctx.strokeText(text, 256, 64, 480);
-
-                ctx.fillStyle = colorHex || '#f8fafc';
-                ctx.fillText(text, 256, 64, 480);
-            }
+            ctx.fillStyle = colorHex || '#f8fafc';
+            ctx.fillText(text, 256, 64, 480);
 
             const tex = new THREE.CanvasTexture(canvas);
             tex.generateMipmaps = true;
@@ -7679,120 +7708,6 @@ class Dungeon3D {
             }
             if (typeof THREE.SRGBColorSpace !== 'undefined') tex.colorSpace = THREE.SRGBColorSpace;
             else if (typeof THREE.sRGBEncoding !== 'undefined') tex.encoding = THREE.sRGBEncoding;
-            if (isStore) {
-                const signGroup = new THREE.Group();
-                signGroup.position.set(pos.x, 0, pos.z);
-                signGroup.rotation.set(0, pos.yaw || 0, 0);
-                signGroup.maxDist = 90.0;
-
-                if (!this._storeSignSharedGeos) {
-                    const fasciaBackGeo = new THREE.BoxGeometry(2.14, 0.28, 0.028);
-                    fasciaBackGeo._sharedGeometry = true;
-                    const fasciaTrimGeo = new THREE.BoxGeometry(2.20, 0.32, 0.034);
-                    fasciaTrimGeo._sharedGeometry = true;
-                    const fasciaFaceGeo = new THREE.PlaneGeometry(2.08, 0.26);
-                    fasciaFaceGeo._sharedGeometry = true;
-                    const woodMat = new THREE.MeshStandardMaterial({ color: 0x26170c, roughness: 0.82, metalness: 0.12 });
-                    woodMat._sharedMaterial = true;
-                    const brassMat = new THREE.MeshStandardMaterial({ color: 0xc89b3c, roughness: 0.38, metalness: 0.82 });
-                    brassMat._sharedMaterial = true;
-                    this._storeSignSharedGeos = {
-                        fasciaBackGeo, fasciaTrimGeo, fasciaFaceGeo,
-                        woodMat, brassMat
-                    };
-                }
-                const {
-                    fasciaBackGeo, fasciaTrimGeo, fasciaFaceGeo,
-                    woodMat, brassMat
-                } = this._storeSignSharedGeos;
-                const signFaceMat = new THREE.MeshStandardMaterial({
-                    map: tex,
-                    color: 0xfff8eb,
-                    emissive: 0xffdf9e,
-                    emissiveMap: tex,
-                    emissiveIntensity: 0.88,
-                    roughness: 0.52,
-                    transparent: true,
-                    depthTest: true,
-                    depthWrite: true
-                });
-                signGroup._ownedSignMaterial = signFaceMat;
-                signGroup._ownedSignTexture = tex;
-
-                // 1. Flush Front Lintel Guild Plaque (strictly y=2.49..2.81m below y=2.83m roof soffit & above y<=2.46m awning)
-                const fasciaMount = new THREE.Group();
-                fasciaMount.name = 'StorefrontFasciaSign';
-                fasciaMount.position.set(0, 2.65, 1.045);
-                fasciaMount.rotation.x = 0.02;
-                const fasciaTrim = new THREE.Mesh(fasciaTrimGeo, brassMat);
-                const fasciaBack = new THREE.Mesh(fasciaBackGeo, woodMat);
-                fasciaBack.position.set(0, 0, 0.008);
-                const fasciaFace = new THREE.Mesh(fasciaFaceGeo, signFaceMat);
-                fasciaFace.position.set(0, 0, 0.024);
-                fasciaMount.add(fasciaTrim, fasciaBack, fasciaFace);
-
-                // 2. Always-Visible Box-Free Overhead Floating Store Text (above roof ridges & chimneys; scales with distance)
-                const wfCanvas = document.createElement('canvas');
-                wfCanvas.width = 512;
-                wfCanvas.height = 96;
-                const wfCtx = wfCanvas.getContext('2d');
-                wfCtx.clearRect(0, 0, 512, 96);
-                wfCtx.scale(0.5, 0.5);
-                wfCtx.font = '800 84px "Cinzel", "Outfit", "Segoe UI", sans-serif';
-                wfCtx.textAlign = 'center';
-                wfCtx.textBaseline = 'middle';
-                wfCtx.lineJoin = 'round';
-                wfCtx.miterLimit = 2;
-                wfCtx.shadowColor = 'rgba(0, 0, 0, 0.96)';
-                wfCtx.shadowBlur = 16;
-                wfCtx.shadowOffsetY = 3;
-                wfCtx.strokeStyle = 'rgba(3, 5, 10, 0.98)';
-                wfCtx.lineWidth = 18;
-                wfCtx.strokeText(text, 512, 98, 980);
-                wfCtx.shadowBlur = 0;
-                wfCtx.shadowOffsetY = 0;
-                wfCtx.strokeStyle = '#05070d';
-                wfCtx.lineWidth = 11;
-                wfCtx.strokeText(text, 512, 98, 980);
-                wfCtx.strokeStyle = colorHex || '#f5d77f';
-                wfCtx.lineWidth = 3.5;
-                wfCtx.strokeText(text, 512, 98, 980);
-                wfCtx.fillStyle = '#fffdf5';
-                wfCtx.fillText(text, 512, 98, 980);
-
-                const wfTex = new THREE.CanvasTexture(wfCanvas);
-                wfTex.generateMipmaps = true;
-                wfTex.minFilter = THREE.LinearMipmapLinearFilter;
-                wfTex.magFilter = THREE.LinearFilter;
-                if (this.renderer && this.renderer.capabilities && typeof this.renderer.capabilities.getMaxAnisotropy === 'function') {
-                    const anisoCap = (this.renderBudget && this.renderBudget.anisotropy) || 4;
-                    wfTex.anisotropy = Math.min(anisoCap, Math.max(1, this.renderer.capabilities.getMaxAnisotropy()));
-                }
-                if (typeof THREE.SRGBColorSpace !== 'undefined') wfTex.colorSpace = THREE.SRGBColorSpace;
-                else if (typeof THREE.sRGBEncoding !== 'undefined') wfTex.encoding = THREE.sRGBEncoding;
-
-                const wfMat = new THREE.SpriteMaterial({
-                    map: wfTex,
-                    color: 0xffffff,
-                    transparent: true,
-                    depthTest: true,
-                    depthWrite: false,
-                    fog: false,
-                    opacity: 1.0
-                });
-                const wfSprite = new THREE.Sprite(wfMat);
-                wfSprite.name = 'StorefrontFloatingLabel';
-                wfSprite.userData = { isFloatingStoreText: true };
-                wfSprite.position.set(0, 4.10, 0.55);
-                wfSprite.scale.set(3.8, 3.8 * 0.1875, 1.0);
-                wfSprite.visible = true;
-                signGroup._wayfinderSprite = wfSprite;
-                signGroup._wayfinderMat = wfMat;
-                signGroup._ownedWayfinderTexture = wfTex;
-
-                signGroup.add(fasciaMount, wfSprite);
-                return signGroup;
-            }
             // depthTest = true so buildings, walls, and pillars properly occlude labels
             const mat = new THREE.SpriteMaterial({ map: tex, depthTest: true, depthWrite: false, transparent: true });
             const sprite = new THREE.Sprite(mat);
@@ -7949,7 +7864,7 @@ class Dungeon3D {
         for (const [key, sprite] of this._terrainLabelSprites.entries()) {
             if (!activeLabelKeys.has(key)) {
                 this.terrainLabelsGroup.remove(sprite);
-                if (sprite._ownedSignTexture) sprite._ownedSignTexture.dispose();
+                if (sprite._ownedSignTexture && !sprite._sharedAtlasTexture) sprite._ownedSignTexture.dispose();
                 if (sprite._ownedSignMaterial) sprite._ownedSignMaterial.dispose();
                 if (sprite._ownedWayfinderTexture) sprite._ownedWayfinderTexture.dispose();
                 if (sprite._wayfinderMat) sprite._wayfinderMat.dispose();
@@ -11626,7 +11541,7 @@ class Dungeon3D {
                 }
             }
         }
-        if (monstersChanged) this.markShadowsDirty();
+        if (monstersChanged && this._enableDynamicShadows) this.markShadowsDirty();
     }
 
     refreshMonsterNameplates() {
@@ -12435,7 +12350,7 @@ class Dungeon3D {
                             group.isItemBillboard = false;
                             delete group.pendingPhKey;
                             group.phKey = phKey;
-                            this.markShadowsDirty();
+                            if (this._enableDynamicShadows) this.markShadowsDirty();
                         }
                     }
                 }).catch(() => {});
@@ -12898,7 +12813,8 @@ class Dungeon3D {
         }
 
         const animCompat = (typeof window !== 'undefined' && window.Dungeon3DCompat) || null;
-        const currentTargetEnergy = (this.targetTorchEnergy !== undefined ? this.targetTorchEnergy : 2.8) * zeroDimScale;
+        const daylightSuppress = this._isDaylightOutdoors ? 0.0 : 1.0;
+        const currentTargetEnergy = (this.targetTorchEnergy !== undefined ? this.targetTorchEnergy : 2.8) * zeroDimScale * daylightSuppress;
         if (this.torchSpotLight) {
             const rawPt = currentTargetEnergy * 0.82 * livingFlicker;
             const rawSp = currentTargetEnergy * 0.22 * livingFlicker;
@@ -12950,7 +12866,7 @@ class Dungeon3D {
         // Natural Hand-Held Torch Inertia (responds to turning yaw and walking step bob)
         if (window.GRAPHICS_CONFIG && window.GRAPHICS_CONFIG.torchInertia) {
             const yawInertia = Math.max(-0.14, Math.min(0.14, -wrappedDiff * 0.22));
-            const bobInertia = (this.camera.position.y - this.eyeHeight) * 0.35;
+            const bobInertia = (this.camera.position.y - (this.eyeHeight + (this._curReliefY || 0))) * 0.35;
             this.torchLight.position.x = -0.46 + yawInertia;
             this.torchLight.position.y = 0.28 - bobInertia;
         } else {
@@ -13570,13 +13486,14 @@ class Dungeon3D {
                 }
             }
             // Vertical hover for floating creatures only (grounded beasts stay firmly planted) + subtle hallucination shimmer
-            const baseY = entity.isFloating ? 0.45 : 0.0;
+            const eGround = (this._isOutdoorsMode && window.Dungeon3DOutdoor) ? window.Dungeon3DOutdoor.sampleReliefY(this, entity.position.x, entity.position.z) : 0.0;
+            const baseY = (entity.isFloating ? 0.45 : 0.0) + eGround;
             const hallucJitter = (mdNow.hallucination || mdNow.attr_multi)
                 ? Math.sin(monTime * 7.2 + (entity._bobPhase || 0)) * 0.025
                 : 0.0;
             entity.position.y = (entity.isFloating ? (baseY + Math.sin(monTime + (entity._bobPhase || 0)) * 0.07) : baseY) + hallucJitter;
             if (entity.contactShadow) {
-                entity.contactShadow.position.y = -entity.position.y - 0.042;
+                entity.contactShadow.position.y = eGround - entity.position.y - 0.042;
             }
             if (entity.creatureMesh && !entity._vortexChecked) {
                 entity._vortexChecked = true;
@@ -14237,9 +14154,10 @@ class Dungeon3D {
             const ry = ray.origin.y + ray.direction.y * t;
             const rz = ray.origin.z + ray.direction.z * t;
 
-            // Reached the floor plane (Y = 0) without hitting a solid wall
-            if (ry <= 0.02) {
-                const tFloor = ray.direction.y < -0.001 ? (-ray.origin.y / ray.direction.y) : t;
+            // Reached the floor/terrain plane without hitting a solid wall
+            const rGround = (this._isOutdoorsMode && window.Dungeon3DOutdoor) ? window.Dungeon3DOutdoor.sampleReliefY(this, rx, rz) : 0.0;
+            if (ry <= rGround + 0.02) {
+                const tFloor = ray.direction.y < -0.001 ? ((rGround - ray.origin.y) / ray.direction.y) : t;
                 const fx = Math.round((ray.origin.x + ray.direction.x * tFloor) / cellSize);
                 const fy = Math.round((ray.origin.z + ray.direction.z * tFloor) / cellSize);
                 if (fx < 0 || fx >= mapW || fy < 0 || fy >= mapH) return lastOpenTile;
@@ -14298,6 +14216,9 @@ class Dungeon3D {
     }
 
     _pickInitialVistaFacing(map, px, py, w, h, outdoors) {
+        if (typeof window !== 'undefined' && window.Dungeon3DOutdoor && typeof window.Dungeon3DOutdoor.pickInitialVistaFacing === 'function') {
+            return window.Dungeon3DOutdoor.pickInitialVistaFacing(this, map, px, py, w, h, outdoors);
+        }
         const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
         const isOpaque = (tx, ty) => {
             if (tx < 0 || tx >= w || ty < 0 || ty >= h) return true;

@@ -11,13 +11,24 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const CJK = /[\u3040-\u30ff\u3400-\u9fff\uff66-\uff9f]/;
+  const CJK = /[\u3040-\u30ff\u3400-\u9fff\uff01-\uff60\uff66-\uff9f]/;
 
   let NAMES = null;       // { "ja": ["en1", "enN"] }
   let KINDS = [];         // [ { jaSuffix, en, tval }, ... ]
   let BUCKETS = null;     // { [bucketKey]: [ [pattern, enFormat, argTypes], ... ] }
   let OVERRIDES = {};     // { [ja]: en }
+  let _activeMode = 'en';
   const COMPILED_BUCKETS = new Map(); // bucketKey -> [ [RegExp, enFormat, argTypes], ... ]
+
+  function setMode(m) {
+    const norm = String(m || 'en').toLowerCase().trim();
+    _activeMode = (norm === 'jp' || norm === 'ja' || norm === 'ja-jp') ? 'jp' : (norm === 'bilingual' || norm === 'bi' ? 'bilingual' : 'en');
+    return _activeMode;
+  }
+
+  function getMode() {
+    return _activeMode;
+  }
 
   const lru = new Map();
   const LRU_MAX = 2000;
@@ -57,6 +68,107 @@
 
   // Default row term overrides (L7 and core terminal screen terms)
   const RAW_DEFAULT_ROW_TERMS = [
+    ['[ オプションの設定 ]', '[ Game options ]'],
+    ['<方向>で移動, Enterで決定, ESCでキャンセル, ?でヘルプ:', 'Move to <dir>, Select to Enter, Cancel to ESC, ? to help:'],
+    ['以下のオプションは、簡易自動破壊を使用するときのみ有効', 'Only active when Easy Auto-Destroyer is enabled.'],
+    ['ウィンドウ・フラグ (<方向>で移動, \'t\'でON/OFF,\'s\'でON(他窓OFF), ESC)', 'Window Flags (<dir>, <t>oggle, <s>et, ESC)'],
+    ['キー入力オプション', 'Input Options'],
+    ['マップ画面オプション', 'Map Screen Options'],
+    ['テキスト表示オプション', 'Text Display Options'],
+    ['ゲームプレイ・オプション', 'Game-Play Options'],
+    ['行動中止関係のオプション', 'Disturbance Options'],
+    ['簡易自動破壊オプション', 'Easy Auto-Destroyer Options'],
+    ['自動拾いエディタ', 'Autopick/Destroy Editor'],
+    ['基本ウェイト量', 'Base Delay Factor'],
+    ['低ヒットポイント', 'Hitpoint Warning'],
+    ['低魔力色閾値', 'Mana Color Threshold'],
+    ['自動セーブ', 'Autosave'],
+    ['ウインドウフラグ', 'Window Flags'],
+    ['プレイ記録', 'Play Record'],
+    ['初期 オプション', 'Birth Options'],
+    ['(参照のみ)', '(Read Only)'],
+    ['能力', 'Stat'],
+    ['＄', 'AU'],
+    ['キー入力', 'Input'],
+    ['マップ画面', 'Map Screen'],
+    ['テキスト表示', 'Text Display'],
+    ['ゲームプレイ', 'Game-Play'],
+    ['行動中止関係', 'Disturbance'],
+    ['簡易自動破壊', 'Easy Auto-Destroyer'],
+    ['持ち物/装備一覧', 'Display inven/equip'],
+    ['装備/持ち物一覧', 'Display equip/inven'],
+    ['呪文一覧', 'Display spell list'],
+    ['キャラクタ情報', 'Display character'],
+    ['視界内のモンスター表示', 'Display monsters in sight'],
+    ['ペット一覧', 'Display pets'],
+    ['メッセージ', 'Display messages'],
+    ['ダンジョン全体図', 'Display overhead view'],
+    ['モンスターの思い出', 'Display monster recall'],
+    ['アイテムの詳細', 'Display object recall'],
+    ['自分の周囲を表示', 'Display dungeon'],
+    ['記念撮影', 'Snapshot'],
+    ['足元/床上のアイテム一覧', 'Display floor items'],
+    ['発見済みのアイテム一覧', 'Display found items'],
+    ['(未使用)', '(Unused option)'],
+    ['現在の知識を確認する', 'Display current knowledge'],
+    ['(キャラクターの生い立ち)', '(Character Background)'],
+    ['[' + "'c'" + 'で名前変更, ' + "'f'" + 'でファイルへ書出, ' + "'h'" + 'でモード変更, ESCで終了]', "['c' to change name, 'f' to file, 'h' to change mode, or ESC]"],
+    ['打撃修正(右手)', 'Right hand'],
+    ['打撃修正(左手)', 'Left hand'],
+    ['打撃修正(両手)', 'Two hands'],
+    ['打撃修正(格闘)', 'Barehanded'],
+    ['能力修正', 'Modifiers'],
+    ['基本 種 職 性 装   合計   現在', 'Base Rac Cls Per Eq  Total  Curr'],
+    ['耐酸  :', 'Acid  :'],
+    ['耐電撃:', 'Elec  :'],
+    ['耐火炎:', 'Fire  :'],
+    ['耐冷気:', 'Cold  :'],
+    ['耐毒  :', 'Poison:'],
+    ['耐閃光:', 'Light :'],
+    ['耐暗黒:', 'Dark  :'],
+    ['耐破片:', 'Shard :'],
+    ['耐盲目:', 'Blind :'],
+    ['耐混乱:', 'Conf  :'],
+    ['耐轟音:', 'Sound :'],
+    ['耐地獄:', 'Nether:'],
+    ['耐因混:', 'Nexus :'],
+    ['耐カオ:', 'Chaos :'],
+    ['耐劣化:', 'Disnch:'],
+    ['耐時間:', 'Time  :'],
+    ['耐水  :', 'Water :'],
+    ['耐恐怖:', 'Fear  :'],
+    ['耐呪力:', 'ResCur:'],
+    ['加速      :', 'Speed     :'],
+    ['耐麻痺    :', 'Free Actn :'],
+    ['透明体視認:', 'SeeInvisi.:'],
+    ['経験値保持:', 'Hold Exp  :'],
+    ['警告      :', 'Warning   :'],
+    ['遅消化    :', 'SlowDigest:'],
+    ['急回復    :', 'Regen     :'],
+    ['浮遊      :', 'Levitation:'],
+    ['反射      :', 'Reflect   :'],
+    ['呪い      :', 'Cursed    :'],
+    ['魔法/特殊能力', 'Magic/Special'],
+    ['錬金術/特殊能力', 'Alchemy/Special'],
+    ['練気術/魔法/特殊能力', 'Mind/Magic/Special'],
+    ['鏡魔法/特殊能力', 'MirrorMagic/Special'],
+    ['道具(使用)', 'Items(use)'],
+    ['道具(その他)', 'Items(misc)'],
+    ['扉/箱', 'Door/Box'],
+    ['行動', 'Action'],
+    ['情報', 'Info'],
+    ['設定', 'Options'],
+    ['その他', 'Other'],
+    ['-続く-', '-more-'],
+    ['ESC) 抜ける', 'ESC) Exit menu'],
+    ['SPACE) 次ページ', 'SPACE) Next page'],
+    ['q止 t決 p自 m近 +次 -前 g移', 'q,t,p,m,+,-,<dir>,g'],
+    ['q止 t決 p自 m近 +次 -前', 'q,t,p,m,+,-,<dir>'],
+    ['q止 t決 p自 o現 +次 -前', 'q,t,p,o,+,-,<dir>'],
+    ['q止 p自 o現 +次 -前', 'q,p,o,+,-,<dir>'],
+    ['超越', 'Transc'],
+    ['非常に良い', 'VeryGood'],
+    ['非常に悪い', 'VeryBad '],
     ['修正の合計値', 'Total Modifiers '],
     ['スコアに影響', 'Affects Score'],
     ['リターン:次', 'Return: Next'],
@@ -1021,12 +1133,25 @@
   }
 
   if (typeof window !== 'undefined') {
+    const jpMap = (window.__JP_TERM_TRANSLATIONS = window.__JP_TERM_TRANSLATIONS || {});
+    const enMap = (window.__EN_TO_JP_TRANSLATIONS = window.__EN_TO_JP_TRANSLATIONS || {});
+    for (const [ja, en] of RAW_DEFAULT_ROW_TERMS) {
+      const enTrim = String(en || '').trim();
+      if (ja && enTrim && !jpMap[ja]) jpMap[ja] = enTrim;
+      if (ja && enTrim && !enMap[enTrim]) enMap[enTrim] = ja;
+    }
     if (typeof window.loadHengLang !== 'function') {
       window.loadHengLang = loadAssets;
     }
     const langPref = (() => {
-      try { return localStorage.getItem('angband3d_heng_lang') || 'en'; } catch (_) { return 'en'; }
+      try {
+        return localStorage.getItem('angband3d_lang_mode') ||
+          localStorage.getItem('hengband_lang') ||
+          localStorage.getItem('angband3d_heng_lang') ||
+          'en';
+      } catch (_) { return 'en'; }
     })();
+    setMode(langPref);
     if (langPref !== 'jp') {
       loadAssets();
     }
@@ -1087,9 +1212,17 @@
     }
 
     if (mode === 'bilingual') {
+      const statTailM = ja.match(/((?:\s*(?:\([^)]*\)|\[[^\]]*\]|\{[^}]*\}|<[^>]*>))+)$/);
+      if (statTailM && !CJK.test(statTailM[1])) {
+        const baseJa = ja.slice(0, statTailM.index).trimEnd();
+        const enBase = translateName(baseJa, n, 'en');
+        if (enBase && enBase !== baseJa && !CJK.test(enBase)) {
+          return `${baseJa} (${enBase})${statTailM[1]}`;
+        }
+      }
       const en = translateName(ja, n, 'en');
       if (en && en !== ja && !CJK.test(en)) {
-        return `${ja}(${en})`;
+        return `${ja} (${en})`;
       }
       return ja;
     }
@@ -1377,7 +1510,7 @@
               translatedArgs.push(rawArg);
             }
           }
-          const enFormatted = formatEn(enFormat, translatedArgs, argTypes);
+          const enFormatted = formatEn(enFormat, translatedArgs, argTypes).replace(/\s+([.,!])(?=\s|$)/g, '$1');
           if (mode === 'bilingual') {
             return `${enFormatted} / ${clause}`;
           }
@@ -1398,6 +1531,49 @@
         }
         if (!CJK.test(trStripped)) {
           return trStripped.endsWith('.') || trStripped.endsWith('!') ? trStripped : trStripped + enPunct;
+        }
+      }
+    }
+
+    // Greedy multi-fragment decomposition for concatenated history/lore sentences
+    if (BUCKETS && clause.length >= 6) {
+      let rem = clause;
+      const parts = [];
+      let steps = 0;
+      while (rem.length > 0 && steps++ < 12) {
+        const bKey = rem.slice(0, 2);
+        const rawList = BUCKETS[bKey];
+        let matched = null;
+        if (rawList) {
+          for (const [pat, enFmt, argTypes] of rawList) {
+            if (argTypes && argTypes.length > 0) continue;
+            if (!pat.startsWith('^') || !pat.endsWith('$')) continue;
+            const lit = pat.slice(1, -1).replace(/\\([.*+?^${}()|[\]\\])/g, '$1');
+            if (lit && rem.startsWith(lit) && (!matched || lit.length > matched.len)) {
+              matched = { len: lit.length, en: enFmt.trim() };
+            }
+          }
+        }
+        if (!matched) {
+          for (const k of SORTED_OVERRIDE_KEYS) {
+            if (k.length >= 2 && rem.startsWith(k)) {
+              matched = { len: k.length, en: OVERRIDES[k].trim() };
+              break;
+            }
+          }
+        }
+        if (!matched) break;
+        if (matched.en) parts.push(matched.en);
+        rem = rem.slice(matched.len);
+      }
+      if (rem.length === 0 && parts.length >= 2) {
+        if (/^(?:of|from)\s+/i.test(parts[0]) && /^(?:You are|They are)\b/i.test(parts[1])) {
+          const swapped = `${parts[1]} ${parts[0]}`;
+          parts.splice(0, 2, swapped);
+        }
+        const enStitched = parts.join(' ').replace(/\s+([.,!])/g, '$1');
+        if (!CJK.test(enStitched)) {
+          return mode === 'bilingual' ? `${enStitched} / ${clause}` : enStitched;
         }
       }
     }
@@ -1501,6 +1677,188 @@
     });
   }
 
+  // --- Visual-Column Alignment & 2-Hex Attribute Builders ---
+  function clampToCols(str, maxCols) {
+    if (!str || maxCols <= 0) return '';
+    let w = 0;
+    let out = '';
+    for (let i = 0; i < str.length; i++) {
+      const c = str.codePointAt(i);
+      const cw = ((c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
+        (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff01 && c <= 0xff60) ||
+        (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x20000 && c <= 0x3fffd)) ? 2 : 1;
+      if (w + cw > maxCols) break;
+      w += cw;
+      if (c > 0xffff) {
+        out += str[i] + str[i + 1];
+        i++;
+      } else {
+        out += str[i];
+      }
+    }
+    return out;
+  }
+
+  function fitWidth(str, targetCols) {
+    const clamped = clampToCols(str, targetCols);
+    const diff = targetCols - visualWidth(clamped);
+    return diff > 0 ? clamped + ' '.repeat(diff) : clamped;
+  }
+
+  function cleanPair(pair) {
+    if (!pair || pair.length < 2) return '01';
+    const v = parseInt(pair, 16);
+    if (!Number.isFinite(v)) return '01';
+    const lo = (v & 0x1f);
+    if ((v & 0xe0) === 0xe0) return lo.toString(16).padStart(2, '0');
+    return pair;
+  }
+
+  function buildHexPairAttrs(origText, origAttrs, newText, spans) {
+    if (!origAttrs) return '';
+    const origCols = Math.floor(origAttrs.length / 2);
+    const origPairs = new Array(origCols);
+    for (let i = 0; i < origCols; i++) {
+      origPairs[i] = origAttrs.slice(i * 2, i * 2 + 2) || '01';
+    }
+    const pairAt = (c) => (c >= 0 && c < origCols) ? origPairs[c] : '01';
+    const newCols = Math.max(origCols, visualWidth(newText));
+    const out = new Array(newCols).fill('01');
+
+    if (Array.isArray(spans) && spans.length > 0) {
+      for (let i = 0; i < Math.min(origCols, newCols); i++) out[i] = origPairs[i];
+      for (const sp of spans) {
+        const ow = Math.max(1, sp.origWidth || 1);
+        const nw = Math.max(0, sp.newWidth || 0);
+        let fillPair = sp.fillPair || null;
+        if (!fillPair) {
+          for (let k = 0; k < ow; k++) {
+            const p = pairAt(sp.origCol + k);
+            if (p !== '01' && p !== '00') { fillPair = p; break; }
+          }
+          if (!fillPair) fillPair = pairAt(sp.origCol);
+        }
+        fillPair = cleanPair(fillPair);
+        for (let k = 0; k < nw && (sp.newCol + k) < newCols; k++) {
+          if (sp.copyPerCol && k < ow) {
+            out[sp.newCol + k] = pairAt(sp.origCol + k);
+          } else {
+            out[sp.newCol + k] = fillPair;
+          }
+        }
+        if (nw < ow) {
+          for (let k = nw; k < ow && (sp.newCol + k) < newCols; k++) {
+            out[sp.newCol + k] = '01';
+          }
+        }
+      }
+      return out.join('');
+    }
+
+    // Whole-row replacement: find first non-space visual column color in original text
+    let origLeadCols = 0;
+    let firstNonSpacePair = '01';
+    for (let i = 0; i < origText.length; i++) {
+      const ch = origText[i];
+      if (ch === ' ') { origLeadCols++; continue; }
+      firstNonSpacePair = cleanPair(pairAt(origLeadCols));
+      break;
+    }
+    if (firstNonSpacePair === '01') {
+      for (let c = 0; c < origCols; c++) {
+        const cp = cleanPair(origPairs[c]);
+        if (cp !== '01' && cp !== '00') { firstNonSpacePair = cp; break; }
+      }
+    }
+    let col = 0;
+    let trailingSpaceStart = newText.length;
+    while (trailingSpaceStart > 0 && newText[trailingSpaceStart - 1] === ' ') trailingSpaceStart--;
+    for (let i = 0; i < newText.length && col < newCols; i++) {
+      const code = newText.codePointAt(i);
+      const cw = ((code >= 0x1100 && code <= 0x115f) || (code >= 0x2e80 && code <= 0xa4cf) || (code >= 0xac00 && code <= 0xd7a3) ||
+        (code >= 0xf900 && code <= 0xfaff) || (code >= 0xfe30 && code <= 0xfe4f) || (code >= 0xff01 && code <= 0xff60) ||
+        (code >= 0xffe0 && code <= 0xffe6) || (code >= 0x20000 && code <= 0x3fffd)) ? 2 : 1;
+      const p = (newText[i] === ' ' && i >= trailingSpaceStart) ? '01' : (i < trailingSpaceStart && newText[i] === ' ' && col < origLeadCols ? '01' : firstNonSpacePair);
+      for (let k = 0; k < cw && col < newCols; k++) out[col++] = p;
+      if (code > 0xffff) i++;
+    }
+    return out.join('');
+  }
+
+  function translateSegmentToken(seg, mode) {
+    if (!seg || !CJK.test(seg)) return seg;
+    if (OVERRIDES[seg]) return OVERRIDES[seg];
+    const trLine = translateLine(seg, mode);
+    if (trLine !== seg && isTranslatedForMode(seg, trLine, mode)) return trLine;
+    const trName = translateName(seg, 1, mode);
+    if (trName !== seg && isTranslatedForMode(seg, trName, mode)) return trName;
+    let tok = seg;
+    for (const [jTerm, eTerm] of DEFAULT_ROW_TERMS) {
+      if (tok.includes(jTerm)) tok = tok.split(jTerm).join(eTerm);
+    }
+    return tok;
+  }
+
+  function translateColumnsInRow(text, mode) {
+    // Split on runs of 2+ spaces, keeping exact column anchors while respecting 80-col max width
+    const tokens = [];
+    const re = /\S+(?: \S+)*/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const rawSeg = m[0];
+      const startCol = visualWidth(text.slice(0, m.index));
+      tokens.push({ startCol, rawSeg, origVw: visualWidth(rawSeg) });
+    }
+    if (tokens.length === 0) return { text, spans: null };
+
+    let curCol = 0;
+    let out = '';
+    const spans = [];
+    let changed = false;
+
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      const nextAnchor = (i + 1 < tokens.length) ? tokens[i + 1].startCol : Math.max(80, visualWidth(text));
+      const desiredStart = Math.max(curCol, tok.startCol);
+      if (desiredStart > curCol) {
+        out += ' '.repeat(desiredStart - curCol);
+        curCol = desiredStart;
+      }
+      let segOut = tok.rawSeg;
+      if (CJK.test(tok.rawSeg)) {
+        const subColon = tok.rawSeg.match(/^([^:：]+)\s*[:：]\s*(.*)$/);
+        let tr = translateSegmentToken(tok.rawSeg, mode);
+        if (CJK.test(tr) && subColon) {
+          const lhs = translateSegmentToken(subColon[1].trim(), mode);
+          const rhs = translateSegmentToken(subColon[2].trim(), mode);
+          if (!CJK.test(lhs) && !CJK.test(rhs)) {
+            const origColonCol = visualWidth(tok.rawSeg.slice(0, tok.rawSeg.search(/[:：]/)));
+            tr = `${fitWidth(lhs, Math.max(origColonCol, visualWidth(lhs)))}: ${rhs}`.trimEnd();
+          }
+        }
+        if (tr !== tok.rawSeg && isTranslatedForMode(tok.rawSeg, tr, mode)) {
+          segOut = tr;
+          changed = true;
+        }
+      }
+      // Prevent overflowing into next column's territory (or past 80 cols)
+      const maxWidthHere = Math.max(tok.origVw, nextAnchor - curCol - (i + 1 < tokens.length ? 1 : 0));
+      const clampedSeg = clampToCols(segOut, Math.min(maxWidthHere, Math.max(1, 80 - curCol)));
+      const newVw = visualWidth(clampedSeg);
+      spans.push({
+        origCol: tok.startCol,
+        origWidth: tok.origVw,
+        newCol: curCol,
+        newWidth: newVw,
+        copyPerCol: !CJK.test(tok.rawSeg) || (newVw === tok.origVw && tok.rawSeg.includes(':'))
+      });
+      out += clampedSeg;
+      curCol += newVw;
+    }
+    if (!changed) return { text, spans: null };
+    return { text: out, spans };
+  }
+
   // --- translateRow (§3.5.3) ---
   function translateRow(text, attrs, mode, rowIdx) {
     if (typeof text !== 'string' || !text) return { text, attrs: attrs || '' };
@@ -1512,12 +1870,122 @@
   }
 
   function _translateRowInner(text, attrs, mode, rowIdx) {
+    const isHexPairFormat = Boolean(attrs && attrs.length >= 4 && attrs.length % 2 === 0 && attrs.length >= visualWidth(text) * 2 - 4);
 
-    function makeAttrs(newText, defaultAttr) {
+    function makeAttrs(newText, defaultAttr, spans) {
       if (!attrs || attrs.length === 0) return '';
+      if (isHexPairFormat) {
+        return buildHexPairAttrs(text, attrs, newText, spans);
+      }
       if (attrs.length === newText.length) return attrs;
       const fillChar = defaultAttr || attrs[0] || '1';
       return attrs.slice(0, newText.length).padEnd(newText.length, fillChar);
+    }
+
+    // 0a. Popup Command Menu rows: "<leftSidebar>| <lead><cmd>... |<rightMap>"
+    const popupM = text.match(/^(.*?)(\|\s*)([>》 ]?)([^|]+)(\|.*)$/);
+    if (popupM && (CJK.test(popupM[1]) || CJK.test(popupM[4]) || popupM[3] === '》')) {
+      const rawLeft = popupM[1];
+      const leftVw = visualWidth(rawLeft);
+      let leftOut = rawLeft;
+      if (CJK.test(rawLeft)) {
+        const leftColon = rawLeft.match(/^(\s*)(\S+?)\s*:\s*(\S+)(.*)$/);
+        if (leftColon) {
+          const kEn = translateSegmentToken(leftColon[2], mode).trim();
+          const vEn = translateSegmentToken(leftColon[3], mode).trim();
+          leftOut = fitWidth(`${leftColon[1]}${kEn} : ${vEn}${leftColon[4]}`.trimEnd(), leftVw);
+        } else {
+          leftOut = fitWidth(translateSegmentToken(rawLeft.trim(), mode), leftVw);
+        }
+      }
+      // Translate interior cells while keeping exact pipe column positions
+      const innerRaw = popupM[4];
+      const origBoxLeadVw = visualWidth(popupM[2] + popupM[3]);
+      const newBoxLead = popupM[2] + (popupM[3] === '》' ? '>' : popupM[3]);
+      const innerVw = visualWidth(innerRaw) + (origBoxLeadVw - visualWidth(newBoxLead));
+      let innerOut = '';
+      let cursor = 0;
+      const cellRe = /\S+(?: \S+)*/g;
+      let cm;
+      while ((cm = cellRe.exec(innerRaw)) !== null) {
+        const cStart = visualWidth(innerRaw.slice(0, cm.index));
+        if (cStart > cursor) {
+          innerOut += ' '.repeat(cStart - cursor);
+          cursor = cStart;
+        }
+        const trCell = translateSegmentToken(cm[0], mode);
+        const clampedCell = clampToCols(trCell, Math.max(1, innerVw - cursor));
+        innerOut += clampedCell;
+        cursor += visualWidth(clampedCell);
+      }
+      const paddedInner = fitWidth(innerOut, innerVw);
+      const combined = `${leftOut}${newBoxLead}${paddedInner}${popupM[5]}`;
+      if (!CJK.test(combined)) {
+        return { text: combined, attrs: makeAttrs(combined) };
+      }
+    }
+
+    // 0b. Options main-menu rows: "     (1)     キー入力     オプション"
+    const optMenuRow = text.match(/^(\s*\([0-9A-Za-z]\)\s+)(.+?)\s*$/);
+    if (optMenuRow && CJK.test(optMenuRow[2])) {
+      let mid = optMenuRow[2].replace(/\s{2,}/g, ' ').trim();
+      let tailEn = '';
+      const roM = mid.match(/^(.*?)\s*\(参照のみ\)\s*$/);
+      if (roM) {
+        mid = roM[1].trim();
+        tailEn = ' (Read Only)';
+      }
+      let trMid = OVERRIDES[mid] || translateLine(mid, mode);
+      if (CJK.test(trMid)) trMid = translateSegmentToken(mid, mode);
+      if (!CJK.test(trMid)) {
+        const leadSpaces = optMenuRow[1].replace(/\s+$/, ' ');
+        const res = clampToCols(`${leadSpaces}${trMid}${tailEn}`, 80);
+        return { text: res, attrs: makeAttrs(res) };
+      }
+    }
+
+    // 0c. Options sub-page title rows: "<Title> (リターン:次, y/n:変更, ESC:終了, ?:ヘルプ)"
+    const optSubHdr = text.match(/^(\s*)(.+?)\s*\(リターン:次,\s*y\/n:変更,\s*ESC:終了,\s*\?:ヘルプ\)\s*$/);
+    if (optSubHdr) {
+      const secEn = translateSegmentToken(optSubHdr[2].trim(), mode);
+      if (!CJK.test(secEn)) {
+        const res = clampToCols(`${optSubHdr[1]}${secEn} (RET: Next, y/n: Set, ESC: Done, ?: Help)`, 80);
+        return { text: res, attrs: makeAttrs(res) };
+      }
+    }
+
+    // 0d. Window Flags (W) rows: "持ち物/装備一覧                    .    .    X    ..."
+    const winFlagM = text.match(/^(\s*)([^\s.X][^\n]*?)(\s{2,}(?:[.X]\s*){2,})$/);
+    if (winFlagM && CJK.test(winFlagM[2])) {
+      const lblJa = winFlagM[2].trim();
+      const gridCol = visualWidth(winFlagM[1]) + visualWidth(winFlagM[2]) + (winFlagM[3].length - winFlagM[3].trimStart().length);
+      const lblEn = translateSegmentToken(lblJa, mode);
+      if (!CJK.test(lblEn)) {
+        const leftPart = fitWidth(`${winFlagM[1]}${lblEn}`, Math.max(gridCol - 1, visualWidth(winFlagM[1]) + visualWidth(lblEn)));
+        const padGap = Math.max(1, gridCol - visualWidth(leftPart));
+        const res = clampToCols(`${leftPart}${' '.repeat(padGap)}${winFlagM[3].trimStart()}`, 80);
+        return { text: res, attrs: makeAttrs(res) };
+      }
+    }
+
+    // 0e. Look / Target prompt Row 0: "あなたは床の上にいる[q止 t決 p自 m近 +次 -前]"
+    const targetPromptM = text.match(/^(\s*)(.*?)\[(q止[^\]]+)\]\s*$/);
+    if (targetPromptM) {
+      const descJa = targetPromptM[2].trim();
+      let descEn = descJa;
+      const floorOnM = descJa.match(/^あなたは(.+?)の上にいる$/);
+      if (floorOnM) {
+        const what = floorOnM[1].trim();
+        const whatEn = (what === '床') ? 'open floor' : translateSegmentToken(what, mode);
+        if (!CJK.test(whatEn)) descEn = `You are on ${whatEn}`;
+      } else if (CJK.test(descJa)) {
+        descEn = translateSegmentToken(descJa, mode);
+      }
+      const keyEn = translateSegmentToken(targetPromptM[3].trim(), mode);
+      if (!CJK.test(descEn) && !CJK.test(keyEn)) {
+        const res = clampToCols(`${targetPromptM[1]}${descEn} [${keyEn}]`, 80);
+        return { text: res, attrs: makeAttrs(res) };
+      }
     }
 
     // 1. Direct overrides check (full string or trimmed match)
@@ -1586,6 +2054,7 @@
     // 5. List or equipment item with potential left sidebar
     const listSidebar = text.match(/^(.*?)(\s*[a-zA-Z]\))\s*(\S\s+)?(?:(両手|右手|左手|射撃用|右手指|左手指|首|光源|体の上|体|盾|頭|手|足)\s*:\s*)?(.*)$/);
     if (listSidebar && listSidebar[2]) {
+      const origLeftVw = visualWidth(listSidebar[1]);
       let leftSide = listSidebar[1];
       const letter = listSidebar[2];
       const sym = listSidebar[3] ? listSidebar[3].trim() : '';
@@ -1608,8 +2077,12 @@
           }
         }
       }
+      if (origLeftVw > 0) {
+        leftSide = fitWidth(leftSide, origLeftVw);
+      }
 
       const origVw = visualWidth(text);
+      const targetRowVw = origVw <= 80 ? origVw : 80;
       const slotEn = slotJa ? (EQUIP_SLOTS[slotJa] || OVERRIDES[slotJa] || slotJa) : '';
       const prefix = `${leftSide}${letter} ${sym ? sym + ' ' : ''}${slotEn ? slotEn + ': ' : ''}`;
 
@@ -1630,11 +2103,15 @@
 
       let newRight;
       if (tailTrimmed) {
-        const spacesNeeded = origVw - visualWidth(prefix) - visualWidth(itemEn) - visualWidth(tailTrimmed);
-        const pad = ' '.repeat(Math.max(2, spacesNeeded));
+        const availForItem = targetRowVw - visualWidth(prefix) - 2 - visualWidth(tailTrimmed);
+        if (availForItem >= 8 && visualWidth(itemEn) > availForItem) {
+          itemEn = clampToCols(itemEn, availForItem - 1) + '~';
+        }
+        const spacesNeeded = targetRowVw - visualWidth(prefix) - visualWidth(itemEn) - visualWidth(tailTrimmed);
+        const pad = ' '.repeat(Math.max(1, spacesNeeded));
         newRight = `${letter} ${sym ? sym + ' ' : ''}${slotEn ? slotEn + ': ' : ''}${itemEn}${pad}${tailTrimmed}`;
       } else {
-        const spacesNeeded = origVw - visualWidth(prefix) - visualWidth(itemEn);
+        const spacesNeeded = targetRowVw - visualWidth(prefix) - visualWidth(itemEn);
         const pad = spacesNeeded > 0 ? ' '.repeat(spacesNeeded) : '';
         newRight = `${letter} ${sym ? sym + ' ' : ''}${slotEn ? slotEn + ': ' : ''}${itemEn}${pad}`;
       }
@@ -1656,18 +2133,24 @@
       const itemEn = translateName(itemJa, undefined, mode);
       if (itemEn !== itemJa && isTranslatedForMode(itemJa, itemEn, mode)) {
         const origVw = visualWidth(text);
+        const targetRowVw = origVw <= 80 ? origVw : 80;
         const prefix = indent + letter + ') ';
         const tailTrimmed = tail.trim();
+        let itemClamped = itemEn;
         let newText;
 
         if (tailTrimmed) {
-          const spacesNeeded = origVw - visualWidth(prefix) - visualWidth(itemEn) - visualWidth(tailTrimmed);
-          const pad = ' '.repeat(Math.max(2, spacesNeeded));
-          newText = prefix + itemEn + pad + tailTrimmed;
+          const availForItem = targetRowVw - visualWidth(prefix) - 2 - visualWidth(tailTrimmed);
+          if (availForItem >= 8 && visualWidth(itemClamped) > availForItem) {
+            itemClamped = clampToCols(itemClamped, availForItem - 1) + '~';
+          }
+          const spacesNeeded = targetRowVw - visualWidth(prefix) - visualWidth(itemClamped) - visualWidth(tailTrimmed);
+          const pad = ' '.repeat(Math.max(1, spacesNeeded));
+          newText = prefix + itemClamped + pad + tailTrimmed;
         } else {
-          const spacesNeeded = origVw - visualWidth(prefix) - visualWidth(itemEn);
+          const spacesNeeded = targetRowVw - visualWidth(prefix) - visualWidth(itemClamped);
           const pad = spacesNeeded > 0 ? ' '.repeat(spacesNeeded) : '';
-          newText = prefix + itemEn + pad;
+          newText = prefix + itemClamped + pad;
         }
         return { text: newText, attrs: makeAttrs(newText) };
       }
@@ -1686,10 +2169,24 @@
       return { text: newText, attrs: makeAttrs(newText) };
     }
 
-    // 8. General line / clause translation
+    // 8. General line / clause translation (full or trimmed with preserved lead indent)
     const translated = translateLine(text, mode);
     if (translated !== text && isTranslatedForMode(text, translated, mode)) {
       return { text: translated, attrs: makeAttrs(translated) };
+    }
+    if (trimmed && trimmed !== text) {
+      const leadIndent = text.match(/^\s*/)[0];
+      const trTrimmed = translateLine(trimmed, mode);
+      if (trTrimmed !== trimmed && isTranslatedForMode(trimmed, trTrimmed, mode)) {
+        const res = clampToCols(`${leadIndent}${trTrimmed}`, 80);
+        return { text: res, attrs: makeAttrs(res) };
+      }
+    }
+
+    // 8b. Multi-column segment translation (Character Sheet, Resistances grid, Knowledge footer)
+    const colRes = translateColumnsInRow(text, mode);
+    if (colRes && colRes.text !== text && isTranslatedForMode(text, colRes.text, mode)) {
+      return { text: colRes.text, attrs: makeAttrs(colRes.text, undefined, colRes.spans) };
     }
 
     // 9. Token-level replacement for stats & headers using pre-sorted DEFAULT_ROW_TERMS
@@ -1706,13 +2203,88 @@
     return { text, attrs: attrs || '' };
   }
 
+  function wrapParagraph(text, maxWidth) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      if (!cur) { cur = w; }
+      else if (cur.length + 1 + w.length <= maxWidth) { cur += ' ' + w; }
+      else { lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  // Translates contiguous SJIS-wrapped biography/lore blocks across multiple rows
+  function translateScreen(rows, mode) {
+    if (!Array.isArray(rows) || mode === 'jp') return rows;
+    const canJoinBio = (s) => Boolean(
+      s && s.length >= 6 && CJK.test(s) &&
+      !/[a-zA-Z0-9*]\)/.test(s) && !/[:|【\[]/.test(s) && !/^\s*[\+\-]/.test(s) &&
+      !/^[〈<（(]/.test(s) && !/オプション|一覧|ページ|名前変更/.test(s)
+    );
+    const out = rows.map(r => r ? { y: r.y, g: r.g || '', a: r.a || '' } : { g: '', a: '' });
+    let i = 0;
+    while (i < out.length) {
+      const start = i;
+      const g = out[i].g || '';
+      const trimmed = g.trim();
+      const nextG = (i + 1 < out.length) ? (out[i + 1].g || '').trim() : '';
+      const needsWrapJoin = trimmed.length >= 10 && canJoinBio(trimmed) && canJoinBio(nextG);
+
+      if (needsWrapJoin) {
+        const indent = g.match(/^\s*/)[0];
+        const blockLines = [];
+        while (i < out.length) {
+          const curTrim = (out[i].g || '').trim();
+          if (!canJoinBio(curTrim)) break;
+          blockLines.push(curTrim);
+          i++;
+        }
+        if (blockLines.length >= 2) {
+          const joined = blockLines.join('');
+          const enPara = translateLine(joined, mode);
+          if (enPara && enPara !== joined && isTranslatedForMode(joined, enPara, mode)) {
+            const availW = Math.max(36, 78 - indent.length);
+            const wrapped = wrapParagraph(enPara, availW);
+            for (let k = 0; k < blockLines.length; k++) {
+              const slotIdx = start + k;
+              const lineText = k < wrapped.length ? `${indent}${wrapped[k]}` : '';
+              out[slotIdx].g = lineText;
+              if (out[slotIdx].a) {
+                out[slotIdx].a = buildHexPairAttrs(rows[slotIdx].g || '', rows[slotIdx].a || '', lineText);
+              }
+            }
+            if (wrapped.length > blockLines.length) {
+              const lastIdx = start + blockLines.length - 1;
+              const overflow = wrapped.slice(blockLines.length - 1).join(' ');
+              const clampedLast = clampToCols(`${indent}${overflow}`, 80);
+              out[lastIdx].g = clampedLast;
+              if (out[lastIdx].a) {
+                out[lastIdx].a = buildHexPairAttrs(rows[lastIdx].g || '', rows[lastIdx].a || '', clampedLast);
+              }
+            }
+          }
+        }
+        if (i <= start) i = start + 1;
+        continue;
+      }
+      i++;
+    }
+    return out;
+  }
+
   return {
     load,
     isLoaded,
     loadAssets,
+    setMode,
+    getMode,
     translateName,
     translateLine,
     translateRow,
+    translateScreen,
     _lru: lru,
     visualWidth
   };

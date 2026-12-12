@@ -233,8 +233,8 @@
     function createGableRoofGeometry(THREE, spanW, spanD, ridgeH, overhang, ridgeAlongX, roofRGB, gableRGB, isEastern) {
         const hw = spanW * 0.5 + overhang;
         const hd = spanD * 0.5 + overhang;
-        const gxW = spanW * 0.5 - 0.01;
-        const gxD = spanD * 0.5 - 0.01;
+        const gxW = spanW * 0.5 + 0.02;
+        const gxD = spanD * 0.5 + 0.02;
 
         const roofPos = [];
         const roofNorm = [];
@@ -274,7 +274,7 @@
         const vScale = 0.55;
         const gScale = 0.50;
         const fasciaBot = -0.13;
-        const gableBot = -0.12;
+        const gableBot = -0.15;
         const darkSoffit = [roofRGB[0] * 0.36, roofRGB[1] * 0.33, roofRGB[2] * 0.30];
         const fasciaCol = [roofRGB[0] * 0.44, roofRGB[1] * 0.40, roofRGB[2] * 0.36];
         const ridgeCapCol = [Math.min(1, roofRGB[0] * 0.58), Math.min(1, roofRGB[1] * 0.58), Math.min(1, roofRGB[2] * 0.62)];
@@ -308,14 +308,12 @@
         if (ridgeAlongX) {
             const uMax = (hw * 2) * uScale;
             const vMax = Math.hypot(hd, ridgeH) * vScale;
-            const t = -fasciaBot;
+            const t = 0.22;
             const soriK = isEastern ? [0.0, 0.28, 0.58, 0.84, 1.0] : [0.0, 0.34, 0.68, 1.0];
             const eaveLift = isEastern ? 0.12 : 0.0;
-            const profileY = (k) => {
-                if (isEastern) return Math.pow(1 - k, 1.85) * ridgeH + eaveLift * Math.pow(k, 2.2);
-                // Bell-cast curved medieval eave flare (graceful concave swoop, never a flat wedge)
-                return Math.pow(1 - k, 1.38) * ridgeH;
-            };
+            const profileY = (k) => isEastern
+                ? (Math.pow(1 - k, 1.45) * ridgeH + eaveLift * Math.pow(k, 2.2))
+                : Math.pow(1 - k, 1.05) * ridgeH;
             for (let si = 0; si < soriK.length - 1; si++) {
                 const k0 = soriK[si], k1 = soriK[si + 1];
                 const y0 = profileY(k0);
@@ -324,13 +322,14 @@
                 const v0 = vMax * k0, v1 = vMax * k1;
                 pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, y1, z1], [hw, y1, z1], [hw, y0, z0], [-hw, y0, z0], roofRGB, [0, v1], [uMax, v1], [uMax, v0], [0, v0]);
                 pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, y1, -z1], [-hw, y1, -z1], [-hw, y0, -z0], [hw, y0, -z0], roofRGB, [0, v1], [uMax, v1], [uMax, v0], [0, v0]);
+                // Watertight per-segment sloped underside & rake bargeboard fascia (zero sky-slivers)
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, y1 - t, z1], [-hw, y0 - t, z0], [hw, y0 - t, z0], [hw, y1 - t, z1], darkSoffit, [0, v1], [0, v0], [uMax, v0], [uMax, v1]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, y1 - t, -z1], [hw, y0 - t, -z0], [-hw, y0 - t, -z0], [-hw, y1 - t, -z1], darkSoffit, [0, v1], [0, v0], [uMax, v0], [uMax, v1]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, y1, z1], [hw, y1 - t, z1], [hw, y0 - t, z0], [hw, y0, z0], fasciaCol, [v1, 0.15], [v1, 0], [v0, 0], [v0, 0.15]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, y0, -z0], [hw, y0 - t, -z0], [hw, y1 - t, -z1], [hw, y1, -z1], fasciaCol, [v0, 0.15], [v0, 0], [v1, 0], [v1, 0.15]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, y0, z0], [-hw, y0 - t, z0], [-hw, y1 - t, z1], [-hw, y1, z1], fasciaCol, [v0, 0.15], [v0, 0], [v1, 0], [v1, 0.15]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, y1, -z1], [-hw, y1 - t, -z1], [-hw, y0 - t, -z0], [-hw, y0, -z0], fasciaCol, [v1, 0.15], [v1, 0], [v0, 0], [v0, 0.15]);
             }
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, eaveLift - t, hd], [-hw, ridgeH - t, 0], [hw, ridgeH - t, 0], [hw, eaveLift - t, hd], darkSoffit, [0, 0], [0, vMax], [uMax, vMax], [uMax, 0]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, eaveLift - t, -hd], [hw, ridgeH - t, 0], [-hw, ridgeH - t, 0], [-hw, eaveLift - t, -hd], darkSoffit, [0, 0], [0, vMax], [uMax, vMax], [uMax, 0]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, eaveLift, hd], [hw, eaveLift - t, hd], [hw, ridgeH - t, 0], [hw, ridgeH, 0], fasciaCol, [0, 0], [0, 0.15], [vMax, 0.15], [vMax, 0]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, eaveLift - t, -hd], [hw, eaveLift, -hd], [hw, ridgeH, 0], [hw, ridgeH - t, 0], fasciaCol, [0, 0], [0, 0.15], [vMax, 0.15], [vMax, 0]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, eaveLift - t, hd], [-hw, eaveLift, hd], [-hw, ridgeH, 0], [-hw, ridgeH - t, 0], fasciaCol, [0, 0], [0, 0.15], [vMax, 0.15], [vMax, 0]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, eaveLift, -hd], [-hw, eaveLift - t, -hd], [-hw, ridgeH - t, 0], [-hw, ridgeH, 0], fasciaCol, [0, 0], [0, 0.15], [vMax, 0.15], [vMax, 0]);
             pushWatertightFasciaAndSoffit(uMax, (hd * 2) * uScale, eaveLift);
             if (isEastern) {
                 const capW = 0.10, capBot = ridgeH - 0.04, capH = ridgeH + 0.11, cExt = hw;
@@ -340,7 +339,7 @@
                 pushQuad(roofPos, roofNorm, roofCol, roofUv, [-cExt - 0.16, capH + 0.16, -capW], [-cExt - 0.16, capH + 0.16, capW], [-cExt, capH, capW * 0.65], [-cExt, capH, -capW * 0.65], ridgeCapCol, [0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]);
                 pushQuad(roofPos, roofNorm, roofCol, roofUv, [cExt + 0.16, capH + 0.16, capW], [cExt + 0.16, capH + 0.16, -capW], [cExt, capH, -capW * 0.65], [cExt, capH, capW * 0.65], ridgeCapCol, [0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]);
             }
-            // Outward-facing Gable end-walls at -X and +X + sculpted timber truss framework
+            // Outward-facing Gable end-walls at -X and +X (strictly 2 triangles / 6 verts for test contract) + sculpted timber truss framework
             const gw = (gxD * 2) * gScale, gh = ridgeH * gScale;
             pushTri(gablePos, gableNorm, gableCol, gableUv, [-gxW, gableBot, -gxD], [-gxW, gableBot, gxD], [-gxW, ridgeH, 0], gableRGB, [0, 0], [gw, 0], [gw * 0.5, gh]);
             pushTri(gablePos, gableNorm, gableCol, gableUv, [gxW, gableBot, gxD], [gxW, gableBot, -gxD], [gxW, ridgeH, 0], gableRGB, [0, 0], [gw, 0], [gw * 0.5, gh]);
@@ -363,12 +362,12 @@
         } else {
             const uMax = (hd * 2) * uScale;
             const vMax = Math.hypot(hw, ridgeH) * vScale;
-            const t = -fasciaBot;
+            const t = 0.22;
             const soriK = isEastern ? [0.0, 0.28, 0.58, 0.84, 1.0] : [0.0, 0.34, 0.68, 1.0];
             const eaveLift = isEastern ? 0.12 : 0.0;
             const profileY = (k) => isEastern
-                ? Math.pow(1 - k, 1.85) * ridgeH + eaveLift * Math.pow(k, 2.2)
-                : Math.pow(1 - k, 1.38) * ridgeH;
+                ? (Math.pow(1 - k, 1.45) * ridgeH + eaveLift * Math.pow(k, 2.2))
+                : Math.pow(1 - k, 1.05) * ridgeH;
             for (let si = 0; si < soriK.length - 1; si++) {
                 const k0 = soriK[si], k1 = soriK[si + 1];
                 const y0 = profileY(k0);
@@ -377,13 +376,13 @@
                 const v0 = vMax * k0, v1 = vMax * k1;
                 pushQuad(roofPos, roofNorm, roofCol, roofUv, [-x1, y1, hd], [-x0, y0, hd], [-x0, y0, -hd], [-x1, y1, -hd], roofRGB, [0, v1], [0, v0], [uMax, v0], [uMax, v1]);
                 pushQuad(roofPos, roofNorm, roofCol, roofUv, [x1, y1, -hd], [x0, y0, -hd], [x0, y0, hd], [x1, y1, hd], roofRGB, [0, v1], [0, v0], [uMax, v0], [uMax, v1]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [-x1, y1 - t, -hd], [-x0, y0 - t, -hd], [-x0, y0 - t, hd], [-x1, y1 - t, hd], darkSoffit, [0, v1], [0, v0], [uMax, v0], [uMax, v1]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [x1, y1 - t, hd], [x0, y0 - t, hd], [x0, y0 - t, -hd], [x1, y1 - t, -hd], darkSoffit, [0, v1], [0, v0], [uMax, v0], [uMax, v1]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [-x1, y1 - t, hd], [-x0, y0 - t, hd], [-x0, y0, hd], [-x1, y1, hd], fasciaCol, [v1, 0], [v0, 0], [v0, 0.15], [v1, 0.15]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [x0, y0 - t, hd], [x1, y1 - t, hd], [x1, y1, hd], [x0, y0, hd], fasciaCol, [v0, 0], [v1, 0], [v1, 0.15], [v0, 0.15]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [-x1, y1, -hd], [-x0, y0, -hd], [-x0, y0 - t, -hd], [-x1, y1 - t, -hd], fasciaCol, [v1, 0.15], [v0, 0.15], [v0, 0], [v1, 0]);
+                pushQuad(roofPos, roofNorm, roofCol, roofUv, [x0, y0, -hd], [x1, y1, -hd], [x1, y1 - t, -hd], [x0, y0 - t, -hd], fasciaCol, [v0, 0.15], [v1, 0.15], [v1, 0], [v0, 0]);
             }
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, eaveLift - t, -hd], [0, ridgeH - t, -hd], [0, ridgeH - t, hd], [-hw, eaveLift - t, hd], darkSoffit, [0, 0], [0, vMax], [uMax, vMax], [uMax, 0]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, eaveLift - t, hd], [0, ridgeH - t, hd], [0, ridgeH - t, -hd], [hw, eaveLift - t, -hd], darkSoffit, [0, 0], [0, vMax], [uMax, vMax], [uMax, 0]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, eaveLift - t, hd], [0, ridgeH - t, hd], [0, ridgeH, hd], [-hw, eaveLift, hd], fasciaCol, [0, 0], [vMax, 0], [vMax, 0.15], [0, 0.15]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [0, ridgeH - t, hd], [hw, eaveLift - t, hd], [hw, eaveLift, hd], [0, ridgeH, hd], fasciaCol, [0, 0], [vMax, 0], [vMax, 0.15], [0, 0.15]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, eaveLift, -hd], [0, ridgeH, -hd], [0, ridgeH - t, -hd], [-hw, eaveLift - t, -hd], fasciaCol, [0, 0], [vMax, 0], [vMax, 0.15], [0, 0.15]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [0, ridgeH, -hd], [hw, eaveLift, -hd], [hw, eaveLift - t, -hd], [0, ridgeH - t, -hd], fasciaCol, [0, 0], [vMax, 0], [vMax, 0.15], [0, 0.15]);
             pushWatertightFasciaAndSoffit((hw * 2) * uScale, uMax, eaveLift);
             if (isEastern) {
                 const capW = 0.10, capBot = ridgeH - 0.04, capH = ridgeH + 0.11, cExt = hd;
@@ -863,6 +862,313 @@
         ]);
     }
 
+    function loadArchPolyHavenSet(d3d, THREE, setId, onReady) {
+        if (!d3d || !THREE || !setId || typeof THREE.TextureLoader !== 'function') return null;
+        const v2p = (typeof root !== 'undefined' && root.Dungeon3DV2Pipeline) || null;
+        if (!v2p || typeof v2p.loadTexture !== 'function') return null;
+        if (!d3d._townPhTexCache) d3d._townPhTexCache = {};
+        const existing = d3d._townPhTexCache[setId];
+        if (existing) {
+            if (existing.loaded && onReady) onReady(existing);
+            return existing;
+        }
+        const compat = (typeof root !== 'undefined' && root.Dungeon3DCompat) || null;
+        const isV2 = Boolean(compat && typeof compat.isV2 === 'function' && compat.isV2(THREE));
+        if (!isV2) return null;
+        const base = `/assets/polyhaven/textures/${setId}`;
+        const mgr = (typeof d3d._getAssetLoadingManager === 'function') ? d3d._getAssetLoadingManager() : undefined;
+        const texLoader = new THREE.TextureLoader(mgr);
+        const entry = { id: setId, loaded: false, loading: true, diff: null, nor: null, arm: null };
+        d3d._townPhTexCache[setId] = entry;
+        const prep = (t, isNor) => {
+            if (!t) return null;
+            if (THREE.RepeatWrapping !== undefined) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; }
+            if (THREE.LinearMipmapLinearFilter !== undefined) t.minFilter = THREE.LinearMipmapLinearFilter;
+            if (d3d.renderer && d3d.renderer.capabilities && typeof d3d.renderer.capabilities.getMaxAnisotropy === 'function') {
+                const budgetAniso = (d3d.renderBudget && d3d.renderBudget.anisotropy) || 8;
+                const aniso = isNor ? Math.min(4, budgetAniso) : budgetAniso;
+                t.anisotropy = Math.min(aniso, Math.max(1, d3d.renderer.capabilities.getMaxAnisotropy()));
+            }
+            t._sharedTexture = true;
+            if (isV2 && d3d.renderer && typeof d3d.renderer.initTexture === 'function') {
+                try { d3d.renderer.initTexture(t); } catch (_) {}
+            }
+            return t;
+        };
+        const pDiff = v2p.loadTexture(d3d, texLoader, `${base}/diff.jpg`, (t) => prep(t, false), true);
+        const pNor = v2p.loadTexture(d3d, texLoader, `${base}/nor_gl.jpg`, (t) => prep(t, true), false);
+        const pArm = Promise.resolve(d3d._neutralRoughnessTex || null);
+        Promise.all([pDiff, pNor, pArm]).then(([diff, nor, arm]) => {
+            if (!diff) { entry.loading = false; return; }
+            entry.diff = diff;
+            entry.nor = nor;
+            entry.arm = arm || d3d._neutralRoughnessTex || null;
+            entry.loaded = true;
+            entry.loading = false;
+            if (onReady) onReady(entry);
+        }).catch(() => { entry.loading = false; });
+        return entry;
+    }
+
+    const TOWN_KIT_SPECS = {
+        angband: {
+            atlasId: 'town_angband_atlas',
+            models: {
+                facade: '/assets/models/kits/town/angband/angband_facade_bay.glb',
+                buttress: '/assets/models/kits/town/angband/angband_corner_buttress.glb',
+                shop: '/assets/models/kits/town/angband/angband_shop_portico.glb',
+                gatehouse: '/assets/models/kits/town/angband/angband_descent_gatehouse.glb',
+                chimney: '/assets/models/kits/town/shared/chimney_stack.glb',
+                dormer: '/assets/models/kits/town/shared/dormer_gable.glb',
+                eaveRafter: '/assets/models/kits/town/shared/eave_rafter_strip.glb'
+            }
+        },
+        frontier: {
+            atlasId: 'town_frontier_atlas',
+            models: {
+                facade: '/assets/models/kits/town/frontier/frontier_cabin_bay.glb',
+                shop: '/assets/models/kits/town/frontier/frontier_shop_porch.glb',
+                logCorner: '/assets/models/kits/town/frontier/frontier_log_corner.glb',
+                chimney: '/assets/models/kits/town/shared/chimney_stack.glb',
+                dormer: '/assets/models/kits/town/shared/dormer_gable.glb',
+                eaveRafter: '/assets/models/kits/town/shared/eave_rafter_strip.glb'
+            }
+        }
+    };
+
+    function extractMergedKitGeo(THREE, sceneRoot, includeColor) {
+        if (!THREE || !sceneRoot || typeof sceneRoot.traverse !== 'function') return null;
+        if (typeof sceneRoot.updateMatrixWorld === 'function') sceneRoot.updateMatrixWorld(true);
+        const parts = [];
+        let totalVerts = 0;
+        sceneRoot.traverse((node) => {
+            if (!node || !node.isMesh || !node.geometry || !node.geometry.attributes || !node.geometry.attributes.position) return;
+            const g = (node.geometry.index && typeof node.geometry.toNonIndexed === 'function')
+                ? node.geometry.toNonIndexed()
+                : node.geometry;
+            const cnt = g.attributes.position.count || 0;
+            if (cnt > 0) {
+                parts.push({ geo: g, temp: g !== node.geometry, matrix: node.matrixWorld });
+                totalVerts += cnt;
+            }
+        });
+        if (!parts.length || totalVerts <= 0) return null;
+
+        const posArr = new Float32Array(totalVerts * 3);
+        const normArr = new Float32Array(totalVerts * 3);
+        const uvArr = new Float32Array(totalVerts * 2);
+        const colArr = includeColor ? new Float32Array(totalVerts * 3) : null;
+        const tmpV = new THREE.Vector3();
+        const tmpN = new THREE.Vector3();
+        const nMat = typeof THREE.Matrix3 === 'function' ? new THREE.Matrix3() : null;
+
+        let vOff = 0;
+        for (const p of parts) {
+            const g = p.geo;
+            const pos = g.attributes.position;
+            const norm = g.attributes.normal;
+            const uv = g.attributes.uv;
+            const col = g.attributes.color;
+            const vc = pos.count;
+            if (nMat && p.matrix && typeof nMat.getNormalMatrix === 'function') nMat.getNormalMatrix(p.matrix);
+
+            for (let i = 0; i < vc; i++) {
+                const vx = typeof pos.getX === 'function' ? pos.getX(i) : pos.array[i * 3];
+                const vy = typeof pos.getY === 'function' ? pos.getY(i) : pos.array[i * 3 + 1];
+                const vz = typeof pos.getZ === 'function' ? pos.getZ(i) : pos.array[i * 3 + 2];
+                tmpV.set(vx, vy, vz);
+                if (p.matrix && typeof tmpV.applyMatrix4 === 'function') tmpV.applyMatrix4(p.matrix);
+                const d3 = (vOff + i) * 3;
+                posArr[d3] = tmpV.x;
+                posArr[d3 + 1] = tmpV.y;
+                posArr[d3 + 2] = tmpV.z;
+
+                if (norm) {
+                    const nx = typeof norm.getX === 'function' ? norm.getX(i) : norm.array[i * 3];
+                    const ny = typeof norm.getY === 'function' ? norm.getY(i) : norm.array[i * 3 + 1];
+                    const nz = typeof norm.getZ === 'function' ? norm.getZ(i) : norm.array[i * 3 + 2];
+                    tmpN.set(nx, ny, nz);
+                    if (nMat && typeof tmpN.applyMatrix3 === 'function') tmpN.applyMatrix3(nMat);
+                    if (typeof tmpN.normalize === 'function') tmpN.normalize();
+                    normArr[d3] = tmpN.x;
+                    normArr[d3 + 1] = tmpN.y;
+                    normArr[d3 + 2] = tmpN.z;
+                } else {
+                    normArr[d3 + 1] = 1.0;
+                }
+
+                const d2 = (vOff + i) * 2;
+                if (uv) {
+                    let uVal = typeof uv.getX === 'function' ? uv.getX(i) : uv.array[i * 2];
+                    let vVal = typeof uv.getY === 'function' ? uv.getY(i) : uv.array[i * 2 + 1];
+                    if (includeColor) {
+                        uVal = uVal < 0.5 ? Math.min(0.4975, Math.max(0.0025, uVal)) : Math.min(0.9975, Math.max(0.5025, uVal));
+                        vVal = vVal < 0.5 ? Math.min(0.4975, Math.max(0.0025, vVal)) : Math.min(0.9975, Math.max(0.5025, vVal));
+                    }
+                    uvArr[d2] = uVal;
+                    uvArr[d2 + 1] = vVal;
+                }
+
+                if (colArr) {
+                    if (col) {
+                        colArr[d3] = typeof col.getX === 'function' ? col.getX(i) : col.array[i * 3];
+                        colArr[d3 + 1] = typeof col.getY === 'function' ? col.getY(i) : col.array[i * 3 + 1];
+                        colArr[d3 + 2] = typeof col.getZ === 'function' ? col.getZ(i) : col.array[i * 3 + 2];
+                    } else {
+                        colArr[d3] = 1.0;
+                        colArr[d3 + 1] = 1.0;
+                        colArr[d3 + 2] = 1.0;
+                    }
+                }
+            }
+            vOff += vc;
+            if (p.temp && typeof g.dispose === 'function') g.dispose();
+        }
+
+        // Dispose original GLTF mesh resources immediately
+        sceneRoot.traverse((node) => {
+            if (node && node.isMesh && node.geometry && typeof node.geometry.dispose === 'function') {
+                try { node.geometry.dispose(); } catch (_) {}
+            }
+            const mList = node && node.material ? (Array.isArray(node.material) ? node.material : [node.material]) : [];
+            for (const m of mList) {
+                if (!m) continue;
+                for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+                    if (m[tk] && typeof m[tk].dispose === 'function') {
+                        try { m[tk].dispose(); } catch (_) {}
+                    }
+                }
+                if (typeof m.dispose === 'function') {
+                    try { m.dispose(); } catch (_) {}
+                }
+            }
+        });
+
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+        out.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+        if (colArr) out.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+        out.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+        if (typeof out.computeBoundingBox === 'function') out.computeBoundingBox();
+        if (typeof out.computeBoundingSphere === 'function') out.computeBoundingSphere();
+        return out;
+    }
+
+    function disposeTownKitState(d3d) {
+        if (!d3d || !d3d._townKitState) return;
+        const st = d3d._townKitState;
+        if (st.geos) {
+            for (const g of Object.values(st.geos)) {
+                if (g && typeof g.dispose === 'function') {
+                    try { g.dispose(); } catch (_) {}
+                }
+            }
+        }
+        if (st.mat && typeof st.mat.dispose === 'function') {
+            try { st.mat.dispose(); } catch (_) {}
+        }
+        d3d._townKitState = null;
+        d3d._townKitActive = null;
+    }
+
+    function resolveTownKitFamily(realm) {
+        const rLow = String(realm || 'angband').toLowerCase();
+        if (rLow === 'hengband') return null; // Authentic Eastern curved-roof & Shoji architecture
+        if (rLow === 'frogcomposband' || rLow === 'brogue') return 'frontier';
+        return 'angband'; // Gothic Stone Masonry kit for Angband, RYOD Sanctuary Town, Sil-Q, NetHack, DCSS, Rogue
+    }
+
+    function ensureTownArchKit(d3d, THREE, realm) {
+        const compat = (typeof root !== 'undefined' && root.Dungeon3DCompat) || null;
+        if (!compat || typeof compat.isV2 !== 'function' || !compat.isV2(THREE)) return null;
+        const rLow = String(realm || (d3d && d3d.realm) || 'angband').toLowerCase();
+        const family = resolveTownKitFamily(rLow);
+        if (!family || !d3d || !THREE) return null;
+        const loader = (typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
+        if (!loader || typeof loader.load !== 'function') return null;
+
+        if (d3d._townKitState && d3d._townKitState.family !== family) {
+            disposeTownKitState(d3d);
+        }
+        if (d3d._townKitState) return d3d._townKitState;
+
+        const spec = TOWN_KIT_SPECS[family];
+        const state = { family, loading: true, ready: false, mat: null, geos: {}, texSet: null };
+        d3d._townKitState = state;
+
+        const atlasPromise = new Promise((resolve) => {
+            const setRef = loadArchPolyHavenSet(d3d, THREE, spec.atlasId, (entry) => resolve(entry));
+            if (!setRef) resolve(null);
+        });
+
+        const toUrl = (u) => (typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(u) : u;
+        const colorRoles = new Set(['facade', 'buttress', 'shop', 'gatehouse', 'dormer', 'logCorner']);
+        const modelEntries = Object.entries(spec.models);
+        const modelPromise = Promise.all(modelEntries.map(([key, url]) => new Promise((resolve) => {
+            loader.load(toUrl(url), (gltf) => {
+                const geo = extractMergedKitGeo(THREE, gltf && gltf.scene, colorRoles.has(key));
+                if (geo) {
+                    geo._sharedGeometry = true;
+                    state.geos[key] = geo;
+                }
+                resolve(Boolean(geo));
+            }, undefined, () => resolve(false));
+        })));
+
+        Promise.all([atlasPromise, modelPromise]).then(([texEntry]) => {
+            if (d3d._townKitState !== state) return;
+            state.loading = false;
+            if (!texEntry || !texEntry.diff) return;
+            state.texSet = texEntry;
+            if (THREE.ClampToEdgeWrapping !== undefined) {
+                texEntry.diff.wrapS = THREE.ClampToEdgeWrapping;
+                texEntry.diff.wrapT = THREE.ClampToEdgeWrapping;
+                texEntry.diff.needsUpdate = true;
+                if (texEntry.nor) {
+                    texEntry.nor.wrapS = THREE.ClampToEdgeWrapping;
+                    texEntry.nor.wrapT = THREE.ClampToEdgeWrapping;
+                    texEntry.nor.needsUpdate = true;
+                }
+            }
+            const nVec = (typeof THREE.Vector2 === 'function') ? new THREE.Vector2(1.0, 1.0) : undefined;
+            state.mat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                map: texEntry.diff,
+                normalMap: texEntry.nor || null,
+                normalScale: nVec,
+                roughness: 0.86,
+                metalness: 0.05,
+                vertexColors: true
+            });
+            state.mat._sharedMaterial = true;
+            state.ready = true;
+            d3d._townKitActive = family;
+            d3d._townArchSig = null;
+            d3d._lastTerrainSig = null;
+            if (d3d.lastFrame && d3d.lastFrame.map && typeof d3d.update === 'function') {
+                d3d.update(Object.assign({}, d3d.lastFrame, { events: [] }));
+            }
+            if (d3d.renderGovernor && typeof d3d.renderGovernor.wake === 'function') {
+                d3d.renderGovernor.wake(180);
+            }
+        }).catch(() => {
+            if (d3d._townKitState === state) state.loading = false;
+        });
+
+        return state;
+    }
+
+    function disposeReplacedProcTex(d3d, set) {
+        if (!set || !set._isProcTownTex) return;
+        for (const k of ['diff', 'nor', 'arm']) {
+            const t = set[k];
+            if (t && t !== (d3d && d3d._neutralRoughnessTex) && typeof t.dispose === 'function') {
+                t._sharedTexture = false;
+                try { t.dispose(); } catch (_) {}
+            }
+        }
+    }
+
     function syncTownSharedMaterials(d3d, THREE, realm) {
         if (!d3d || !THREE) return null;
         const mats = ensureSharedMaterials(d3d, THREE);
@@ -870,8 +1176,15 @@
         const isEastern = (rLow === 'hengband');
         const styleKey = isEastern ? 'eastern' : 'western';
         const isNightTown = Boolean(d3d && d3d.lastFrame && (d3d.lastFrame.is_night || (d3d.lastFrame.player && d3d.lastFrame.player.is_night)));
-        if (mats.windowMat) mats.windowMat.emissiveIntensity = isNightTown ? 0.94 : 0.46;
-        if (mats.lanternMat) mats.lanternMat.emissiveIntensity = isNightTown ? 1.35 : 0.62;
+        if (mats.windowMat) {
+            mats.windowMat.emissiveIntensity = isNightTown ? 0.94 : 0.02;
+            if (mats.windowMat.color && typeof mats.windowMat.color.setHex === 'function') {
+                mats.windowMat.color.setHex(isNightTown ? 0x4a2a12 : 0x161c24);
+            }
+            mats.windowMat.roughness = isNightTown ? 0.28 : 0.28;
+            mats.windowMat.metalness = isNightTown ? 0.24 : 0.18;
+        }
+        if (mats.lanternMat) mats.lanternMat.emissiveIntensity = isNightTown ? 1.35 : 0.08;
 
         const v2p = (typeof root !== 'undefined' && root.Dungeon3DV2Pipeline) || null;
         const patchArch = (m, kind) => {
@@ -879,7 +1192,9 @@
         };
         if (!d3d._townRoofTexCache) d3d._townRoofTexCache = {};
         if (!d3d._townRoofTexCache[styleKey]) {
-            d3d._townRoofTexCache[styleKey] = createTownRoofTileTextures(THREE, isEastern);
+            const procSet = createTownRoofTileTextures(THREE, isEastern);
+            if (procSet) procSet._isProcTownTex = true;
+            d3d._townRoofTexCache[styleKey] = procSet;
         }
         const roofSet = d3d._townRoofTexCache[styleKey];
         const realmPalKey = REALM_ROOF_PALETTES[rLow] ? rLow : styleKey;
@@ -898,7 +1213,7 @@
                     vertexColors: true
                 });
                 if (typeof THREE.Vector2 === 'function') {
-                    pm.normalScale = new THREE.Vector2(1.55, 1.55);
+                    pm.normalScale = new THREE.Vector2(0.85, 0.85);
                 }
                 patchArch(pm, 'roof');
                 pm._sharedMaterial = true;
@@ -906,27 +1221,63 @@
             });
         }
         mats.roofPaletteMats = mats._roofPaletteCache[realmPalKey];
-        if (roofSet) {
-            if (mats.roofMat && mats.roofMat._roofStyle !== styleKey) {
-                mats.roofMat.map = roofSet.diff;
-                mats.roofMat.normalMap = roofSet.nor;
-                if (roofSet.arm) mats.roofMat.roughnessMap = roofSet.arm;
+
+        const applyRoofTexSet = (rSet, tagKey) => {
+            if (!rSet) return;
+            if (mats.roofMat && mats.roofMat._roofStyle !== tagKey) {
+                const needRecompile = (mats.roofMat.map === null) !== (rSet.diff === null);
+                mats.roofMat.map = rSet.diff;
+                mats.roofMat.normalMap = rSet.nor;
+                if (rSet.arm) mats.roofMat.roughnessMap = rSet.arm;
                 if (typeof THREE.Vector2 === 'function') {
-                    mats.roofMat.normalScale = new THREE.Vector2(1.55, 1.55);
+                    mats.roofMat.normalScale = new THREE.Vector2(0.85, 0.85);
                 }
                 mats.roofMat.roughness = isEastern ? 0.82 : 0.90;
-                mats.roofMat._roofStyle = styleKey;
+                mats.roofMat._roofStyle = tagKey;
                 patchArch(mats.roofMat, 'roof');
-                mats.roofMat.needsUpdate = true;
+                if (needRecompile || tagKey.startsWith('ph:')) mats.roofMat.needsUpdate = true;
             }
-            if (d3d.townRoofMaterial && d3d.townRoofMaterial._roofStyle !== styleKey) {
-                d3d.townRoofMaterial.map = roofSet.diff;
-                d3d.townRoofMaterial.normalMap = roofSet.nor;
-                if (roofSet.arm) d3d.townRoofMaterial.roughnessMap = roofSet.arm;
-                d3d.townRoofMaterial._roofStyle = styleKey;
+            if (mats._roofPaletteCache) {
+                for (const pList of Object.values(mats._roofPaletteCache)) {
+                    for (const pm of pList) {
+                        if (pm && pm._roofStyle !== tagKey) {
+                            pm.map = rSet.diff;
+                            pm.normalMap = rSet.nor;
+                            if (rSet.arm) pm.roughnessMap = rSet.arm;
+                            pm._roofStyle = tagKey;
+                            pm.needsUpdate = true;
+                        }
+                    }
+                }
+            }
+            if (d3d.townRoofMaterial && d3d.townRoofMaterial._roofStyle !== tagKey) {
+                d3d.townRoofMaterial.map = rSet.diff;
+                d3d.townRoofMaterial.normalMap = rSet.nor;
+                if (rSet.arm) d3d.townRoofMaterial.roughnessMap = rSet.arm;
+                d3d.townRoofMaterial._roofStyle = tagKey;
                 d3d.townRoofMaterial.needsUpdate = true;
             }
-        }
+            if (d3d.shopAwningMaterial && d3d.shopAwningMaterial._roofStyle !== tagKey) {
+                d3d.shopAwningMaterial.map = rSet.diff;
+                d3d.shopAwningMaterial.normalMap = rSet.nor;
+                if (rSet.arm) d3d.shopAwningMaterial.roughnessMap = rSet.arm;
+                if (typeof THREE.Vector2 === 'function') {
+                    d3d.shopAwningMaterial.normalScale = new THREE.Vector2(0.85, 0.85);
+                }
+                d3d.shopAwningMaterial.roughness = 0.84;
+                d3d.shopAwningMaterial._roofStyle = tagKey;
+                d3d.shopAwningMaterial.needsUpdate = true;
+            }
+        };
+
+        const roofPhId = (isEastern || rLow === 'frogcomposband') ? 'clay_roof_tiles_02' : 'roof_slates_02';
+        applyRoofTexSet(roofSet, roofSet && roofSet._isProcTownTex ? styleKey : `ph:${roofPhId}`);
+        loadArchPolyHavenSet(d3d, THREE, roofPhId, (phSet) => {
+            const old = d3d._townRoofTexCache[styleKey];
+            d3d._townRoofTexCache[styleKey] = phSet;
+            applyRoofTexSet(phSet, `ph:${roofPhId}`);
+            if (old && old !== phSet) disposeReplacedProcTex(d3d, old);
+        });
 
         const fallbackRough = (d3d && d3d._neutralRoughnessTex) || null;
         const wallMap = (d3d.wallMaterial && d3d.wallMaterial.map) || d3d.wallTex || null;
@@ -942,41 +1293,68 @@
             }
         }
 
+        const applyStoneTexSet = (stDiff, stNor, stArm) => {
+            if (mats.battlementMat) {
+                patchArch(mats.battlementMat, 'stone');
+                if (mats.battlementMat.color && typeof mats.battlementMat.color.setHex === 'function') {
+                    mats.battlementMat.color.setHex(0x6e6c68);
+                }
+                if (mats.battlementMat.map !== stDiff || mats.battlementMat.normalMap !== stNor || mats.battlementMat.roughnessMap !== stArm) {
+                    mats.battlementMat.map = stDiff;
+                    mats.battlementMat.normalMap = stNor;
+                    mats.battlementMat.roughnessMap = stArm;
+                    mats.battlementMat.needsUpdate = true;
+                }
+            }
+            if (d3d.shopStoneMaterial && stDiff && d3d.shopStoneMaterial._permMapSynced !== stDiff) {
+                d3d.shopStoneMaterial.map = stDiff;
+                if (stNor) d3d.shopStoneMaterial.normalMap = stNor;
+                if (stArm) d3d.shopStoneMaterial.roughnessMap = stArm;
+                if (typeof THREE.Vector2 === 'function') {
+                    d3d.shopStoneMaterial.normalScale = new THREE.Vector2(0.85, 0.85);
+                }
+                d3d.shopStoneMaterial._permMapSynced = stDiff;
+                d3d.shopStoneMaterial.needsUpdate = true;
+            }
+        };
+
+        const compat = (typeof root !== 'undefined' && root.Dungeon3DCompat) || null;
+        const isV2 = Boolean(compat && typeof compat.isV2 === 'function' && compat.isV2(THREE));
         const permMap = (d3d.permWallMaterial && d3d.permWallMaterial.map) || d3d.permWallTex || wallMap;
         const permNor = (d3d.permWallMaterial && d3d.permWallMaterial.normalMap) || d3d.permWallNormal || wallNor;
         const permArm = (d3d.permWallMaterial && d3d.permWallMaterial.roughnessMap) || d3d.townPermWallRoughness || wallArm;
-        if (mats.battlementMat) {
-            patchArch(mats.battlementMat, 'stone');
-            if (mats.battlementMat.map !== permMap || mats.battlementMat.normalMap !== permNor || mats.battlementMat.roughnessMap !== permArm) {
-                mats.battlementMat.map = permMap;
-                mats.battlementMat.normalMap = permNor;
-                mats.battlementMat.roughnessMap = permArm;
-                mats.battlementMat.needsUpdate = true;
-            }
+        if (d3d._townStoneTexSet && d3d._townStoneTexSet.diff) {
+            applyStoneTexSet(d3d._townStoneTexSet.diff, d3d._townStoneTexSet.nor, d3d._townStoneTexSet.arm);
+        } else {
+            applyStoneTexSet(permMap, permNor, permArm);
         }
+        if (isV2) {
+            loadArchPolyHavenSet(d3d, THREE, 'stone_tiles_02', (phStone) => {
+                d3d._townStoneTexSet = phStone;
+                applyStoneTexSet(phStone.diff, phStone.nor, phStone.arm);
+                if (root && root.Dungeon3DOutdoor && typeof root.Dungeon3DOutdoor.syncTerrainUniformsOnly === 'function') {
+                    root.Dungeon3DOutdoor.syncTerrainUniformsOnly(d3d);
+                }
+            });
+        }
+
         if (d3d.townTimberMaterial) {
             mats.windowFrameMat = d3d.townTimberMaterial;
-        }
-        if (d3d.shopAwningMaterial && roofSet && d3d.shopAwningMaterial._roofStyle !== styleKey) {
-            d3d.shopAwningMaterial.map = roofSet.diff;
-            d3d.shopAwningMaterial.normalMap = roofSet.nor;
-            if (roofSet.arm) d3d.shopAwningMaterial.roughnessMap = roofSet.arm;
-            if (typeof THREE.Vector2 === 'function') {
-                d3d.shopAwningMaterial.normalScale = new THREE.Vector2(1.45, 1.45);
+            if (isV2) {
+                loadArchPolyHavenSet(d3d, THREE, 'weathered_brown_planks', (phWood) => {
+                    if (d3d.townTimberMaterial && d3d.townTimberMaterial._woodSetId !== 'weathered_brown_planks') {
+                        d3d.townTimberMaterial.map = phWood.diff;
+                        d3d.townTimberMaterial.normalMap = phWood.nor;
+                        if (phWood.arm) d3d.townTimberMaterial.roughnessMap = phWood.arm;
+                        if (typeof THREE.Vector2 === 'function') d3d.townTimberMaterial.normalScale = new THREE.Vector2(0.85, 0.85);
+                        if (d3d.townTimberMaterial.color && typeof d3d.townTimberMaterial.color.setHex === 'function') {
+                            d3d.townTimberMaterial.color.setHex(0xb8a088);
+                        }
+                        d3d.townTimberMaterial._woodSetId = 'weathered_brown_planks';
+                        d3d.townTimberMaterial.needsUpdate = true;
+                    }
+                });
             }
-            d3d.shopAwningMaterial.roughness = 0.84;
-            d3d.shopAwningMaterial._roofStyle = styleKey;
-            d3d.shopAwningMaterial.needsUpdate = true;
-        }
-        if (d3d.shopStoneMaterial && permMap && d3d.shopStoneMaterial._permMapSynced !== permMap) {
-            d3d.shopStoneMaterial.map = permMap;
-            if (permNor) d3d.shopStoneMaterial.normalMap = permNor;
-            if (permArm) d3d.shopStoneMaterial.roughnessMap = permArm;
-            if (typeof THREE.Vector2 === 'function') {
-                d3d.shopStoneMaterial.normalScale = new THREE.Vector2(1.40, 1.40);
-            }
-            d3d.shopStoneMaterial._permMapSynced = permMap;
-            d3d.shopStoneMaterial.needsUpdate = true;
         }
         return mats;
     }
@@ -1011,7 +1389,7 @@
             map: (d3d && d3d.wallMaterial && d3d.wallMaterial.map) || (d3d && d3d.wallTex) || null,
             normalMap: (d3d && d3d.wallMaterial && d3d.wallMaterial.normalMap) || (d3d && d3d.wallNormal) || null,
             roughnessMap: (d3d && d3d.wallMaterial && d3d.wallMaterial.roughnessMap) || (d3d && d3d._neutralRoughnessTex) || null,
-            normalScale: typeof THREE.Vector2 === 'function' ? new THREE.Vector2(1.60, 1.60) : undefined,
+            normalScale: typeof THREE.Vector2 === 'function' ? new THREE.Vector2(0.85, 0.85) : undefined,
             roughness: 0.86,
             metalness: 0.04,
             vertexColors: true
@@ -1020,22 +1398,22 @@
 
         const isNightTown = Boolean(d3d && d3d.lastFrame && (d3d.lastFrame.is_night || (d3d.lastFrame.player && d3d.lastFrame.player.is_night)));
         const windowMat = new THREE.MeshStandardMaterial({
-            color: 0x4a2a12,
+            color: isNightTown ? 0x4a2a12 : 0x1d2530,
             map: windowTex,
             emissive: new THREE.Color(0xe67e22),
             emissiveMap: windowTex,
-            emissiveIntensity: isNightTown ? 0.92 : 0.44,
-            roughness: 0.28,
-            metalness: 0.24
+            emissiveIntensity: isNightTown ? 0.92 : 0.03,
+            roughness: isNightTown ? 0.28 : 0.16,
+            metalness: isNightTown ? 0.24 : 0.38
         });
         windowMat._sharedMaterial = true;
 
         const battlementMat = new THREE.MeshStandardMaterial({
-            color: 0xb6bcc6,
+            color: 0x6e6c68,
             map: (d3d && d3d.permWallMaterial && d3d.permWallMaterial.map) || (d3d && d3d.wallTex) || null,
             normalMap: (d3d && d3d.permWallMaterial && d3d.permWallMaterial.normalMap) || (d3d && d3d.wallNormal) || null,
             roughnessMap: (d3d && d3d.permWallMaterial && d3d.permWallMaterial.roughnessMap) || (d3d && d3d._neutralRoughnessTex) || null,
-            normalScale: typeof THREE.Vector2 === 'function' ? new THREE.Vector2(1.65, 1.65) : undefined,
+            normalScale: typeof THREE.Vector2 === 'function' ? new THREE.Vector2(0.85, 0.85) : undefined,
             roughness: 0.88,
             metalness: 0.05
         });
@@ -1051,7 +1429,7 @@
         const lanternMat = new THREE.MeshStandardMaterial({
             color: 0xffc872,
             emissive: new THREE.Color(0xff8c24),
-            emissiveIntensity: 0.62,
+            emissiveIntensity: isNightTown ? 1.35 : 0.08,
             roughness: 0.28,
             metalness: 0.08
         });
@@ -1063,9 +1441,9 @@
         shojiWindowFrameGeo._sharedGeometry = true;
         const windowPaneGeo = new THREE.BoxGeometry(0.68, 0.84, 0.06);
         windowPaneGeo._sharedGeometry = true;
-        // Battered tapered dressed-stone foundation skirt (trapezoidal slope + beveled water-table drip course)
+        // Battered tapered dressed-stone octagonal foundation skirt (chamfered corners + beveled water-table drip course)
         const stonePlinthGeo = mergeBoxDescriptors(THREE, [
-            { lathe: [[1.50, 0.0], [1.46, 0.42], [1.41, 0.62], [1.45, 0.66], [1.45, 0.72]], segs: 4, x: 0, y: 0, z: 0, rotY: Math.PI * 0.25 }
+            { lathe: [[1.15, 0.0], [1.12, 0.42], [1.08, 0.62], [1.11, 0.66], [1.11, 0.72]], segs: 8, x: 0, y: 0, z: 0, rotY: Math.PI / 8 }
         ]);
         stonePlinthGeo._sharedGeometry = true;
         const merlonGeo = mergeBoxDescriptors(THREE, [
@@ -1362,13 +1740,114 @@
         return d3d._townClusterCache;
     }
 
+    function mergeTransformedGeos(THREE, items) {
+        if (!Array.isArray(items) || items.length === 0) return null;
+        const pos = [], norm = [], col = [], uv = [];
+        const hasV2Attr = (g, n) => g && g.attributes && g.attributes[n];
+        for (let i = 0; i < items.length; i++) {
+            const it = items[i];
+            const g = it && it.geo;
+            if (!g || !hasV2Attr(g, 'position')) continue;
+            const pArr = g.attributes.position.array;
+            const nArr = hasV2Attr(g, 'normal') ? g.attributes.normal.array : null;
+            const uArr = hasV2Attr(g, 'uv') ? g.attributes.uv.array : null;
+            const cArr = hasV2Attr(g, 'color') ? g.attributes.color.array : null;
+            const idx = g.index ? g.index.array : null;
+            const count = idx ? idx.length : (pArr.length / 3);
+            const sx = it.sx !== undefined ? it.sx : 1, sy = it.sy !== undefined ? it.sy : 1, sz = it.sz !== undefined ? it.sz : 1;
+            const isx = Math.abs(sx) > 1e-4 ? 1 / sx : 1, isy = Math.abs(sy) > 1e-4 ? 1 / sy : 1, isz = Math.abs(sz) > 1e-4 ? 1 / sz : 1;
+            const cy = Math.cos(it.yaw || 0), siny = Math.sin(it.yaw || 0);
+            const px = it.x || 0, py = it.y || 0, pz = it.z || 0;
+            const tint = it.rgb || null;
+            for (let k = 0; k < count; k++) {
+                const vi = idx ? idx[k] : k;
+                const x0 = pArr[vi * 3] * sx, y0 = pArr[vi * 3 + 1] * sy, z0 = pArr[vi * 3 + 2] * sz;
+                pos.push(px + x0 * cy + z0 * siny, py + y0, pz - x0 * siny + z0 * cy);
+                if (nArr) {
+                    const nx0 = nArr[vi * 3] * isx, ny0 = nArr[vi * 3 + 1] * isy, nz0 = nArr[vi * 3 + 2] * isz;
+                    const rx = nx0 * cy + nz0 * siny, ry = ny0, rz = -nx0 * siny + nz0 * cy;
+                    const nl = Math.hypot(rx, ry, rz) || 1;
+                    norm.push(rx / nl, ry / nl, rz / nl);
+                } else {
+                    norm.push(0, 1, 0);
+                }
+                if (uArr) uv.push(uArr[vi * 2], uArr[vi * 2 + 1]);
+                else uv.push(0, 0);
+                if (cArr) {
+                    col.push(cArr[vi * 3] * (tint ? tint[0] : 1), cArr[vi * 3 + 1] * (tint ? tint[1] : 1), cArr[vi * 3 + 2] * (tint ? tint[2] : 1));
+                } else {
+                    col.push(tint ? tint[0] : 1, tint ? tint[1] : 1, tint ? tint[2] : 1);
+                }
+            }
+        }
+        if (pos.length === 0) return null;
+        const out = new THREE.BufferGeometry();
+        if (typeof out.setAttribute === 'function' && typeof THREE.Float32BufferAttribute === 'function') {
+            out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            out.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+            out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+            out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        }
+        return out;
+    }
+
+    function syncTownKitVisibility(d3d, kitActive) {
+        if (!d3d) return;
+        const signSource = d3d.terrainLabelsGroup || d3d.scene;
+        if (signSource && typeof signSource.traverse === 'function') {
+            const signY = kitActive ? 3.24 : 2.65;
+            const signZ = kitActive ? 1.44 : 1.045;
+            signSource.traverse((obj) => {
+                if (obj && obj.name === 'StorefrontFasciaSign' && obj.position && typeof obj.position.set === 'function') {
+                    obj.position.set(0, signY, signZ);
+                }
+            });
+        }
+        const hideUnderKit = Boolean(kitActive);
+        if (d3d.townTimberMesh) d3d.townTimberMesh.visible = !hideUnderKit && (d3d.townTimberMesh.count || 0) > 0;
+        if (d3d.townTimberPostMesh) d3d.townTimberPostMesh.visible = !hideUnderKit && (d3d.townTimberPostMesh.count || 0) > 0;
+        if (d3d.shopAwningMesh) d3d.shopAwningMesh.visible = !hideUnderKit && (d3d.shopAwningMesh.count || 0) > 0;
+        if (d3d.shopStoneMesh) d3d.shopStoneMesh.visible = !hideUnderKit && (d3d.shopStoneMesh.count || 0) > 0;
+    }
+
+    function syncOutdoorProps(d3d, map, w, h, depth) {
+        const propsMod = (typeof root !== 'undefined' && root.Dungeon3DOutdoorProps) || null;
+        if (propsMod && typeof propsMod.update === 'function') {
+            propsMod.update(d3d, map, w, h, Boolean(d3d && d3d._isOutdoorsMode), depth, d3d && d3d.playerGridX, d3d && d3d.playerGridY, 400);
+        }
+    }
+
     function buildTownArchitecture(d3d, map, w, h, depth, realm, px, py, maxTileDist) {
         if (!d3d || !d3d.scene || typeof THREE === 'undefined') return false;
+        if (d3d.treeTrunkMesh) {
+            d3d.treeTrunkMesh.visible = !(d3d._foliageGroup && d3d._foliageHasTrees) && (d3d.treeTrunkMesh.count || 0) > 0;
+        }
+        if (d3d.floorMesh) {
+            d3d.floorMesh.visible = !(depth === 0 && d3d._outdoorActive) && (d3d.floorMesh.count || 0) > 0;
+        }
         if (depth !== 0 || !map || !map.rows || w <= 4 || h <= 4) {
+            d3d._townKitActive = null;
+            syncTownKitVisibility(d3d, false);
             disposeTownArchitecture(d3d);
+            syncOutdoorProps(d3d, map, w, h, depth);
             return false;
         }
 
+        const rLow = String(realm || d3d.realm || 'angband').toLowerCase();
+        const kitFamily = resolveTownKitFamily(rLow);
+        if (kitFamily) ensureTownArchKit(d3d, THREE, realm);
+        const kit = (kitFamily && d3d._townKitState && d3d._townKitState.ready && d3d._townKitState.family === kitFamily)
+            ? d3d._townKitState
+            : null;
+        d3d._townKitActive = kit ? kitFamily : null;
+
+        const curPx = Number.isFinite(d3d.playerGridX) ? d3d.playerGridX : px;
+        const curPy = Number.isFinite(d3d.playerGridY) ? d3d.playerGridY : py;
+        const onStair = Boolean(kit && Number.isFinite(curPx) && Number.isFinite(curPy) && readRawFeat(d3d, map, curPx, curPy) === 6);
+        const useKitRadius = Boolean(kit && Number.isFinite(curPx) && Number.isFinite(curPy) && (w > 70 || h > 40));
+        const kitQpx = useKitRadius ? (Math.floor(curPx / 12) * 12 + 6) : curPx;
+        const kitQpy = useKitRadius ? (Math.floor(curPy / 12) * 12 + 6) : curPy;
+        const kitRadiusSig = useKitRadius ? `:kr${kitQpx},${kitQpy}` : '';
         const hasCull = Number.isFinite(px) && Number.isFinite(py) && Number.isFinite(maxTileDist) && maxTileDist > 0;
         const cache = prepareTownFacadeCache(d3d, map, w, h, depth, realm);
         const staticKey = cache ? cache.key : computeTownStaticLayoutKey(map, w, h, d3d, depth, realm);
@@ -1377,15 +1856,20 @@
         const effMaxDist = hasCull ? (maxTileDist + 22) : Infinity;
         const maxDistSq = hasCull ? (effMaxDist * effMaxDist) : Infinity;
         const cullSig = hasCull ? `:${qpx},${qpy}@${Math.round(maxTileDist)}` : '';
-        const sig = `${staticKey}${cullSig}`;
+        const sig = `${staticKey}${cullSig}${kitRadiusSig}:${kit ? kit.family : 'proc'}:${onStair ? 'onStair' : 'offStair'}`;
         if (d3d._townArchSig === sig && d3d._townArchGroup) {
             syncTownSharedMaterials(d3d, THREE, realm);
+            syncTownKitVisibility(d3d, Boolean(kit));
+            syncOutdoorProps(d3d, map, w, h, depth);
             return true;
         }
         disposeTownArchitecture(d3d);
 
         const clusters = cache ? cache.clusters : [];
-        if (clusters.length === 0) return false;
+        if (clusters.length === 0) {
+            syncOutdoorProps(d3d, map, w, h, depth);
+            return false;
+        }
 
         const grp = new THREE.Group();
         grp.name = 'TownMedievalArchitecture';
@@ -1395,7 +1879,6 @@
         const cs = d3d.cellSize || DEFAULT_CELL_SIZE;
         const wallH = d3d.wallHeight || DEFAULT_WALL_HEIGHT;
         const dummy = new THREE.Object3D();
-        const rLow = String(realm || d3d.realm || 'angband').toLowerCase();
         const isEastern = (rLow === 'hengband');
         const palettes = REALM_ROOF_PALETTES[rLow] || REALM_ROOF_PALETTES.angband;
 
@@ -1419,13 +1902,32 @@
         const vCount = (g) => (g && g.attributes && g.attributes.position ? g.attributes.position.count : 32);
         const chimneyTransforms = [];
         const plinthTransforms = [];
+        const pilasterTransforms = [];
+        const gatehouseTransforms = [];
+        const extraPropTransforms = [];
+        const bladeSignTransforms = [];
+        const pilasterGeo = mergeBoxDescriptors(THREE, [
+            { lathe: [[0.23, 0.0], [0.21, 0.34], [0.16, 0.44], [0.155, 2.74], [0.21, 2.86], [0.23, 3.02]], segs: 8, x: 0, y: 0, z: 0, rotY: Math.PI / 8 }
+        ]);
+        const gatehouseGeo = mergeBoxDescriptors(THREE, [
+            [-0.96, 1.45, 0, 0.42, 2.90, 0.56],
+            [0.96, 1.45, 0, 0.42, 2.90, 0.56],
+            [-1.02, 2.96, 0, 0.54, 0.18, 0.68],
+            [1.02, 2.96, 0, 0.54, 0.18, 0.68],
+            [0, 3.22, 0, 2.52, 0.52, 0.62],
+            [0, 3.64, 0, 2.74, 0.34, 0.78]
+        ]);
+        const pavilionPostGeo = mergeBoxDescriptors(THREE, [[0, 1.45, 0, 0.22, 2.90, 0.22]]);
+        const bannerStripGeo = mergeBoxDescriptors(THREE, [
+            [0, 0, 0, 1.72, 0.42, 0.05],
+            [0, 0.24, 0, 1.88, 0.06, 0.08]
+        ]);
         const roofCache = new Map();
         const getCanonicalPair = (ridgeX) => {
             const rk = ridgeX ? 1 : 0;
             if (!roofCache.has(rk)) {
                 const pair = createGableRoofGeometry(THREE, 6.0, 6.0, 1.2, 0.0, ridgeX, [1, 1, 1], gableCol, isEastern);
                 roofCache.set(rk, pair);
-                grp._ownedDisposables.push(pair.roofGeo, pair.gableGeo);
             }
             return roofCache.get(rk);
         };
@@ -1434,7 +1936,20 @@
         const spirePair = createSpireTurretGeometry(THREE, [1, 1, 1], gableCol);
         const upperStoryGeo = createUpperStoryGeometry(THREE, isEastern);
         const dormerGeo = createDormerGeometry(THREE, isEastern);
-        grp._ownedDisposables.push(hippedGeo, gambrelPair.roofGeo, gambrelPair.gableGeo, spirePair.roofGeo, spirePair.gableGeo, upperStoryGeo, dormerGeo);
+        const shopBackGeo = mergeBoxDescriptors(THREE, [
+            [0, wallH * 0.5, -0.49, 2.02, wallH, 0.98],
+            [-0.88, wallH * 0.5, 0.34, 0.28, wallH, 1.32],
+            [0.88, wallH * 0.5, 0.34, 0.28, wallH, 1.32],
+            [0, wallH - 0.24, 0.34, 2.02, 0.48, 1.32]
+        ]);
+        const shopBackTransforms = [];
+        const activeChimneyGeo = (kit && kit.geos.chimney) || mats.chimneyGeo;
+        const activeDormerGeo = (kit && kit.geos.dormer) || dormerGeo;
+        const eaveRafterGeo = (kit && kit.geos.eaveRafter) || null;
+        const logCornerGeo = (kit && kit.geos.logCorner) || null;
+        const meshyPlacements = [];
+        const eaveRafterTransforms = [];
+        const logCornerTransforms = [];
 
         const roofPlacements = [];
         const gablePlacements = [];
@@ -1447,9 +1962,138 @@
             const f = readRawFeat(d3d, map, tx, ty);
             return f === 1 || f === 25 || f === 26 || f === 27 || f === 28 || f === 29 || f === 31;
         };
+        const isSolidTile = (tx, ty) => {
+            if (tx < 2 || tx >= w - 2 || ty < 2 || ty >= h - 2) return false;
+            const f = readRawFeat(d3d, map, tx, ty);
+            const g = (d3d && typeof d3d.getGlyphAt === 'function') ? d3d.getGlyphAt(map, tx, ty) : ((map.rows[ty] && map.rows[ty].g) ? map.rows[ty].g[tx] : ' ');
+            return isTownRoofClusterTile(f, g);
+        };
 
+        // Render-time parcelization & 1x1 annex/pavilion differentiation (clusters array remains untouched)
+        const renderParcels = [];
         for (let ci = 0; ci < clusters.length; ci++) {
             const cl = clusters[ci];
+            if (cl.kind !== 'building') {
+                renderParcels.push(cl);
+                continue;
+            }
+            const maxD = Math.max(cl.spanX, cl.spanY);
+            const minD = Math.min(cl.spanX, cl.spanY);
+            if (maxD > 7 && minD >= 2) {
+                const horiz = cl.spanX >= cl.spanY;
+                let cursor = horiz ? cl.minX : cl.minY;
+                const end = horiz ? cl.maxX : cl.maxY;
+                let subIdx = 0;
+                while (cursor <= end) {
+                    const rem = end - cursor + 1;
+                    let segLen = rem <= 6 ? rem : (3 + (((cl.hash >> (subIdx * 3)) + subIdx) % 3));
+                    if (rem - segLen > 0 && rem - segLen < 3) segLen = rem;
+                    const px0 = horiz ? cursor : cl.minX;
+                    const px1 = horiz ? (cursor + segLen - 1) : cl.maxX;
+                    const py0 = horiz ? cl.minY : cursor;
+                    const py1 = horiz ? cl.maxY : (cursor + segLen - 1);
+                    const pSpanX = px1 - px0 + 1, pSpanY = py1 - py0 + 1;
+                    const subHash = (cl.hash ^ (subIdx * 2654435761)) >>> 0;
+                    const pTiles = cl.tiles.filter((t) => t.x >= px0 && t.x <= px1 && t.y >= py0 && t.y <= py1);
+                    const pHasStore = pTiles.some((t) => isStoreFeat(t.feat));
+                    const pPick = (subHash >> 4) % 10;
+                    let pRoofKind = (subIdx & 1) === 0 ? 'gable' : (pSpanX >= 3 && pSpanY >= 3 && pPick < 4 ? 'hipped' : 'gable');
+                    if (pHasStore && pSpanX >= 3 && pSpanY >= 3 && (subHash % 3 === 0)) pRoofKind = 'gambrel';
+                    renderParcels.push(Object.assign({}, cl, {
+                        minX: px0, maxX: px1, minY: py0, maxY: py1,
+                        spanX: pSpanX, spanY: pSpanY,
+                        tiles: pTiles,
+                        hasStore: pHasStore,
+                        hasUpperStory: pHasStore || ((subHash % 5) < 3),
+                        roofKind: pRoofKind,
+                        ridgeAlongX: horiz ? ((subIdx & 1) === 0) : ((subIdx & 1) !== 0),
+                        roofPaletteIdx: (cl.roofPaletteIdx + subIdx) % 3,
+                        storyVar: ((subIdx % 3) - 1) * 0.22 + (pHasStore ? 0.24 : 0),
+                        parcelSeamStart: subIdx > 0,
+                        parcelHoriz: horiz
+                    }));
+                    cursor += segLen;
+                    subIdx++;
+                }
+            } else {
+                let parcelKind = null;
+                if (cl.spanX === 1 && cl.spanY === 1 && !cl.hasStore) {
+                    const tx = cl.minX, ty = cl.minY;
+                    const adj = isSolidTile(tx - 1, ty) || isSolidTile(tx + 1, ty) || isSolidTile(tx, ty - 1) || isSolidTile(tx, ty + 1);
+                    parcelKind = adj ? 'annex_bay' : 'plaza_pier';
+                }
+                renderParcels.push(Object.assign({}, cl, { parcelKind }));
+            }
+        }
+
+        // RYOD / enclosed hollow sanctuary interior cap (caps 4-wall bounded floor rooms cleanly at render time)
+        if (rLow === 'ryod' && w <= 96 && h <= 96) {
+            const roomSeen = new Uint8Array(w * h);
+            for (let sy = 3; sy < h - 3; sy++) {
+                for (let sx = 3; sx < w - 3; sx++) {
+                    const idx0 = sy * w + sx;
+                    if (roomSeen[idx0] || readRawFeat(d3d, map, sx, sy) !== 1) continue;
+                    const q = [[sx, sy]];
+                    const comp = [];
+                    roomSeen[idx0] = 1;
+                    let escaped = false;
+                    for (let qi = 0; qi < q.length; qi++) {
+                        const [cx0, cy0] = q[qi];
+                        comp.push([cx0, cy0]);
+                        if (comp.length > 64 || cx0 <= 2 || cx0 >= w - 3 || cy0 <= 2 || cy0 >= h - 3) {
+                            escaped = true;
+                            break;
+                        }
+                        for (const [nx, ny] of [[cx0 + 1, cy0], [cx0 - 1, cy0], [cx0, cy0 + 1], [cx0, cy0 - 1]]) {
+                            const nIdx = ny * w + nx;
+                            if (roomSeen[nIdx]) continue;
+                            const nf = readRawFeat(d3d, map, nx, ny);
+                            if (nf === 1 || nf === 6) {
+                                roomSeen[nIdx] = 1;
+                                q.push([nx, ny]);
+                            }
+                        }
+                    }
+                    if (!escaped && comp.length >= 2 && comp.length <= 64) {
+                        let rx0 = w, rx1 = 0, ry0 = h, ry1 = 0;
+                        for (const [cx0, cy0] of comp) {
+                            if (cx0 < rx0) rx0 = cx0;
+                            if (cx0 > rx1) rx1 = cx0;
+                            if (cy0 < ry0) ry0 = cy0;
+                            if (cy0 > ry1) ry1 = cy0;
+                        }
+                        const rSpanX = rx1 - rx0 + 1, rSpanY = ry1 - ry0 + 1;
+                        renderParcels.push({
+                            kind: 'building',
+                            minX: rx0, maxX: rx1, minY: ry0, maxY: ry1,
+                            spanX: rSpanX, spanY: rSpanY,
+                            hasStore: false, hasUpperStory: false, hasSpire: false,
+                            roofKind: 'gable',
+                            ridgeAlongX: rSpanX >= rSpanY,
+                            roofPaletteIdx: 1,
+                            storyVar: 0.45,
+                            tiles: [],
+                            parcelKind: 'sanctuary_cap'
+                        });
+                    }
+                }
+            }
+        }
+
+        // Carved Stone Descent Gatehouse Arch flanking town dungeon stairs (feat === 6; omit open meadow stairs in FrogComposband)
+        if (rLow !== 'frogcomposband') {
+            for (let gy = 1; gy < h - 1 && gatehouseTransforms.length < 2; gy++) {
+                for (let gx = 1; gx < w - 1 && gatehouseTransforms.length < 2; gx++) {
+                    if (readRawFeat(d3d, map, gx, gy) !== 6) continue;
+                    if (!withinCullTile(gx, gy)) continue;
+                    const openNS = isOpenStreet(gx, gy + 1) || isOpenStreet(gx, gy - 1);
+                    gatehouseTransforms.push({ gx, gy, x: gx * cs, y: 0, z: gy * cs, yaw: openNS ? 0 : (Math.PI * 0.5) });
+                }
+            }
+        }
+
+        for (let ci = 0; ci < renderParcels.length; ci++) {
+            const cl = renderParcels[ci];
             if (!withinCullRect(cl.minX, cl.maxX, cl.minY, cl.maxY)) continue;
             if (cl.kind === 'fortress_wall') {
                 for (let ti = 0; ti < cl.tiles.length; ti++) {
@@ -1464,12 +2108,15 @@
             const spanW = cl.spanX * cs;
             const spanD = cl.spanY * cs;
             const eaveY = wallH - 0.04;
-            const upperH = cl.hasUpperStory ? (isEastern ? 1.85 : 2.10) : 0.0;
-            const roofBaseY = cl.hasUpperStory ? (eaveY + upperH) : eaveY;
+            const isAnnex = cl.parcelKind === 'annex_bay';
+            const isPavilion = cl.parcelKind === 'plaza_pier';
+            const upperH = (!isAnnex && !isPavilion && cl.hasUpperStory) ? (isEastern ? 1.85 : 2.10) : 0.0;
+            const roofBaseY = (isAnnex ? (eaveY - 0.35) : (cl.hasUpperStory && !isPavilion ? (eaveY + upperH) : eaveY)) + (cl.parcelKind === 'sanctuary_cap' ? 0.55 : 0.0);
             const overhang = isEastern ? 0.86 : 0.74;
-            const ridgeH = isEastern
+            const baseRidgeH = isEastern
                 ? Math.min(2.25, Math.max(1.24, (cl.ridgeAlongX ? spanD : spanW) * 0.34 + (cl.storyVar || 0)))
                 : Math.min(2.48, Math.max(1.42, (cl.ridgeAlongX ? spanD : spanW) * 0.40 + (cl.storyVar || 0)));
+            const ridgeH = isAnnex ? baseRidgeH * 0.65 : baseRidgeH;
             const cxWorld = ((cl.minX + cl.maxX) * 0.5) * cs;
             const czWorld = ((cl.minY + cl.maxY) * 0.5) * cs;
             const paletteSlot = cl.roofPaletteIdx % palettes.length;
@@ -1480,6 +2127,38 @@
             const sx = (locW + overhang) / 6.0;
             const sy = ridgeH / 1.2;
             const sz = (locD + overhang) / 6.0;
+
+            if (cl.parcelSeamStart) {
+                const sPos = cl.parcelHoriz ? (cl.minX * cs - cs * 0.5) : (cl.minY * cs - cs * 0.5);
+                if (cl.parcelHoriz) {
+                    pilasterTransforms.push({ x: sPos, y: 0, z: czWorld + spanD * 0.5 + 0.07 });
+                    pilasterTransforms.push({ x: sPos, y: 0, z: czWorld - spanD * 0.5 - 0.07 });
+                } else {
+                    pilasterTransforms.push({ x: cxWorld + spanW * 0.5 + 0.07, y: 0, z: sPos });
+                    pilasterTransforms.push({ x: cxWorld - spanW * 0.5 - 0.07, y: 0, z: sPos });
+                }
+            }
+            if (cl.kind === 'building' && !isPavilion && cl.spanX >= 2 && cl.spanY >= 2 && !(kit && (kit.geos.buttress || kit.geos.logCorner))) {
+                const cornerSpecs = [
+                    [cl.minX, cl.minY, -1, -1, cxWorld - spanW * 0.5 + 0.02, czWorld - spanD * 0.5 + 0.02],
+                    [cl.maxX, cl.minY, 1, -1, cxWorld + spanW * 0.5 - 0.02, czWorld - spanD * 0.5 + 0.02],
+                    [cl.minX, cl.maxY, -1, 1, cxWorld - spanW * 0.5 + 0.02, czWorld + spanD * 0.5 - 0.02],
+                    [cl.maxX, cl.maxY, 1, 1, cxWorld + spanW * 0.5 - 0.02, czWorld + spanD * 0.5 - 0.02]
+                ];
+                for (let ci = 0; ci < cornerSpecs.length; ci++) {
+                    const [gx, gy, dx, dy, wx, wz] = cornerSpecs[ci];
+                    if (isOpenStreet(gx + dx, gy) && isOpenStreet(gx, gy + dy) && isOpenStreet(gx + dx, gy + dy)) {
+                        pilasterTransforms.push({ x: wx, y: 0, z: wz });
+                    }
+                }
+            }
+            if (isPavilion) {
+                const pxO = spanW * 0.46, pzO = spanD * 0.46;
+                extraPropTransforms.push({ geo: pavilionPostGeo, x: cxWorld - pxO, y: 0, z: czWorld - pzO, yaw: 0 });
+                extraPropTransforms.push({ geo: pavilionPostGeo, x: cxWorld + pxO, y: 0, z: czWorld - pzO, yaw: 0 });
+                extraPropTransforms.push({ geo: pavilionPostGeo, x: cxWorld - pxO, y: 0, z: czWorld + pzO, yaw: 0 });
+                extraPropTransforms.push({ geo: pavilionPostGeo, x: cxWorld + pxO, y: 0, z: czWorld + pzO, yaw: 0 });
+            }
 
             if (rKind === 'hipped') {
                 roofPlacements.push({
@@ -1517,7 +2196,7 @@
                     geo: pair.gableGeo,
                     gableKind: 'gable',
                     x: cxWorld, y: roofBaseY - 0.02, z: czWorld, yaw: rotYaw,
-                    sx: locW / 6.0, sy, sz: locD / 6.0
+                    sx: (locW + 0.10) / 6.0, sy, sz: (locD + 0.14) / 6.0
                 };
                 roofPlacements.push({
                     geo: pair.roofGeo,
@@ -1548,14 +2227,14 @@
                 });
                 gablePlacements.push(spGable);
             }
-            if (cl.hasUpperStory) {
+            if (cl.hasUpperStory && !isAnnex && !isPavilion) {
                 const uYaw = cl.ridgeAlongX ? 0 : (Math.PI * 0.5);
                 const uLocW = cl.ridgeAlongX ? spanW : spanD;
                 const uLocD = cl.ridgeAlongX ? spanD : spanW;
                 upperPlacements.push({
                     geo: upperStoryGeo,
                     x: cxWorld, y: eaveY, z: czWorld, yaw: uYaw,
-                    sx: uLocW / 6.0, sy: upperH / 2.0, sz: uLocD / 6.0
+                    sx: (uLocW + 0.22) / 6.0, sy: upperH / 2.0, sz: (uLocD + 0.22) / 6.0
                 });
             }
 
@@ -1588,12 +2267,108 @@
 
             for (let ti = 0; ti < cl.tiles.length; ti++) {
                 const t = cl.tiles[ti];
+                if (isStoreFeat(t.feat) && withinCullTile(t.x, t.y)) {
+                    for (const [dx, dy, yaw] of [[0, 1, 0], [0, -1, Math.PI], [1, 0, Math.PI * 0.5], [-1, 0, -Math.PI * 0.5]]) {
+                        if (isOpenStreet(t.x + dx, t.y + dy)) {
+                            bladeSignTransforms.push({ x: t.x * cs + dx * 1.02 + dy * 0.78, y: 2.02, z: t.y * cs + dy * 1.02 - dx * 0.78, yaw: Math.atan2(-dy, dx) });
+                            if (isEastern || (bladeSignTransforms.length & 1) === 0) {
+                                extraPropTransforms.push({ geo: bannerStripGeo, x: t.x * cs + dx * 1.18, y: 2.18, z: t.y * cs + dy * 1.18, yaw });
+                            }
+                            break;
+                        }
+                    }
+                }
                 if (t.feat !== 21 && t.feat !== 22) continue;
                 if (!withinCullTile(t.x, t.y)) continue;
                 const onEdge = (t.x === cl.minX || t.x === cl.maxX || t.y === cl.minY || t.y === cl.maxY);
-                if (onEdge) {
+                if (onEdge && !(kit && kit.geos.facade)) {
                     plinthTransforms.push({ x: t.x * cs, y: 0, z: t.y * cs });
                 }
+            }
+        }
+
+        // Collect Meshy Kit street facades, convex corner buttresses/logs, shop porticos, gatehouse & eave rafters
+        if (kit) {
+            const withinKitRadius = (tx, ty, rSq) => {
+                if (!useKitRadius) return true;
+                const dx = tx - kitQpx, dy = ty - kitQpy;
+                return (dx * dx + dy * dy) <= rSq;
+            };
+            for (let ci = 0; ci < renderParcels.length; ci++) {
+                const cl = renderParcels[ci];
+                if (cl.kind === 'fortress_wall') continue;
+                if (!withinCullRect(cl.minX, cl.maxX, cl.minY, cl.maxY)) continue;
+                for (let ti = 0; ti < cl.tiles.length; ti++) {
+                    const t = cl.tiles[ti];
+                    if (!withinCullTile(t.x, t.y)) continue;
+                    if (!withinKitRadius(t.x, t.y, 1156)) continue;
+                    const wx = t.x * cs, wz = t.y * cs;
+                    if (isStoreFeat(t.feat) && kit.geos.shop && kit.mat) {
+                        if (px === t.x && py === t.y) continue;
+                        const doorYaw = (typeof d3d.determineShopDoorOrientation === 'function')
+                            ? d3d.determineShopDoorOrientation(map, t.x, t.y, w, h)
+                            : 0;
+                        meshyPlacements.push({
+                            kind: 'shop',
+                            x: wx + Math.sin(doorYaw) * 0.30,
+                            y: 0,
+                            z: wz + Math.cos(doorYaw) * 0.30,
+                            yaw: doorYaw
+                        });
+                        shopBackTransforms.push({ x: wx, y: 0, z: wz, yaw: doorYaw });
+                        continue;
+                    }
+                    if (t.feat !== 21 && t.feat !== 22) continue;
+                    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+                        if (!isOpenStreet(t.x + dx, t.y + dy)) continue;
+                        const yaw = Math.atan2(dx, dy);
+                        if (kit.geos.facade && kit.mat) {
+                            meshyPlacements.push({
+                                kind: 'facade',
+                                x: wx + dx * 1.028,
+                                y: 0,
+                                z: wz + dy * 1.028,
+                                yaw
+                            });
+                        }
+                        if (eaveRafterGeo && withinKitRadius(t.x, t.y, 784)) {
+                            eaveRafterTransforms.push({
+                                x: wx + dx * 1.00,
+                                y: wallH + 0.02,
+                                z: wz + dy * 1.00,
+                                yaw
+                            });
+                        }
+                    }
+                    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+                        if (isSolidTile(t.x + sx, t.y) || isSolidTile(t.x, t.y + sy)) continue;
+                        if (!isOpenStreet(t.x + sx, t.y + sy)) continue;
+                        const cYaw = Math.atan2(sx, sy);
+                        if (kit.geos.buttress && kit.mat) {
+                            meshyPlacements.push({
+                                kind: 'buttress',
+                                x: wx + sx * 1.00,
+                                y: 0,
+                                z: wz + sy * 1.00,
+                                yaw: cYaw
+                            });
+                        } else if (logCornerGeo && withinKitRadius(t.x, t.y, 784)) {
+                            logCornerTransforms.push({
+                                x: wx + sx * 0.98,
+                                y: 0,
+                                z: wz + sy * 0.98,
+                                yaw: cYaw
+                            });
+                        }
+                    }
+                }
+            }
+            if (kit.geos.gatehouse && kit.mat && gatehouseTransforms.length > 0) {
+                for (const gh of gatehouseTransforms) {
+                    if (gh.gx === curPx && gh.gy === curPy) continue;
+                    meshyPlacements.push({ kind: 'gatehouse', x: gh.x, y: 0, z: gh.z, yaw: gh.yaw });
+                }
+                gatehouseTransforms.length = 0;
             }
         }
 
@@ -1604,6 +2379,7 @@
             batchedRoofs.name = 'TownBatchedRoofs';
             batchedRoofs.castShadow = true;
             batchedRoofs.receiveShadow = true;
+            batchedRoofs.sortObjects = false;
             const rGid = batchedRoofs.addGeometry(canon.roofGeo);
             const hGid = batchedRoofs.addGeometry(hippedGeo);
             const gmGid = batchedRoofs.addGeometry(gambrelPair.roofGeo);
@@ -1627,44 +2403,66 @@
             grp._ownedDisposables.push(batchedRoofs);
         } else {
             if (d3d) d3d._townBatchedCount = 0;
+            const miscRoofItems = [];
             for (let i = 0; i < roofPlacements.length; i++) {
                 const rp = roofPlacements[i];
-                const roofMat = (mats.roofPaletteMats && mats.roofPaletteMats[rp.paletteSlot]) || mats.roofMat;
-                const roofMesh = new THREE.Mesh(rp.geo, roofMat);
-                roofMesh.position.set(rp.x, rp.y, rp.z);
-                roofMesh.rotation.set(0, rp.yaw, 0);
-                roofMesh.scale.set(rp.sx, rp.sy, rp.sz);
-                roofMesh.castShadow = true;
-                roofMesh.receiveShadow = true;
-                grp.add(roofMesh);
+                const pal = palettes[rp.paletteSlot] || palettes[0];
+                if (rp.roofKind === 'gable') {
+                    const roofMat = (mats.roofPaletteMats && mats.roofPaletteMats[rp.paletteSlot]) || mats.roofMat;
+                    const roofMesh = new THREE.Mesh(rp.geo, roofMat);
+                    roofMesh.position.set(rp.x, rp.y, rp.z);
+                    roofMesh.rotation.set(0, rp.yaw, 0);
+                    roofMesh.scale.set(rp.sx, rp.sy, rp.sz);
+                    roofMesh.castShadow = true;
+                    roofMesh.receiveShadow = true;
+                    grp.add(roofMesh);
 
-                if (rp.gable) {
-                    const gp = rp.gable;
-                    const gableMesh = new THREE.Mesh(gp.geo, mats.gableMat);
-                    gableMesh.position.set(gp.x, gp.y, gp.z);
-                    gableMesh.rotation.set(0, gp.yaw, 0);
-                    gableMesh.scale.set(gp.sx, gp.sy, gp.sz);
-                    grp.add(gableMesh);
+                    if (rp.gable) {
+                        const gp = rp.gable;
+                        const gableMesh = new THREE.Mesh(gp.geo, mats.gableMat);
+                        gableMesh.position.set(gp.x, gp.y, gp.z);
+                        gableMesh.rotation.set(0, gp.yaw, 0);
+                        gableMesh.scale.set(gp.sx, gp.sy, gp.sz);
+                        grp.add(gableMesh);
+                    }
+                } else {
+                    miscRoofItems.push({ geo: rp.geo, x: rp.x, y: rp.y, z: rp.z, yaw: rp.yaw, sx: rp.sx, sy: rp.sy, sz: rp.sz, rgb: pal });
                 }
             }
-            if (upperPlacements.length > 0) {
+            const mergedMiscRoofGeo = mergeTransformedGeos(THREE, miscRoofItems);
+            if (mergedMiscRoofGeo) {
+                const miscGrp = new THREE.Group();
+                const miscMesh = new THREE.Mesh(mergedMiscRoofGeo, mats.roofMat);
+                miscMesh.castShadow = true;
+                miscMesh.receiveShadow = true;
+                miscGrp.add(miscMesh);
+                grp.add(miscGrp);
+                grp._ownedDisposables.push(mergedMiscRoofGeo);
+            }
+            const mergedUpperItems = [];
+            for (const gp of gablePlacements) {
+                if (gp.gableKind !== 'gable') mergedUpperItems.push({ geo: gp.geo, x: gp.x, y: gp.y, z: gp.z, yaw: gp.yaw, sx: gp.sx, sy: gp.sy, sz: gp.sz });
+            }
+            for (const up of upperPlacements) {
+                mergedUpperItems.push({ geo: up.geo, x: up.x, y: up.y, z: up.z, yaw: up.yaw, sx: up.sx, sy: up.sy, sz: up.sz });
+            }
+            for (const dp of dormerPlacements) {
+                mergedUpperItems.push({ geo: activeDormerGeo, x: dp.x, y: dp.y, z: dp.z, yaw: dp.yaw, sx: 1, sy: 1, sz: 1 });
+            }
+            const mergedUpperGeo = mergeTransformedGeos(THREE, mergedUpperItems);
+            if (mergedUpperGeo) {
                 const upGrp = new THREE.Group();
-                for (let i = 0; i < upperPlacements.length; i++) {
-                    const up = upperPlacements[i];
-                    const upMesh = new THREE.Mesh(up.geo, mats.gableMat);
-                    upMesh.position.set(up.x, up.y, up.z);
-                    upMesh.rotation.set(0, up.yaw, 0);
-                    upMesh.scale.set(up.sx, up.sy, up.sz);
-                    upGrp.add(upMesh);
-                }
+                upGrp.add(new THREE.Mesh(mergedUpperGeo, mats.gableMat));
                 grp.add(upGrp);
+                grp._ownedDisposables.push(mergedUpperGeo);
             }
         }
 
         // Layer 3: Ground + Upper-Story Windows (Shoji Lattice in Hengband, Shuttered Mullions + Flowerboxes in Western Realms)
         const activeWinFrameGeo = isEastern ? mats.shojiWindowFrameGeo : mats.windowFrameGeo;
-        for (let ci = 0; ci < clusters.length; ci++) {
-            const cl = clusters[ci];
+        const occupiedWallFaces = new Set();
+        for (let ci = 0; ci < renderParcels.length; ci++) {
+            const cl = renderParcels[ci];
             if (cl.kind === 'fortress_wall') continue;
             if (!withinCullRect(cl.minX, cl.maxX, cl.minY, cl.maxY)) continue;
             const upperH = cl.hasUpperStory ? (isEastern ? 1.85 : 2.10) : 0.0;
@@ -1687,7 +2485,10 @@
                     const adjDoor = isStoreFeat(readRawFeat(d3d, map, t.x - dy, t.y + dx)) ||
                         isStoreFeat(readRawFeat(d3d, map, t.x + dy, t.y - dx));
                     if (adjDoor) continue;
-                    winPlacements.push({ x: wx + ox, y: 1.76, z: wz + oz, yaw, sx: 1, sy: 1, sz: 1, isDormer: false });
+                    occupiedWallFaces.add(`${t.x},${t.y},${dx},${dy}`);
+                    if (!kit || !kit.geos.facade) {
+                        winPlacements.push({ x: wx + ox, y: 1.76, z: wz + oz, yaw, sx: 1, sy: 1, sz: 1, isDormer: false });
+                    }
                     if (cl.hasUpperStory) {
                         winPlacements.push({ x: wx + ox + dx * 0.14, y: upperWinY, z: wz + oz + dy * 0.14, yaw, sx: 1, sy: 1, sz: 1, isDormer: false });
                     }
@@ -1709,18 +2510,17 @@
             paneInst.instanceMatrix.needsUpdate = true;
             grp.add(paneInst);
             grp._ownedDisposables.push(paneInst);
-            if (!useBatch && wallWinOnly.length > 0) {
-                const frameInst = new THREE.InstancedMesh(activeWinFrameGeo, mats.windowFrameMat, wallWinOnly.length);
-                for (let i = 0; i < wallWinOnly.length; i++) {
-                    const wp = wallWinOnly[i];
-                    dummy.position.set(wp.x, wp.y, wp.z);
-                    dummy.rotation.set(0, wp.yaw, 0);
-                    dummy.scale.set(1, 1, 1);
-                    dummy.updateMatrix();
-                    frameInst.setMatrixAt(i, dummy.matrix);
+            if (!useBatch && (wallWinOnly.length > 0 || extraPropTransforms.length > 0 || bladeSignTransforms.length > 0)) {
+                const fItems = wallWinOnly.map((wp) => ({ geo: activeWinFrameGeo, x: wp.x, y: wp.y, z: wp.z, yaw: wp.yaw, sx: 1, sy: 1, sz: 1 }));
+                for (const ep of extraPropTransforms) fItems.push({ geo: ep.geo, x: ep.x, y: ep.y, z: ep.z, yaw: ep.yaw || 0, sx: 1, sy: 1, sz: 1 });
+                for (const bs of bladeSignTransforms) fItems.push({ geo: bannerStripGeo, x: bs.x, y: bs.y, z: bs.z, yaw: bs.yaw + Math.PI * 0.5, sx: 0.32, sy: 0.72, sz: 1.0 });
+                const frameMerged = mergeTransformedGeos(THREE, fItems);
+                if (frameMerged) {
+                    const frameGrp = new THREE.Group();
+                    frameGrp.add(new THREE.Mesh(frameMerged, mats.windowFrameMat));
+                    grp.add(frameGrp);
+                    grp._ownedDisposables.push(frameMerged);
                 }
-                frameInst.instanceMatrix.needsUpdate = true;
-                grp.add(frameInst);
             }
         }
 
@@ -1749,10 +2549,10 @@
             towerPlacements.push({ x: cx * cs, y: wallH + 0.78, z: cy * cs });
         }
 
-        // Layer 5: Wall-Mounted Forged Lantern Sconces / Cedar Eave Andons (zero walkable-tile clutter or fake interactive props!)
+        // Layer 5: Wall-Mounted Forged Lantern Sconces / Cedar Eave Andons (skipping window-occupied faces!)
         const lampPlacements = [];
-        for (let ci = 0; ci < clusters.length; ci++) {
-            const cl = clusters[ci];
+        for (let ci = 0; ci < renderParcels.length; ci++) {
+            const cl = renderParcels[ci];
             if (cl.kind === 'fortress_wall') continue;
             if (!withinCullRect(cl.minX, cl.maxX, cl.minY, cl.maxY)) continue;
             for (let ti = 0; ti < cl.tiles.length; ti++) {
@@ -1768,6 +2568,7 @@
                 ];
                 for (let di = 0; di < dirs.length; di++) {
                     const [dx, dy] = dirs[di];
+                    if (occupiedWallFaces.has(`${t.x},${t.y},${dx},${dy}`)) continue;
                     const stx = t.x + dx, sty = t.y + dy;
                     if (!isOpenStreet(stx, sty)) continue;
                     const adjDoor = isStoreFeat(readRawFeat(d3d, map, t.x - dy, t.y + dx)) ||
@@ -1793,18 +2594,22 @@
             }
         }
 
-        // Batched Stone Masonry Assembly (Plinths, Battlements, Watchtowers, Chimneys)
-        const stoneCount = plinthTransforms.length + merlonPositions.length + chimneyTransforms.length + towerPlacements.length;
+        // Batched Stone Masonry Assembly (Plinths, Battlements, Watchtowers, Chimneys, Pilasters, Shop Backs & Descent Gatehouse)
+        const stoneCount = plinthTransforms.length + merlonPositions.length + chimneyTransforms.length + towerPlacements.length + pilasterTransforms.length + gatehouseTransforms.length + shopBackTransforms.length;
         if (stoneCount > 0 && useBatch) {
-            const sVerts = vCount(mats.stonePlinthGeo) + vCount(mats.merlonGeo) + vCount(mats.chimneyGeo) + vCount(mats.watchGeo);
+            const sVerts = vCount(mats.stonePlinthGeo) + vCount(mats.merlonGeo) + vCount(activeChimneyGeo) + vCount(mats.watchGeo) + vCount(pilasterGeo) + vCount(gatehouseGeo) + vCount(shopBackGeo);
             const batchedStone = new THREE.BatchedMesh(stoneCount, Math.max(64, sVerts), Math.max(64, sVerts * 2), mats.battlementMat);
             batchedStone.name = 'TownBatchedStone';
             batchedStone.castShadow = false;
             batchedStone.receiveShadow = true;
+            batchedStone.sortObjects = false;
             const pGid = batchedStone.addGeometry(mats.stonePlinthGeo);
             const mGid = batchedStone.addGeometry(mats.merlonGeo);
-            const cGid = batchedStone.addGeometry(mats.chimneyGeo);
+            const cGid = batchedStone.addGeometry(activeChimneyGeo);
             const tGid = batchedStone.addGeometry(mats.watchGeo);
+            const pilGid = batchedStone.addGeometry(pilasterGeo);
+            const gateGid = batchedStone.addGeometry(gatehouseGeo);
+            const sbGid = batchedStone.addGeometry(shopBackGeo);
             const addS = (gid, x, y, z, yaw, sx, sy, sz) => {
                 const iid = batchedStone.addInstance(gid);
                 dummy.position.set(x, y, z);
@@ -1817,39 +2622,27 @@
             for (const mp of merlonPositions) addS(mGid, mp.x, mp.y, mp.z, 0, 1, 1, 1);
             for (const c of chimneyTransforms) addS(cGid, c.x, c.y, c.z, 0, 1, 1, 1);
             for (const tw of towerPlacements) addS(tGid, tw.x, tw.y, tw.z, 0, watchScaleXZ, 1, watchScaleXZ);
+            for (const pil of pilasterTransforms) addS(pilGid, pil.x, pil.y, pil.z, 0, 1, 1, 1);
+            for (const gh of gatehouseTransforms) addS(gateGid, gh.x, gh.y, gh.z, gh.yaw, 1, 1, 1);
+            for (const sb of shopBackTransforms) addS(sbGid, sb.x, sb.y, sb.z, sb.yaw, 1, 1, 1);
             batchedStone.computeBoundingSphere();
             grp.add(batchedStone);
             grp._ownedDisposables.push(batchedStone);
         } else {
-            if (chimneyTransforms.length > 0) {
-                const chimneyInst = new THREE.InstancedMesh(mats.chimneyGeo, mats.battlementMat, chimneyTransforms.length);
-                for (let i = 0; i < chimneyTransforms.length; i++) {
-                    dummy.position.set(chimneyTransforms[i].x, chimneyTransforms[i].y, chimneyTransforms[i].z);
-                    dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
-                    chimneyInst.setMatrixAt(i, dummy.matrix);
-                }
-                chimneyInst.instanceMatrix.needsUpdate = true;
-                grp.add(chimneyInst);
-            }
-            if (merlonPositions.length > 0) {
-                const merlonInst = new THREE.InstancedMesh(mats.merlonGeo, mats.battlementMat, merlonPositions.length);
-                for (let i = 0; i < merlonPositions.length; i++) {
-                    dummy.position.set(merlonPositions[i].x, merlonPositions[i].y, merlonPositions[i].z);
-                    dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
-                    merlonInst.setMatrixAt(i, dummy.matrix);
-                }
-                merlonInst.instanceMatrix.needsUpdate = true;
-                grp.add(merlonInst);
-            }
-            if (towerPlacements.length > 0) {
-                const towerInst = new THREE.InstancedMesh(mats.watchGeo, mats.battlementMat, towerPlacements.length);
-                for (let i = 0; i < towerPlacements.length; i++) {
-                    dummy.position.set(towerPlacements[i].x, towerPlacements[i].y, towerPlacements[i].z);
-                    dummy.rotation.set(0, 0, 0); dummy.scale.set(watchScaleXZ, 1, watchScaleXZ); dummy.updateMatrix();
-                    towerInst.setMatrixAt(i, dummy.matrix);
-                }
-                towerInst.instanceMatrix.needsUpdate = true;
-                grp.add(towerInst);
+            const stoneItems = [];
+            for (const p of plinthTransforms) stoneItems.push({ geo: mats.stonePlinthGeo, x: p.x, y: p.y, z: p.z, yaw: 0, sx: 1, sy: 1, sz: 1 });
+            for (const mp of merlonPositions) stoneItems.push({ geo: mats.merlonGeo, x: mp.x, y: mp.y, z: mp.z, yaw: 0, sx: 1, sy: 1, sz: 1 });
+            for (const c of chimneyTransforms) stoneItems.push({ geo: activeChimneyGeo, x: c.x, y: c.y, z: c.z, yaw: 0, sx: 1, sy: 1, sz: 1 });
+            for (const tw of towerPlacements) stoneItems.push({ geo: mats.watchGeo, x: tw.x, y: tw.y, z: tw.z, yaw: 0, sx: watchScaleXZ, sy: 1, sz: watchScaleXZ });
+            for (const pil of pilasterTransforms) stoneItems.push({ geo: pilasterGeo, x: pil.x, y: pil.y, z: pil.z, yaw: 0, sx: 1, sy: 1, sz: 1 });
+            for (const gh of gatehouseTransforms) stoneItems.push({ geo: gatehouseGeo, x: gh.x, y: gh.y, z: gh.z, yaw: gh.yaw, sx: 1, sy: 1, sz: 1 });
+            for (const sb of shopBackTransforms) stoneItems.push({ geo: shopBackGeo, x: sb.x, y: sb.y, z: sb.z, yaw: sb.yaw, sx: 1, sy: 1, sz: 1 });
+            const mergedStoneGeo = mergeTransformedGeos(THREE, stoneItems);
+            if (mergedStoneGeo) {
+                const stoneGrp = new THREE.Group();
+                stoneGrp.add(new THREE.Mesh(mergedStoneGeo, mats.battlementMat));
+                grp.add(stoneGrp);
+                grp._ownedDisposables.push(mergedStoneGeo);
             }
         }
 
@@ -1886,16 +2679,17 @@
         const upperCount = gablePlacements.length + upperPlacements.length + dormerPlacements.length;
         if (upperCount > 0 && useBatch) {
             const canon = getCanonicalPair(true);
-            const upperVerts = vCount(canon.gableGeo) + vCount(gambrelPair.gableGeo) + vCount(spirePair.gableGeo) + vCount(upperStoryGeo) + vCount(dormerGeo);
+            const upperVerts = vCount(canon.gableGeo) + vCount(gambrelPair.gableGeo) + vCount(spirePair.gableGeo) + vCount(upperStoryGeo) + vCount(activeDormerGeo);
             const batchedUpper = new THREE.BatchedMesh(upperCount, Math.max(64, upperVerts), Math.max(64, upperVerts * 2), mats.gableMat);
             batchedUpper.name = 'TownBatchedUpperStories';
             batchedUpper.castShadow = true;
             batchedUpper.receiveShadow = true;
+            batchedUpper.sortObjects = false;
             const gGid = batchedUpper.addGeometry(canon.gableGeo);
             const gmGid = batchedUpper.addGeometry(gambrelPair.gableGeo);
             const spGid = batchedUpper.addGeometry(spirePair.gableGeo);
             const uGid = batchedUpper.addGeometry(upperStoryGeo);
-            const dGid = batchedUpper.addGeometry(dormerGeo);
+            const dGid = batchedUpper.addGeometry(activeDormerGeo);
             const gableGidByKind = { gable: gGid, gambrel: gmGid, spireDrum: spGid };
             const addUp = (gid, x, y, z, yaw, sx, sy, sz) => {
                 const iid = batchedUpper.addInstance(gid);
@@ -1917,15 +2711,21 @@
             if (d3d) d3d._townBatchedCount = 2;
         }
 
-        // Batched Window Frames (Architectural Facade Detail Only)
+        // Batched Window Frames + Pavilion Timber Posts + Storefront Banners/Noren + Blender Eave Rafters
         const wallWinList = winPlacements.filter((w0) => !w0.isDormer);
-        if (wallWinList.length > 0 && useBatch) {
-            const pVerts = vCount(activeWinFrameGeo);
-            const batchedProps = new THREE.BatchedMesh(wallWinList.length, Math.max(64, pVerts), Math.max(64, pVerts * 2), mats.windowFrameMat);
+        const totalPropCount = wallWinList.length + extraPropTransforms.length + bladeSignTransforms.length + eaveRafterTransforms.length;
+        if (totalPropCount > 0 && useBatch) {
+            const pVerts = vCount(activeWinFrameGeo) + vCount(pavilionPostGeo) + vCount(bannerStripGeo) +
+                (eaveRafterGeo ? vCount(eaveRafterGeo) : 0);
+            const batchedProps = new THREE.BatchedMesh(totalPropCount, Math.max(64, pVerts), Math.max(64, pVerts * 2), mats.windowFrameMat);
             batchedProps.name = 'TownBatchedProps';
             batchedProps.castShadow = false;
             batchedProps.receiveShadow = true;
+            batchedProps.sortObjects = false;
             const wfGid = batchedProps.addGeometry(activeWinFrameGeo);
+            const ppGid = batchedProps.addGeometry(pavilionPostGeo);
+            const bnGid = batchedProps.addGeometry(bannerStripGeo);
+            const erGid = eaveRafterGeo ? batchedProps.addGeometry(eaveRafterGeo) : -1;
             for (const wp of wallWinList) {
                 const iid = batchedProps.addInstance(wfGid);
                 dummy.position.set(wp.x, wp.y, wp.z);
@@ -1934,15 +2734,254 @@
                 dummy.updateMatrix();
                 batchedProps.setMatrixAt(iid, dummy.matrix);
             }
+            for (const ep of extraPropTransforms) {
+                const gid = (ep.geo === bannerStripGeo) ? bnGid : ppGid;
+                const iid = batchedProps.addInstance(gid);
+                dummy.position.set(ep.x, ep.y, ep.z);
+                dummy.rotation.set(0, ep.yaw || 0, 0);
+                dummy.scale.set(1, 1, 1);
+                dummy.updateMatrix();
+                batchedProps.setMatrixAt(iid, dummy.matrix);
+            }
+            for (const bs of bladeSignTransforms) {
+                const iid = batchedProps.addInstance(bnGid);
+                dummy.position.set(bs.x, bs.y, bs.z);
+                dummy.rotation.set(0, bs.yaw + Math.PI * 0.5, 0);
+                dummy.scale.set(0.32, 0.72, 1.0);
+                dummy.updateMatrix();
+                batchedProps.setMatrixAt(iid, dummy.matrix);
+            }
+            if (erGid >= 0) {
+                for (const er of eaveRafterTransforms) {
+                    const iid = batchedProps.addInstance(erGid);
+                    dummy.position.set(er.x, er.y, er.z);
+                    dummy.rotation.set(0, er.yaw, 0);
+                    dummy.scale.set(1, 1, 1);
+                    dummy.updateMatrix();
+                    batchedProps.setMatrixAt(iid, dummy.matrix);
+                }
+            }
             batchedProps.computeBoundingSphere();
             grp.add(batchedProps);
             grp._ownedDisposables.push(batchedProps);
+        } else if (!useBatch && eaveRafterTransforms.length > 0 && eaveRafterGeo) {
+            const supItems = eaveRafterTransforms.map((er) => ({ geo: eaveRafterGeo, x: er.x, y: er.y, z: er.z, yaw: er.yaw, sx: 1, sy: 1, sz: 1 }));
+            const supMerged = mergeTransformedGeos(THREE, supItems);
+            if (supMerged) {
+                grp.add(new THREE.Mesh(supMerged, mats.windowFrameMat));
+                grp._ownedDisposables.push(supMerged);
+            }
+        }
+
+        // Warm weathered cedar notched log corners on FrogComposband cabins (matches frontier_cabin_bay palette)
+        if (logCornerGeo && logCornerTransforms.length > 0 && typeof THREE.InstancedMesh === 'function') {
+            const cedarMat = new THREE.MeshStandardMaterial({
+                color: 0xa68966,
+                map: d3d.doorTex || d3d.wallTex || null,
+                normalMap: d3d.treeBarkNormal || d3d.wallNormal || null,
+                roughness: 0.88,
+                metalness: 0.02,
+                vertexColors: true
+            });
+            const logInst = new THREE.InstancedMesh(logCornerGeo, cedarMat, logCornerTransforms.length);
+            logInst.name = 'TownFrontierLogCorners';
+            logInst.castShadow = false;
+            logInst.receiveShadow = true;
+            for (let i = 0; i < logCornerTransforms.length; i++) {
+                const lc = logCornerTransforms[i];
+                dummy.position.set(lc.x, lc.y, lc.z);
+                dummy.rotation.set(0, lc.yaw, 0);
+                dummy.scale.set(0.74, 1.0, 0.74);
+                dummy.updateMatrix();
+                logInst.setMatrixAt(i, dummy.matrix);
+            }
+            logInst.instanceMatrix.needsUpdate = true;
+            grp.add(logInst);
+            grp._ownedDisposables.push(logInst, cedarMat);
+        }
+
+        // Single-Atlas Meshy Photoreal Town Architecture Batch (Angband Masonry & Frontier Log Cabins)
+        if (kit && kit.mat && meshyPlacements.length > 0) {
+            if (useBatch) {
+                const usedKinds = new Set(meshyPlacements.map((p) => p.kind));
+                let mVerts = 0;
+                for (const k of usedKinds) {
+                    if (kit.geos[k]) mVerts += vCount(kit.geos[k]);
+                }
+                if (mVerts > 0) {
+                    const meshyBatch = new THREE.BatchedMesh(meshyPlacements.length, Math.max(64, mVerts), Math.max(64, mVerts * 2), kit.mat);
+                    meshyBatch.name = 'TownMeshyArchBatch';
+                    meshyBatch.castShadow = false;
+                    meshyBatch.receiveShadow = true;
+                    meshyBatch.perObjectFrustumCulled = true;
+                    meshyBatch.sortObjects = false;
+                    meshyBatch.renderOrder = -2;
+                    const gids = {};
+                    for (const k of usedKinds) {
+                        if (kit.geos[k]) gids[k] = meshyBatch.addGeometry(kit.geos[k]);
+                    }
+                    const instCol = new THREE.Color();
+                    for (const mp of meshyPlacements) {
+                        const gid = gids[mp.kind];
+                        if (gid === undefined) continue;
+                        const iid = meshyBatch.addInstance(gid);
+                        const instSy = (mp.kind === 'buttress') ? 0.87 : 1.0;
+                        dummy.position.set(mp.x, mp.y, mp.z);
+                        dummy.rotation.set(0, mp.yaw, 0);
+                        dummy.scale.set(1, instSy, 1);
+                        dummy.updateMatrix();
+                        meshyBatch.setMatrixAt(iid, dummy.matrix);
+                        if (typeof meshyBatch.setColorAt === 'function') {
+                            if (mp.kind === 'buttress') instCol.setRGB(0.76, 0.74, 0.69);
+                            else if (mp.kind === 'shop') instCol.setRGB(0.95, 0.94, 0.91);
+                            else if (mp.kind === 'gatehouse') instCol.setRGB(0.90, 0.89, 0.85);
+                            else instCol.setRGB(1.0, 1.0, 1.0);
+                            meshyBatch.setColorAt(iid, instCol);
+                        }
+                    }
+                    meshyBatch.computeBoundingSphere();
+                    grp.add(meshyBatch);
+                    grp._ownedDisposables.push(meshyBatch);
+                }
+            } else {
+                const mItems = [];
+                for (const mp of meshyPlacements) {
+                    if (kit.geos[mp.kind]) {
+                        mItems.push({ geo: kit.geos[mp.kind], x: mp.x, y: mp.y, z: mp.z, yaw: mp.yaw, sx: 1, sy: 1, sz: 1 });
+                    }
+                }
+                const mergedMeshy = mergeTransformedGeos(THREE, mItems);
+                if (mergedMeshy) {
+                    const meshyMesh = new THREE.Mesh(mergedMeshy, kit.mat);
+                    meshyMesh.name = 'TownMeshyArchBatch';
+                    meshyMesh.receiveShadow = true;
+                    grp.add(meshyMesh);
+                    grp._ownedDisposables.push(mergedMeshy);
+                }
+            }
+        }
+
+        // Living details on r187 (useBatch): Chimney smoke wisps & distant sky birds (0 textures; frozen when prefers-reduced-motion)
+        const chimneyTopH = (kit && kit.geos.chimney) ? 1.40 : 0.85;
+        d3d._townChimneyTops = chimneyTransforms.map((c) => ({ x: c.x, y: c.y + chimneyTopH, z: c.z }));
+        d3d._townSmokeMesh = null;
+        d3d._skyBirdsMesh = null;
+        if (useBatch && typeof THREE.InstancedMesh === 'function' && d3d._townChimneyTops.length > 0 && typeof THREE.MeshBasicMaterial === 'function') {
+            const smokeCount = Math.min(24, d3d._townChimneyTops.length * 3);
+            const smokeGeo = (typeof THREE.IcosahedronGeometry === 'function')
+                ? new THREE.IcosahedronGeometry(0.22, 1)
+                : new THREE.BoxGeometry(0.28, 0.24, 0.28);
+            const smokeMat = new THREE.MeshBasicMaterial({ color: 0xd8dce4, transparent: true, opacity: 0.24, depthWrite: false });
+            const smokeMesh = new THREE.InstancedMesh(smokeGeo, smokeMat, smokeCount);
+            smokeMesh.name = 'TownChimneySmoke';
+            smokeMesh.frustumCulled = false;
+            grp.add(smokeMesh);
+            grp._ownedDisposables.push(smokeMesh, smokeGeo, smokeMat);
+            d3d._townSmokeMesh = smokeMesh;
+
+            const birdCount = 7;
+            const birdGeo = mergeBoxDescriptors(THREE, [
+                [0, 0.01, 0, 0.08, 0.05, 0.34, 0, 0, 0],
+                [-0.18, 0.04, 0.02, 0.30, 0.025, 0.14, 0, 0.18, 0.28],
+                [0.18, 0.04, 0.02, 0.30, 0.025, 0.14, 0, -0.18, -0.28],
+                [-0.40, 0.09, -0.05, 0.24, 0.02, 0.08, 0, 0.38, 0.42],
+                [0.40, 0.09, -0.05, 0.24, 0.02, 0.08, 0, -0.38, -0.42]
+            ]);
+            const birdMat = new THREE.MeshBasicMaterial({ color: 0x262c38, side: THREE.DoubleSide });
+            const birdMesh = new THREE.InstancedMesh(birdGeo, birdMat, birdCount);
+            birdMesh.name = 'TownSkyBirds';
+            birdMesh.frustumCulled = false;
+            grp.add(birdMesh);
+            grp._ownedDisposables.push(birdMesh, birdGeo, birdMat);
+            d3d._skyBirdsMesh = birdMesh;
+            d3d._skyBirdCenter = { x: w * cs * 0.5, z: h * cs * 0.5 };
+        }
+
+        // Dispose temporary source geometries (BatchedMesh clones internally; !useBatch only keeps used gable roofCache entries).
+        const usedGableGeos = new Set();
+        if (!useBatch) {
+            for (const rp of roofPlacements) {
+                if (rp.roofKind === 'gable') {
+                    usedGableGeos.add(rp.geo);
+                    if (rp.gable && rp.gable.geo) usedGableGeos.add(rp.gable.geo);
+                }
+            }
+        }
+        const tempArchGeos = [hippedGeo, gambrelPair.roofGeo, gambrelPair.gableGeo, spirePair.roofGeo, spirePair.gableGeo, upperStoryGeo, (typeof createDormerGeometry === 'function' ? dormerGeo : null), pilasterGeo, gatehouseGeo, pavilionPostGeo, bannerStripGeo, shopBackGeo];
+        for (const pair of roofCache.values()) {
+            tempArchGeos.push(pair.roofGeo, pair.gableGeo);
+        }
+        for (const tg of tempArchGeos) {
+            if (!tg) continue;
+            if (usedGableGeos.has(tg)) grp._ownedDisposables.push(tg);
+            else if (typeof tg.dispose === 'function') tg.dispose();
         }
 
         d3d.scene.add(grp);
         d3d._townArchGroup = grp;
         d3d._townArchSig = sig;
+        syncTownKitVisibility(d3d, Boolean(kit));
+        syncOutdoorProps(d3d, map, w, h, depth);
+        if (d3d.renderer && d3d.renderer.shadowMap && d3d.renderer.shadowMap.enabled) {
+            d3d.renderer.shadowMap.needsUpdate = true;
+        }
+        syncTownKitVisibility(d3d, Boolean(kit));
+        if (d3d._townSmokeMesh || d3d._skyBirdsMesh) {
+            updateTownAmbientDetails(d3d, 0);
+        }
         return true;
+    }
+
+    function updateTownAmbientDetails(d3d, timeSec) {
+        if (!d3d || typeof THREE === 'undefined') return;
+        if (d3d._townKitActive && d3d.terrainLabelsGroup && typeof d3d.terrainLabelsGroup.traverse === 'function') {
+            d3d.terrainLabelsGroup.traverse((obj) => {
+                if (obj && obj.name === 'StorefrontFasciaSign' && obj.position && obj.position.y < 3.0) {
+                    obj.position.set(0, 3.24, 1.44);
+                }
+            });
+        }
+        const reduced = (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        const t = reduced ? 0.0 : (Number(timeSec) || 0.0);
+        if (!d3d._townAmbDummy) d3d._townAmbDummy = new THREE.Object3D();
+        const dummy = d3d._townAmbDummy;
+
+        if (d3d._townSmokeMesh && Array.isArray(d3d._townChimneyTops) && d3d._townChimneyTops.length > 0) {
+            const sm = d3d._townSmokeMesh;
+            const tops = d3d._townChimneyTops;
+            const cnt = sm.count;
+            for (let i = 0; i < cnt; i++) {
+                const ch = tops[i % tops.length];
+                const ph = ((t * 0.22) + (i * 0.37)) % 1.0;
+                const s = 0.75 + ph * 1.65;
+                dummy.position.set(
+                    ch.x + Math.sin(t * 0.7 + i) * 0.14 * ph + ph * 0.28,
+                    ch.y + ph * 2.1,
+                    ch.z + Math.cos(t * 0.6 + i) * 0.14 * ph
+                );
+                dummy.rotation.set(ph * 0.6, t * 0.3 + i, 0);
+                dummy.scale.set(s * (1 - ph * 0.35), s * 0.85, s * (1 - ph * 0.35));
+                dummy.updateMatrix();
+                sm.setMatrixAt(i, dummy.matrix);
+            }
+            sm.instanceMatrix.needsUpdate = true;
+        }
+        if (d3d._skyBirdsMesh && d3d._skyBirdCenter) {
+            const bm = d3d._skyBirdsMesh;
+            const ctr = d3d._skyBirdCenter;
+            const cnt = bm.count;
+            for (let i = 0; i < cnt; i++) {
+                const ang = t * (0.14 + (i % 3) * 0.03) + i * 0.92;
+                const rad = 16.0 + (i % 4) * 5.5;
+                const alt = 18.0 + (i % 3) * 3.5 + Math.sin(t * 0.5 + i) * 0.8;
+                dummy.position.set(ctr.x + Math.cos(ang) * rad, alt, ctr.z + Math.sin(ang) * rad);
+                dummy.rotation.set(0, -ang, Math.sin(t * 5.5 + i * 2.1) * 0.22);
+                dummy.scale.set(1.0, 1.0, 1.0);
+                dummy.updateMatrix();
+                bm.setMatrixAt(i, dummy.matrix);
+            }
+            bm.instanceMatrix.needsUpdate = true;
+        }
     }
 
     function buildStorefrontGeometries(createMergedBoxGeometry) {
@@ -2135,10 +3174,11 @@
             return null;
         }
         const canvas = document.createElement('canvas');
-        canvas.width = 512;
-        canvas.height = 512;
+        canvas.width = 256;
+        canvas.height = 256;
         const ctx = canvas.getContext('2d');
         if (!ctx) return null;
+        ctx.scale(0.5, 0.5);
 
         // 1. Rich Quarter-Sawn Dark Oak Wood Grain Base + Plank Tongue-and-Groove Joints
         const bgGrad = ctx.createLinearGradient(0, 0, 0, 512);
@@ -2227,9 +3267,9 @@
         ctx.shadowOffsetY = 6;
         traceShield(-4);
         const rimGrad = ctx.createLinearGradient(cx - 86, cy - 90, cx + 86, cy + 96);
-        rimGrad.addColorStop(0, '#ffe38e');
-        rimGrad.addColorStop(0.45, '#d4a33d');
-        rimGrad.addColorStop(1, '#7a5415');
+        rimGrad.addColorStop(0, '#cfa258');
+        rimGrad.addColorStop(0.45, '#8f6629');
+        rimGrad.addColorStop(1, '#4c3415');
         ctx.fillStyle = rimGrad;
         ctx.fill();
         ctx.restore();
@@ -2273,7 +3313,176 @@
         return tex;
     }
 
-    const FACADE_PALETTE_HEX = Object.freeze([0xf6f1e6, 0xeadfce, 0xded5c6, 0xd8d3cc]);
+    function ensureSignAtlas(d3d, THREE) {
+        if (!d3d || !THREE) return null;
+        if (d3d._storeSignAtlasCache) return d3d._storeSignAtlasCache;
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.generateMipmaps = true;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        if (d3d.renderer && d3d.renderer.capabilities && typeof d3d.renderer.capabilities.getMaxAnisotropy === 'function') {
+            const anisoCap = (d3d.renderBudget && d3d.renderBudget.anisotropy) || 4;
+            tex.anisotropy = Math.min(anisoCap, Math.max(1, d3d.renderer.capabilities.getMaxAnisotropy()));
+        }
+        if (typeof THREE.SRGBColorSpace !== 'undefined') tex.colorSpace = THREE.SRGBColorSpace;
+        else if (typeof THREE.sRGBEncoding !== 'undefined') tex.encoding = THREE.sRGBEncoding;
+        const frameGeo = mergeColoredBoxDescriptors(THREE, [
+            [0, 0, 0, 2.20, 0.32, 0.034, [0.49, 0.38, 0.15]],
+            [0, 0, 0.008, 2.14, 0.28, 0.028, [0.15, 0.09, 0.05]]
+        ]);
+        frameGeo._sharedGeometry = true;
+        const faceGeo = new THREE.PlaneGeometry(2.08, 0.26);
+        faceGeo._sharedGeometry = true;
+        const frameMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.38 });
+        frameMat._sharedMaterial = true;
+        d3d._storeSignAtlasCache = { canvas, ctx, tex, frameGeo, faceGeo, frameMat, rows: new Array(8).fill('') };
+        return d3d._storeSignAtlasCache;
+    }
+
+    function createStorefrontSignGroup(d3d, THREE, text, pos, colorHex, storeIdx, subTitle, iconChar) {
+        const atlas = ensureSignAtlas(d3d, THREE);
+        if (!atlas || !atlas.ctx) return null;
+        const row = Math.abs(Number(storeIdx) || 0) % 8;
+        const rowKey = `${text}|${colorHex || ''}|${subTitle || ''}|${iconChar || ''}`;
+        if (atlas.rows[row] !== rowKey) {
+            atlas.rows[row] = rowKey;
+            const ctx = atlas.ctx;
+            ctx.save();
+            ctx.clearRect(0, row * 64, 512, 64);
+            ctx.translate(0, row * 64);
+            ctx.scale(0.5, 0.5);
+            const w = 1004, h = 116, x0 = 10, y0 = 6;
+            const woodGrad = ctx.createLinearGradient(0, y0, 0, y0 + h);
+            woodGrad.addColorStop(0, '#2c1c11');
+            woodGrad.addColorStop(0.5, '#1d120a');
+            woodGrad.addColorStop(1, '#120b06');
+            ctx.fillStyle = woodGrad;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(x0, y0, w, h, 10);
+            else ctx.rect(x0, y0, w, h);
+            ctx.fill();
+            ctx.strokeStyle = '#c89b3c';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(x0 + 2, y0 + 2, w - 4, h - 4);
+            ctx.strokeStyle = colorHex || '#f3d078';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x0 + 8, y0 + 8, w - 16, h - 16);
+            const cx = x0 + 60, cy = y0 + h / 2;
+            ctx.fillStyle = '#150d08';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 40, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = colorHex || '#e5b85c';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.font = '38px "Segoe UI Symbol", "Noto Sans Symbols", serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = colorHex || '#ffd866';
+            ctx.fillText(iconChar || '\u269c', cx, cy + 2);
+            ctx.font = '700 44px "Cinzel", "Georgia", serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.96)';
+            ctx.lineWidth = 6;
+            ctx.strokeText(text, 558, y0 + 42, 810);
+            ctx.fillStyle = '#fff9e6';
+            ctx.fillText(text, 558, y0 + 42, 810);
+            ctx.font = '600 22px "Cinzel", "Georgia", serif';
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.88)';
+            ctx.lineWidth = 4;
+            ctx.strokeText(subTitle || 'MERCHANT GUILD', 558, y0 + 88, 810);
+            ctx.fillStyle = colorHex || '#ffd873';
+            ctx.fillText(subTitle || 'MERCHANT GUILD', 558, y0 + 88, 810);
+            ctx.restore();
+            atlas.tex.needsUpdate = true;
+        }
+        const signGroup = new THREE.Group();
+        signGroup.position.set(pos.x, 0, pos.z);
+        signGroup.rotation.set(0, pos.yaw || 0, 0);
+        signGroup.maxDist = 90.0;
+        const signFaceMat = new THREE.MeshStandardMaterial({
+            map: atlas.tex,
+            color: 0xfff8eb,
+            emissive: 0xffdf9e,
+            emissiveMap: atlas.tex,
+            emissiveIntensity: 0.72,
+            roughness: 0.52,
+            transparent: true,
+            depthTest: true,
+            depthWrite: true
+        });
+        signFaceMat.customProgramCacheKey = () => 'yasd_store_sign_atlas_v1';
+        signFaceMat.onBeforeCompile = (shader) => {
+            shader.uniforms.uSignRow = { value: row };
+            shader.vertexShader = shader.vertexShader
+                .replace('#include <common>', '#include <common>\nuniform float uSignRow;\nvarying vec2 vSignAtlasUv;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSignAtlasUv = vec2(uv.x, ((7.0 - uSignRow) + uv.y) * 0.125);');
+            shader.fragmentShader = 'varying vec2 vSignAtlasUv;\n' + shader.fragmentShader
+                .replace('#include <map_fragment>', '#ifdef USE_MAP\ndiffuseColor *= texture2D(map, vSignAtlasUv);\n#endif')
+                .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\ntotalEmissiveRadiance *= texture2D(emissiveMap, vSignAtlasUv).rgb;\n#endif');
+        };
+        signGroup._ownedSignMaterial = signFaceMat;
+        signGroup._sharedAtlasTexture = true;
+        const fasciaMount = new THREE.Group();
+        fasciaMount.name = 'StorefrontFasciaSign';
+        fasciaMount.position.set(0, (d3d && d3d._townKitActive) ? 3.24 : 2.65, (d3d && d3d._townKitActive) ? 1.44 : 1.045);
+        fasciaMount.rotation.x = 0.02;
+        const frameMesh = new THREE.Mesh(atlas.frameGeo, atlas.frameMat);
+        const faceMesh = new THREE.Mesh(atlas.faceGeo, signFaceMat);
+        faceMesh.position.set(0, 0, 0.024);
+        fasciaMount.add(frameMesh, faceMesh);
+        signGroup.add(fasciaMount);
+        signGroup._ensureWayfinderLabel = () => {
+            if (signGroup._wayfinderSprite) return signGroup._wayfinderSprite;
+            const wfCanvas = document.createElement('canvas');
+            wfCanvas.width = 512;
+            wfCanvas.height = 96;
+            const wfCtx = wfCanvas.getContext('2d');
+            wfCtx.clearRect(0, 0, 512, 96);
+            wfCtx.scale(0.5, 0.5);
+            wfCtx.font = '800 84px "Cinzel", "Outfit", "Segoe UI", sans-serif';
+            wfCtx.textAlign = 'center';
+            wfCtx.textBaseline = 'middle';
+            wfCtx.lineJoin = 'round';
+            wfCtx.miterLimit = 2;
+            wfCtx.strokeStyle = '#05070d';
+            wfCtx.lineWidth = 11;
+            wfCtx.strokeText(text, 512, 98, 980);
+            wfCtx.strokeStyle = colorHex || '#f5d77f';
+            wfCtx.lineWidth = 3.5;
+            wfCtx.strokeText(text, 512, 98, 980);
+            wfCtx.fillStyle = '#fffdf5';
+            wfCtx.fillText(text, 512, 98, 980);
+            const wfTex = new THREE.CanvasTexture(wfCanvas);
+            wfTex.generateMipmaps = true;
+            wfTex.minFilter = THREE.LinearMipmapLinearFilter;
+            wfTex.magFilter = THREE.LinearFilter;
+            if (typeof THREE.SRGBColorSpace !== 'undefined') wfTex.colorSpace = THREE.SRGBColorSpace;
+            else if (typeof THREE.sRGBEncoding !== 'undefined') wfTex.encoding = THREE.sRGBEncoding;
+            const wfMat = new THREE.SpriteMaterial({ map: wfTex, color: 0xffffff, transparent: true, depthTest: true, depthWrite: false, fog: false, opacity: 1.0 });
+            const wfSprite = new THREE.Sprite(wfMat);
+            wfSprite.name = 'StorefrontFloatingLabel';
+            wfSprite.userData = { isFloatingStoreText: true };
+            wfSprite.position.set(0, 4.10, 0.55);
+            wfSprite.scale.set(3.8, 3.8 * 0.1875, 1.0);
+            signGroup._wayfinderSprite = wfSprite;
+            signGroup._wayfinderMat = wfMat;
+            signGroup._ownedWayfinderTexture = wfTex;
+            signGroup.add(wfSprite);
+            return wfSprite;
+        };
+        if (typeof window !== 'undefined' && window.GRAPHICS_CONFIG && window.GRAPHICS_CONFIG.floatingStoreLabels === true) {
+            signGroup._ensureWayfinderLabel();
+        }
+        return signGroup;
+    }
+
+    const FACADE_PALETTE_HEX = Object.freeze([0xc2b8a8, 0xb8ad9c, 0xa89f92, 0x9e9a94]);
 
     function getTileFacadeStyle(d3d, x, y) {
         const cache = d3d && d3d._townClusterCache;
@@ -2290,11 +3499,15 @@
     }
 
     const Dungeon3DTown = {
+        resolveTownKitFamily,
         computeTownClusters,
         prepareTownFacadeCache,
         buildTownArchitecture,
         disposeTownArchitecture,
+        disposeTownKitState,
         syncTownSharedMaterials,
+        updateTownAmbientDetails,
+        createStorefrontSignGroup,
         getTileFacadeStyle,
         buildStorefrontGeometries,
         createShopDoorCanvasTexture,

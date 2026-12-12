@@ -80,5 +80,9 @@
   "/assets/models/props/Barrel.gltf": "/assets/models/props/Barrel.ktx2.glb",
   "/assets/models/props/Crate_Wooden.gltf": "/assets/models/props/Crate_Wooden.ktx2.glb",
   "/assets/models/props/CandleStick_Triple.gltf": "/assets/models/props/CandleStick_Triple.ktx2.glb",
-  "/assets/models/props/bone_A.gltf": "/assets/models/props/bone_A.ktx2.glb"
+  "/assets/models/props/bone_A.gltf": "/assets/models/props/bone_A.ktx2.glb",
+  "/assets/polyhaven/models/fern_02/fern_02.gltf": "/assets/polyhaven/models/fern_02/fern_02.ktx2.glb",
+  "/assets/polyhaven/models/shrub_04/shrub_04.gltf": "/assets/polyhaven/models/shrub_04/shrub_04.ktx2.glb",
+  "/assets/polyhaven/models/shrub_sorrel_01/shrub_sorrel_01.gltf": "/assets/polyhaven/models/shrub_sorrel_01/shrub_sorrel_01.ktx2.glb",
+  "/assets/polyhaven/models/rock_face_01/rock_face_01.gltf": "/assets/polyhaven/models/rock_face_01/rock_face_01.ktx2.glb"
 }

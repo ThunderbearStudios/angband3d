@@ -830,8 +830,13 @@ class WebTerminal {
         let lastFillStyle = '';
         let lastFont = '';
 
-        for (let r = 0; r < termData.rows.length && r < this.rows; r++) {
-            const rowObj = termData.rows[r];
+        let termRows = termData.rows;
+        if (isHeng && langMode === 'en' && typeof window !== 'undefined' && window.HengTranslate && typeof window.HengTranslate.translateScreen === 'function') {
+            termRows = window.HengTranslate.translateScreen(termData.rows, langMode);
+        }
+
+        for (let r = 0; r < termRows.length && r < this.rows; r++) {
+            const rowObj = termRows[r];
             let text = rowObj.g || '';
             let attrs = rowObj.a || '';
             const trFn = (typeof window !== 'undefined') && (window.translateTerminalRow || (window.HENG_DICT && window.HENG_DICT.translateTerminalRow));
