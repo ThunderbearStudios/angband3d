@@ -1,6 +1,6 @@
 # YASD 3D — Contributor & Engine-Bridge Invariants (v13.3.4)
 
-> **`Law U0` (Epistemic Honesty)**: Tag claims `⊢ PROVED` / `⊬ HYPOTHESIS` / `⊥ REFUTED` (cite `file:line` or exit `0`); separate external baselines from internal receipts (`HONESTY-01`). Zero personal names (`PUB-PII-01`).
+> **`Law U0` (Epistemic Honesty)**: Tag claims `PROVED` / `HYPOTHESIS` / `REFUTED` (cite `file:line` or exit `0`); separate external baselines from internal receipts (`HONESTY-01`). Zero personal names (`PUB-PII-01`).
 
 ## 1. Core Architecture & 9-Realm Authority
 1. **Engine Authority**: Rules, RNG, and saves (`SaveVNLA` / `SaveRYOD` + `.realm.json` across 9 realms: `angband`, `silq`, `frogcomposband`, `hengband`, `nethack`, `dcss`, `brogue`, `rogue`, `ryod`) live in C/C++ (`main-bridge.c`, `bridge-json.{c,h}`) and `UniversalCartridge` (`cartridge-core.js`, `nethack-bridge.js`, `ryod-bridge.js`).

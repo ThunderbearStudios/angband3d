@@ -13,7 +13,7 @@ const FREE_TIER_CHAIN = [
     'gemini-3.5-flash',      // Foundational Flash (Stable)
     'gemini-3.5-flash-lite', // High-throughput, ultra-cost-effective skirmish/parley tier (Stable)
     'gemini-3.1-flash-lite', // Frontier-class lightweight (Stable)
-    'gemini-4-argon'         // Next-gen frontier reasoning & narrative model
+    'gemini-4-hydrogen'      // Next-gen frontier reasoning & narrative model
 ];
 
 function redactSecret(val, secret = '') {
@@ -191,8 +191,11 @@ class ChronicleLLMBridge {
 
             const savedModel = localStorage.getItem('angband_llm_model');
             if (savedModel) {
-                // Auto-migrate retired 404 models to gemini-3.8-flash (preserve confirmed 2.5-flash)
-                if (savedModel.includes('1.5-flash') || savedModel.includes('2.0-flash')) {
+                // Auto-migrate retired 404/retired models to current supported defaults
+                if (savedModel === 'gemini-4-argon') {
+                    this.model = 'gemini-4-hydrogen';
+                    try { localStorage.setItem('angband_llm_model', this.model); } catch (_) {}
+                } else if (savedModel.includes('1.5-flash') || savedModel.includes('2.0-flash')) {
                     this.model = 'gemini-3.8-flash';
                     try { localStorage.setItem('angband_llm_model', this.model); } catch (_) {}
                 } else {
@@ -220,6 +223,7 @@ class ChronicleLLMBridge {
 
     getActiveModel() {
         if (this.model) {
+            if (this.model === 'gemini-4-argon') return 'gemini-4-hydrogen';
             // Guard against deprecated 404 models if passed directly
             if (this.model.includes('1.5-flash') || this.model.includes('2.0-flash')) {
                 return 'gemini-3.8-flash';

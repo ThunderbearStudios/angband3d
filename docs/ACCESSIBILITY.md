@@ -50,7 +50,7 @@ Rather than treating accessibility as an afterthought, Angband 3D’s core techn
 - **Zero Simulation Compromise**: The 2D terminal is not a simplified minigame—it is the exact live game simulation. Players who cannot tolerate 3D visuals can play the entire game from start to finish in clean, stable 2D with zero visual motion.
 
 ### 3.2 Visual Contrast & Typography
-- **High-Contrast Color Palettes**: Clean typography rendered with high-contrast text ratios exceeding WCAG 2.1 AA standards (minimum 4.5:1 for body text, 7:1 for headers).
+- **High-Contrast Color Palettes**: Clean typography rendered with high-contrast text ratios targeting >= 4.5:1 for body text and >= 7:1 for headers.
 - **Legible Monospace Fonts**: The terminal and HUD utilize crisp, easily distinguishable monospace fonts (VT323, Courier Prime, Inter) with generous letter spacing to assist players with dyslexia.
 - **Distinguishable Monster Glyph Silhouettes**: In 3D mode, monsters feature high-contrast color banding and distinct silhouettes. In 2D terminal mode, monsters are represented by distinct uppercase/lowercase ASCII characters paired with color cues.
 - **Entity Tooltips & Radar**: Hovering or looking at any monster displays an immediate, high-contrast HUD tooltip with its exact name, health bar, and tactical status.
@@ -102,7 +102,7 @@ Rather than treating accessibility as an afterthought, Angband 3D’s core techn
 |---|---|---|---|
 | **Allow game to be paused / stopped** | Basic | **Full Compliance** | 100% turn-based simulation; time pauses automatically between turns. |
 | **No reflex or rapid-reaction requirements** | Basic | **Full Compliance** | Zero QTEs, zero real-time dodging; infinite decision time per turn. |
-| **Provide high-contrast text and UI** | Basic | **Full Compliance** | Text contrast ratios exceed WCAG AA (4.5:1 to 7:1); crisp monospace typography. |
+| **Provide high-contrast text and UI** | Basic | **Full Compliance** | Text contrast ratios meet >= 4.5:1 to 7:1 contrast ratios; crisp monospace typography. |
 | **Provide closed captions for spoken dialogue** | Basic | **Full Compliance** | Full synchronized closed captions (`[CC]`) on all story narration and demos. |
 | **Ensure all audio cues have visual equivalents** | Basic | **Full Compliance** | Combat logs and top action banners mirror 100% of acoustic events. |
 | **Prevent audio spikes & acoustic injury** | Basic | **Full Compliance** | Master Web Audio DSP dynamics compressor with hard -6 dB ceiling. |

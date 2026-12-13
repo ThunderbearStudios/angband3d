@@ -10,7 +10,7 @@
  * 5. Size toggle button toggles .expanded and updates label/tooltip (4 lines vs full history)
  * 6. Message collapsing (xN) for non-combat duplicate lines
  * 7. .latest class on newest entry only
- * 8. WCAG AA contrast ratio (>= 4.5:1) for message text colors against background
+ * 8. AA-target contrast ratio (>= 4.5:1) for message text colors against background
  */
 'use strict';
 
@@ -127,9 +127,9 @@ assert.ok(
 console.log('  ✓ Test 2B passed: UI assets verified and apothecary vial CSS rules enforced\n');
 
 // ---------------------------------------------------------------------------
-// 3. Contrast ratio checks for WCAG AA conformance
+// 3. Contrast ratio checks for AA-target (>= 4.5:1) conformance
 // ---------------------------------------------------------------------------
-console.log('Test 3: WCAG AA contrast ratio check for HUD text colors');
+console.log('Test 3: AA-target (>= 4.5:1) contrast ratio check for HUD text colors');
 
 function parseHex(hex) {
     hex = hex.replace('#', '');
@@ -181,9 +181,9 @@ const textColors = [
 for (const c of textColors) {
     const ratio = contrastRatio(c.hex, bgHex);
     assert.ok(ratio >= 4.5, `Color ${c.name} (${c.hex}) contrast ${ratio.toFixed(2)} must be >= 4.5:1`);
-    console.log(`  ✓ ${c.name} (${c.hex}) vs bg (${bgHex}): contrast ${ratio.toFixed(2)}:1 (PASS WCAG AA)`);
+    console.log(`  ✓ ${c.name} (${c.hex}) vs bg (${bgHex}): contrast ${ratio.toFixed(2)}:1 (PASS AA-target >= 4.5:1)`);
 }
-console.log('  ✓ Test 3 passed: All text colors exceed WCAG AA contrast ratio\n');
+console.log('  ✓ Test 3 passed: All text colors exceed AA-target (>= 4.5:1) contrast ratio\n');
 
 // ---------------------------------------------------------------------------
 // 4. In-memory HUD Overlay behavior simulation

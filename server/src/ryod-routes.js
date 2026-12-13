@@ -7,6 +7,81 @@ const https = require('https');
 const RyodCompiler = require('./cartridges/ryod-compiler');
 const RyodStoryBibles = require('../public/js/ryod-story-bibles');
 
+const MAX_GEMINI_RESPONSE_BYTES = 512 * 1024;
+const MAX_MEM_WEAVE_CACHE = 256;
+
+function extractGeminiResponseText(parsed) {
+    const parts = parsed && parsed.candidates && parsed.candidates[0] && parsed.candidates[0].content && parsed.candidates[0].content.parts;
+    if (!Array.isArray(parts)) return '';
+    return parts
+        .filter((p) => p && !p.thought && typeof p.text === 'string')
+        .map((p) => p.text)
+        .join('')
+        .trim();
+}
+
+function postGeminiJson({ body, timeoutMs = 12000, geminiHttpsAgent, hasVertexCandidate, getGcpAuthContext, apiKey, model = 'gemini-3.8-flash' }) {
+    const doHttps = (urlStr, headers) => new Promise((resolve, reject) => {
+        const req = https.request(urlStr, {
+            method: 'POST',
+            agent: geminiHttpsAgent,
+            timeout: timeoutMs,
+            headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), ...headers }
+        }, (resp) => {
+            const chunks = [];
+            let total = 0;
+            let aborted = false;
+            resp.on('data', (d) => {
+                if (aborted) return;
+                total += d.length;
+                if (total > MAX_GEMINI_RESPONSE_BYTES) {
+                    aborted = true;
+                    resp.destroy();
+                    reject(new Error('Gemini response too large'));
+                    return;
+                }
+                chunks.push(d);
+            });
+            resp.on('end', () => {
+                if (aborted) return;
+                const text = Buffer.concat(chunks).toString('utf8');
+                if (resp.statusCode < 200 || resp.statusCode >= 300) {
+                    const err = new Error(`Gemini status ${resp.statusCode}`);
+                    err.statusCode = resp.statusCode;
+                    return reject(err);
+                }
+                try {
+                    const parsed = JSON.parse(text);
+                    const partText = extractGeminiResponseText(parsed);
+                    if (!partText) return reject(new Error('Empty Gemini payload'));
+                    const cleanJson = partText.replace(/^```(?:json)?\s*|\s*```$/g, '').trim();
+                    resolve(JSON.parse(cleanJson));
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+        req.on('timeout', () => { req.destroy(new Error('Gemini timeout')); });
+        req.on('error', reject);
+        req.write(body);
+        req.end();
+    });
+
+    if (apiKey) {
+        return doHttps(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            'x-goog-api-key': apiKey
+        });
+    }
+    if (typeof hasVertexCandidate === 'function' && hasVertexCandidate() && typeof getGcpAuthContext === 'function') {
+        const postVertex = (forceRefresh) => getGcpAuthContext({ forceRefresh }).then(({ token, projectId }) => {
+            const vUrl = `https://aiplatform.googleapis.com/v1beta1/projects/${encodeURIComponent(projectId)}/locations/global/publishers/google/models/${model}:generateContent`;
+            return doHttps(vUrl, { Authorization: `Bearer ${token}` });
+        });
+        return postVertex(false).catch((err) => (err && err.statusCode === 401 ? postVertex(true) : Promise.reject(err)));
+    }
+    return Promise.reject(new Error('No Gemini credentials configured'));
+}
+
 function sendJson(res, status, obj) {
     if (res.headersSent) return;
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -139,48 +214,7 @@ function callGeminiWeave(prompt, deps) {
         }
     });
 
-    const doHttps = (urlStr, headers) => new Promise((resolve, reject) => {
-        const req = https.request(urlStr, {
-            method: 'POST',
-            agent: geminiHttpsAgent,
-            timeout: 12000,
-            headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), ...headers }
-        }, (resp) => {
-            const chunks = [];
-            resp.on('data', (d) => chunks.push(d));
-            resp.on('end', () => {
-                const text = Buffer.concat(chunks).toString('utf8');
-                if (resp.statusCode < 200 || resp.statusCode >= 300) {
-                    return reject(new Error(`Gemini status ${resp.statusCode}`));
-                }
-                try {
-                    const parsed = JSON.parse(text);
-                    const partText = parsed && parsed.candidates && parsed.candidates[0] && parsed.candidates[0].content && parsed.candidates[0].content.parts && parsed.candidates[0].content.parts[0] && parsed.candidates[0].content.parts[0].text;
-                    if (!partText) return reject(new Error('Empty Gemini payload'));
-                    resolve(JSON.parse(partText));
-                } catch (e) {
-                    reject(e);
-                }
-            });
-        });
-        req.on('timeout', () => { req.destroy(new Error('Gemini timeout')); });
-        req.on('error', reject);
-        req.write(body);
-        req.end();
-    });
-
-    if (apiKey) {
-        return doHttps('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent', {
-            'x-goog-api-key': apiKey
-        });
-    }
-    if (typeof hasVertexCandidate === 'function' && hasVertexCandidate() && typeof getGcpAuthContext === 'function') {
-        return getGcpAuthContext({ forceRefresh: false }).then(({ token, projectId }) => {
-            const vUrl = `https://aiplatform.googleapis.com/v1beta1/projects/${encodeURIComponent(projectId)}/locations/global/publishers/google/models/gemini-3.8-flash:generateContent`;
-            return doHttps(vUrl, { Authorization: `Bearer ${token}` });
-        });
-    }
-    return Promise.reject(new Error('No Gemini credentials configured'));
+    return postGeminiJson({ body, timeoutMs: 12000, geminiHttpsAgent, hasVertexCandidate, getGcpAuthContext, apiKey });
 }
 
 function createRyodRoutes(deps = {}) {
@@ -193,6 +227,24 @@ function createRyodRoutes(deps = {}) {
         getGcpAuthContext
     } = deps;
     const memWeaveCache = new Map();
+
+    function getMemCache(key) {
+        if (!memWeaveCache.has(key)) return undefined;
+        const val = memWeaveCache.get(key);
+        memWeaveCache.delete(key);
+        memWeaveCache.set(key, val);
+        return val;
+    }
+
+    function setMemCache(key, value) {
+        if (memWeaveCache.has(key)) {
+            memWeaveCache.delete(key);
+        } else if (memWeaveCache.size >= MAX_MEM_WEAVE_CACHE) {
+            const oldest = memWeaveCache.keys().next().value;
+            if (oldest !== undefined) memWeaveCache.delete(oldest);
+        }
+        memWeaveCache.set(key, value);
+    }
 
     function getRyodSubdir(subName) {
         const dirs = typeof getSaveDirsForRealm === 'function' ? getSaveDirsForRealm('ryod') : [];
@@ -212,7 +264,14 @@ function createRyodRoutes(deps = {}) {
     }
 
     function writeJsonFileSafe(filePath, data) {
-        fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+        const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
+        fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+        try {
+            fs.renameSync(tmp, filePath);
+        } catch (err) {
+            try { fs.unlinkSync(tmp); } catch (_) {}
+            throw err;
+        }
     }
 
     function checkRateLimit(req, res) {
@@ -237,14 +296,15 @@ function createRyodRoutes(deps = {}) {
                 }
                 const seedNum = body.seed != null ? (Number(body.seed) >>> 0) : null;
                 const cacheKey = crypto.createHash('sha256').update(`${prompt.toLowerCase()}|${seedNum || ''}`).digest('hex').slice(0, 24);
-                if (memWeaveCache.has(cacheKey)) {
-                    sendJson(res, 200, { ...memWeaveCache.get(cacheKey), cached: true });
+                const memHit = getMemCache(cacheKey);
+                if (memHit) {
+                    sendJson(res, 200, { ...memHit, cached: true });
                     return;
                 }
                 const cacheFile = path.join(getRyodSubdir('.weave-cache'), `${cacheKey}.json`);
                 const diskCached = readJsonFileSafe(cacheFile, null);
                 if (diskCached && diskCached.blueprint) {
-                    memWeaveCache.set(cacheKey, diskCached);
+                    setMemCache(cacheKey, diskCached);
                     sendJson(res, 200, { ...diskCached, cached: true });
                     return;
                 }
@@ -321,7 +381,7 @@ function createRyodRoutes(deps = {}) {
                 if (!result) {
                     result = buildProceduralWeave(prompt, seedNum);
                 }
-                memWeaveCache.set(cacheKey, result);
+                setMemCache(cacheKey, result);
                 try { writeJsonFileSafe(cacheFile, result); } catch (_) {}
                 sendJson(res, 200, { ...result, cached: false });
             }).catch((err) => {
@@ -427,8 +487,9 @@ function createRyodRoutes(deps = {}) {
                     h: runData.heroName, w: runData.worldTitle, d: runData.depth, win: Boolean(runData.winner),
                     rv: runData.rivalState, tn: Boolean(runData.trueNameInvoked), t: runData.tabletsCount
                 })).digest('hex').slice(0, 24);
-                if (memWeaveCache.has(`epi:${epiKey}`)) {
-                    sendJson(res, 200, { ...memWeaveCache.get(`epi:${epiKey}`), cached: true });
+                const memEpi = getMemCache(`epi:${epiKey}`);
+                if (memEpi) {
+                    sendJson(res, 200, { ...memEpi, cached: true });
                     return;
                 }
                 const apiKey = String(req.headers['x-api-key'] || process.env.GEMINI_API_KEY || '').trim();
@@ -449,28 +510,7 @@ function createRyodRoutes(deps = {}) {
                             contents: [{ role: 'user', parts: [{ text: `Write a vivid 3-paragraph literary roguelike campaign epilogue JSON for run: ${JSON.stringify(runData).slice(0, 1800)}` }] }],
                             generationConfig: { maxOutputTokens: 1024, temperature: 0.75, responseMimeType: 'application/json', responseSchema: schema }
                         });
-                        const callEp = (urlStr, headers) => new Promise((resolve, reject) => {
-                            const r = https.request(urlStr, { method: 'POST', agent: geminiHttpsAgent, timeout: 6000, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(epBody), ...headers } }, (resp) => {
-                                const ch = []; resp.on('data', d => ch.push(d));
-                                resp.on('end', () => {
-                                    if (resp.statusCode < 200 || resp.statusCode >= 300) return reject(new Error(`Gemini status ${resp.statusCode}`));
-                                    try {
-                                        const parsed = JSON.parse(Buffer.concat(ch).toString('utf8'));
-                                        const txt = parsed?.candidates?.[0]?.content?.parts?.[0]?.text;
-                                        resolve(JSON.parse(txt));
-                                    } catch (e) { reject(e); }
-                                });
-                            });
-                            r.on('timeout', () => r.destroy(new Error('Gemini timeout')));
-                            r.on('error', reject);
-                            r.write(epBody); r.end();
-                        });
-                        let rawEp = null;
-                        if (apiKey) rawEp = await callEp('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent', { 'x-goog-api-key': apiKey });
-                        else if (hasVertexCandidate() && getGcpAuthContext) {
-                            const { token, projectId } = await getGcpAuthContext({ forceRefresh: false });
-                            rawEp = await callEp(`https://aiplatform.googleapis.com/v1beta1/projects/${encodeURIComponent(projectId)}/locations/global/publishers/google/models/gemini-3.8-flash:generateContent`, { Authorization: `Bearer ${token}` });
-                        }
+                        const rawEp = await postGeminiJson({ body: epBody, timeoutMs: 6000, geminiHttpsAgent, hasVertexCandidate, getGcpAuthContext, apiKey });
                         if (rawEp && Array.isArray(rawEp.paragraphs) && rawEp.paragraphs.length >= 2) {
                             const clean = s => String(s || '').replace(/[<>]/g, '').trim();
                             epilogue = {
@@ -486,7 +526,7 @@ function createRyodRoutes(deps = {}) {
                 if (!epilogue) {
                     epilogue = RyodStoryBibles.composeDeterministicEpilogue(runData, sb);
                 }
-                memWeaveCache.set(`epi:${epiKey}`, epilogue);
+                setMemCache(`epi:${epiKey}`, epilogue);
                 sendJson(res, 200, { ...epilogue, cached: false });
             }).catch((err) => {
                 sendJson(res, err.status || 400, { error: err.message || 'Invalid epilogue request' });
@@ -500,4 +540,4 @@ function createRyodRoutes(deps = {}) {
     return { handleRyodRoute };
 }
 
-module.exports = { createRyodRoutes, buildProceduralWeave };
+module.exports = { createRyodRoutes, buildProceduralWeave, extractGeminiResponseText };

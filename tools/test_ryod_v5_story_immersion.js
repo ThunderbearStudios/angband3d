@@ -216,6 +216,23 @@ async function run() {
     assert.ok(frames && frames[0] && frames[0].ryodStory && frames[0].ryodStory.actNumber === 1, 'AC-R12: Worker bundle emits frame.ryodStory');
     console.log('  [PASS] AC-R08..AC-R12: ChronicleRyod, RyodStoryUI Hall & Worker bundle runtime');
 
+    // Gemini thought-part filter & fenced JSON extraction in ryod-routes.js
+    const { extractGeminiResponseText } = require(path.join(ROOT, 'server/src/ryod-routes.js'));
+    const thoughtPayload = {
+        candidates: [{
+            content: {
+                parts: [
+                    { thought: true, text: 'Internal chain of thought...' },
+                    { text: '```json\n{"title":"Obsidian Spire"}\n```' }
+                ]
+            }
+        }]
+    };
+    const extracted = extractGeminiResponseText(thoughtPayload).replace(/^```(?:json)?\s*|\s*```$/g, '').trim();
+    assert.strictEqual(JSON.parse(extracted).title, 'Obsidian Spire', 'extractGeminiResponseText must ignore .thought parts');
+    assert.strictEqual(extractGeminiResponseText({ candidates: [{ content: { parts: [{ thought: true, text: 'only thought' }] } }] }), '');
+    console.log('  [PASS] ryod-routes extractGeminiResponseText filters .thought parts');
+
     console.log('\nRESULT: ALL RYOD 5.0 STORY & IMMERSION TESTS PASSED.');
 }
 

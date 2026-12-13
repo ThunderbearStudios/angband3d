@@ -972,13 +972,17 @@ async function runTest() {
         'gemini-3.5-flash',
         'gemini-3.5-flash-lite',
         'gemini-3.1-flash-lite',
-        'gemini-4-argon'
+        'gemini-4-hydrogen'
     ];
     for (const modelId of freeTierModels) {
         freeTierLLM.saveSettings({ provider: 'gemini', apiKey: 'test-free-key', model: modelId, enforceFreeTier: true });
         if (freeTierLLM.getActiveModel() !== modelId) {
             throw new Error(`Expected active model to be ${modelId}, got: ${freeTierLLM.getActiveModel()}`);
         }
+    }
+    freeTierLLM.saveSettings({ provider: 'gemini', apiKey: 'test-free-key', model: 'gemini-4-argon', enforceFreeTier: true });
+    if (freeTierLLM.getActiveModel() !== 'gemini-4-hydrogen') {
+        throw new Error(`Expected retired gemini-4-argon to auto-migrate to gemini-4-hydrogen, got: ${freeTierLLM.getActiveModel()}`);
     }
 
     // Verify automatic failover when a model hits its 10 RPM limit (should step down to next best: 3.7 Flash)

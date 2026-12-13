@@ -328,6 +328,9 @@ function createDomMock() {
     }
     assert.strictEqual(mockD3d.swampMaterial.roughness, 0.34, 'swampMaterial must use upgraded shiny marsh roughness 0.34');
     assert.strictEqual(mockD3d.swampMaterial.metalness, 0.14, 'swampMaterial must use upgraded metalness 0.14');
+    sandbox.window.RealmContentPool = { BIOMES: { custom_test: { id: 'custom_test', wallPhId: 'cliff_side', floorPhId: 'rock_embedded_floor', ceilPhId: 'rock_wall_10', permPhId: 'cliff_side' } } };
+    const objBiomeRes = sandbox.resolveContextualPbrIds('ryod', 2, false, '', 'custom_test');
+    assert.strictEqual(objBiomeRes.wallPhId, 'cliff_side', 'resolveContextualPbrIds must read object-map RealmContentPool.BIOMES');
 }
 
 // 4. Tactical module checks: world PBR cacheTag, status pills, compass tape, locomotion, sighted X-ray ESP, extractHandItems

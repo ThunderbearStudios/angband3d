@@ -862,6 +862,7 @@
         mesh.name = 'OutdoorMacroMountains';
         mesh.castShadow = false;
         mesh.receiveShadow = true;
+        if (!d3d.mountainMaterial) mesh.userData._ownedMat = mat;
         return mesh;
     }
 
@@ -1202,7 +1203,16 @@
         }
         d3d._outdoorActive = true;
         const cs = d3d.cellSize || 2.0;
-        const sig = `${d3d.realm || 'angband'}|${w}x${h}|${Boolean(d3d._hasTownBuildings)}|${map.rows.map((r) => r && r.f ? r.f : '').join('').length}:${(biome && biome.name) || ''}`;
+        let fHash = 2166136261;
+        for (let ry = 0; ry < map.rows.length; ry++) {
+            const fs = map.rows[ry] && map.rows[ry].f;
+            if (!fs) continue;
+            for (let ci = 0; ci < fs.length; ci++) {
+                fHash ^= fs.charCodeAt(ci);
+                fHash = Math.imul(fHash, 16777619);
+            }
+        }
+        const sig = `${d3d.realm || 'angband'}|${w}x${h}|${Boolean(d3d._hasTownBuildings)}|${(fHash >>> 0).toString(36)}:${(biome && biome.name) || ''}`;
         if (d3d._outdoorGroup && d3d._outdoorSig === sig) {
             d3d._outdoorGroup.visible = true;
             d3d._outdoorHasWater = Boolean(d3d._outdoorGroup.getObjectByName && d3d._outdoorGroup.getObjectByName('OutdoorWaterSurface'));

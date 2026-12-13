@@ -76,7 +76,7 @@ function procCreateTexture(size, pixelFunc, isColor = false) {
 function procCreateSeedTexture(size, refSize, pixelFunc, isColor = false, fullGrid = false) {
     const s = (size && size !== 64) ? size : (fullGrid ? 64 : 128);
     const inv = refSize / s;
-    return procCreateTexture(s, (x, y) => pixelFunc(x * inv, y * inv), isColor);
+    return procCreateTexture(s, (x, y) => pixelFunc(x * inv, y * inv, x, y, s), isColor);
 }
 
 const DIGIT_PATTERNS = [
@@ -1241,11 +1241,24 @@ function procBranchingVeinDist(x, y, seed, skew = false) {
     return Math.min(mainVein, mainVein < 0.48 ? branchVein + 0.04 : 1.0);
 }
 
+const _veinDistGridCache = new Map();
+function procGetVeinDistGrid(s, refSize, seed, skew) {
+    const key = `${s}|${refSize}|${seed}|${skew ? 1 : 0}`;
+    if (_veinDistGridCache.has(key)) return _veinDistGridCache.get(key);
+    const inv = refSize / s, grid = new Float32Array(s * s);
+    for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) grid[y * s + x] = procBranchingVeinDist(x * inv, y * inv, seed, skew);
+    }
+    if (_veinDistGridCache.size >= 4) _veinDistGridCache.delete(_veinDistGridCache.keys().next().value);
+    _veinDistGridCache.set(key, grid);
+    return grid;
+}
+
 function procCreateVeinNormal(seed, skew = false, isRaisedCrystal = false, seedSize = 64) {
     const size = 256, rowHeight = 64, blockWidth = 128, halfWidth = 64;
+    const sign = isRaisedCrystal ? -2.6 : 2.4;
     return procCreateSeedTexture(seedSize, size, (x, y) => {
-        const row = Math.floor(y / rowHeight);
-        const yInRow = y % rowHeight;
+        const row = Math.floor(y / rowHeight), yInRow = y % rowHeight;
         const distY = Math.min(yInRow, rowHeight - 1 - yInRow);
         const xOff = (row % 2 === 1) ? halfWidth : 0;
         const inBlockX = (x + size - xOff) % blockWidth;
@@ -1257,23 +1270,24 @@ function procCreateVeinNormal(seed, skew = false, isRaisedCrystal = false, seedS
             if (distX < distY) dx = (inBlockX < halfWidth) ? (1.0 - t) : -(1.0 - t);
             else dy = (yInRow < rowHeight / 2) ? (1.0 - t) : -(1.0 - t);
         }
-        const sx = x * 2, sy = y * 2;
-        const v0 = procBranchingVeinDist(sx, sy, seed, skew);
-        const vx = procBranchingVeinDist(sx + 2, sy, seed, skew);
-        const vy = procBranchingVeinDist(sx, sy + 2, seed, skew);
-        const sign = isRaisedCrystal ? -2.6 : 2.4;
-        const vMask = v0 < 0.30 ? 1.0 : 0.0;
+        const sx = x * 2, sy = y * 2, v0 = procBranchingVeinDist(sx, sy, seed, skew);
+        let dvx = 0, dvy = 0;
+        if (v0 < 0.30) {
+            dvx = (procBranchingVeinDist(sx + 2, sy, seed, skew) - v0) * sign;
+            dvy = (procBranchingVeinDist(sx, sy + 2, seed, skew) - v0) * sign;
+        }
         const rockBump = (procFractalNoise(sx * 0.05, sy * 0.05, 3, 50) - 0.5) * 0.22;
-        const nx = dx * 0.65 + (vx - v0) * sign * vMask + rockBump;
-        const ny = -(dy * 0.65 + (vy - v0) * sign * vMask + rockBump);
-        const len = Math.hypot(nx, ny, 1.0);
-        return [nx / len * 0.5 + 0.5, ny / len * 0.5 + 0.5, 1.0 / len * 0.5 + 0.5];
+        const nx = dx * 0.65 + dvx + rockBump, ny = -(dy * 0.65 + dvy + rockBump);
+        const invLen = 0.5 / Math.sqrt(nx * nx + ny * ny + 1.0);
+        return [nx * invLen + 0.5, ny * invLen + 0.5, invLen + 0.5];
     }, false);
 }
 
 function procCreateMagmaTexture(seedSize = 64) {
-    return procCreateSeedTexture(seedSize, 512, (x, y) => {
-        const d = procBranchingVeinDist(x, y, 77, false);
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    const dGrid = procGetVeinDistGrid(s, 512, 77, false);
+    return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
+        const d = dGrid[iy * s + ix];
         if (d < 0.20) {
             const heat = 1.0 - d / 0.20;
             return [0.92 + heat * 0.08, 0.24 + heat * 0.54, 0.02 + heat * 0.20];
@@ -1288,8 +1302,10 @@ function procCreateMagmaTexture(seedSize = 64) {
 }
 
 function procCreateMagmaEmission(seedSize = 64) {
-    return procCreateSeedTexture(seedSize, 512, (x, y) => {
-        const d = procBranchingVeinDist(x, y, 77, false);
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    const dGrid = procGetVeinDistGrid(s, 512, 77, false);
+    return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
+        const d = dGrid[iy * s + ix];
         if (d < 0.20) {
             const heat = 1.0 - d / 0.20;
             return [0.96, 0.30 + heat * 0.46, 0.04 + heat * 0.14];
@@ -1298,21 +1314,34 @@ function procCreateMagmaEmission(seedSize = 64) {
     });
 }
 
+let _lavaJitterX = null, _lavaJitterY = null;
+const _lavaFieldCache = { size: 0, heat: null, tone: null };
+function _ensureLavaJitter() {
+    if (_lavaJitterX) return;
+    _lavaJitterX = new Float32Array(16);
+    _lavaJitterY = new Float32Array(16);
+    for (let cy = 0; cy < 4; cy++) {
+        for (let cx = 0; cx < 4; cx++) {
+            const idx = (cy << 2) | cx;
+            _lavaJitterX[idx] = 0.22 + 0.56 * procHash(cx, cy, 17);
+            _lavaJitterY[idx] = 0.22 + 0.56 * procHash(cx, cy, 41);
+        }
+    }
+}
+
 function _evalLavaField(nx, ny) {
+    _ensureLavaJitter();
     const TAU = Math.PI * 2;
     const wx = ((nx + 0.055 * Math.sin(TAU * ny * 2.0 + 0.7) + 0.022 * Math.cos(TAU * (nx * 3.0 - ny))) % 1 + 1) % 1;
     const wy = ((ny + 0.055 * Math.cos(TAU * nx * 2.0 + 1.4) + 0.022 * Math.sin(TAU * (ny * 3.0 + nx))) % 1 + 1) % 1;
-    const gN = 4;
-    const gx = wx * gN, gy = wy * gN;
-    const ix = Math.floor(gx), iy = Math.floor(gy);
+    const gN = 4, gx = wx * gN, gy = wy * gN, ix = Math.floor(gx), iy = Math.floor(gy);
     let d1 = 99, d2 = 99, cellId = 0;
     for (let dy = -1; dy <= 1; dy++) {
+        const cy = (iy + dy) & 3;
         for (let dx = -1; dx <= 1; dx++) {
-            const cx = ((ix + dx) % gN + gN) % gN;
-            const cy = ((iy + dy) % gN + gN) % gN;
-            const jx = ix + dx + 0.22 + 0.56 * procHash(cx, cy, 17);
-            const jy = iy + dy + 0.22 + 0.56 * procHash(cx, cy, 41);
-            const dd = Math.hypot(gx - jx, gy - jy);
+            const cx = (ix + dx) & 3, ci = (cy << 2) | cx;
+            const ddx = gx - (ix + dx + _lavaJitterX[ci]), ddy = gy - (iy + dy + _lavaJitterY[ci]);
+            const dd = Math.sqrt(ddx * ddx + ddy * ddy);
             if (dd < d1) { d2 = d1; d1 = dd; cellId = cx * 7 + cy * 13; }
             else if (dd < d2) { d2 = dd; }
         }
@@ -1324,19 +1353,29 @@ function _evalLavaField(nx, ny) {
     return { heat: Math.min(1.0, Math.max(ridge, vein)), cellTone: (cellId % 5) * 0.012 };
 }
 
+function _getLavaFieldGrid(size) {
+    if (_lavaFieldCache.size === size && _lavaFieldCache.heat) return _lavaFieldCache;
+    const n = size * size, heat = new Float32Array(n), tone = new Float32Array(n), invS = 1 / size;
+    for (let y = 0; y < size; y++) {
+        const ny = y * invS;
+        for (let x = 0; x < size; x++) {
+            const f = _evalLavaField(x * invS, ny);
+            const i = y * size + x;
+            heat[i] = f.heat; tone[i] = f.cellTone;
+        }
+    }
+    _lavaFieldCache.size = size; _lavaFieldCache.heat = heat; _lavaFieldCache.tone = tone;
+    return _lavaFieldCache;
+}
+
 function procCreateLavaTexture(w = 256, h = 256) {
-    const size = w || 256;
+    const size = w || 256, grid = _getLavaFieldGrid(size);
     return procCreateTexture(size, (x, y) => {
-        const nx = x / size, ny = y / size;
-        const { heat, cellTone } = _evalLavaField(nx, ny);
+        const i = y * size + x, heat = grid.heat[i], cellTone = grid.tone[i];
         const grain = (procHash(x & 255, y & 255, 101) - 0.5) * 0.045;
         if (heat < 0.28) {
             const cT = heat / 0.28;
-            return [
-                Math.max(0.04, 0.09 + cT * 0.07 + cellTone + grain),
-                Math.max(0.03, 0.07 + cT * 0.04 + cellTone * 0.8 + grain),
-                Math.max(0.03, 0.07 + cellTone * 0.7 + grain)
-            ];
+            return [Math.max(0.04, 0.09 + cT * 0.07 + cellTone + grain), Math.max(0.03, 0.07 + cT * 0.04 + cellTone * 0.8 + grain), Math.max(0.03, 0.07 + cellTone * 0.7 + grain)];
         } else if (heat < 0.64) {
             const t = (heat - 0.28) / 0.36;
             return [0.46 + t * 0.40, 0.06 + t * 0.14, 0.01 + t * 0.01];
@@ -1347,25 +1386,23 @@ function procCreateLavaTexture(w = 256, h = 256) {
 }
 
 function procCreateLavaEmission(w = 256, h = 256) {
-    const size = w || 256;
+    const size = w || 256, grid = _getLavaFieldGrid(size);
     return procCreateTexture(size, (x, y) => {
-        const { heat } = _evalLavaField(x / size, y / size);
+        const heat = grid.heat[y * size + x];
         if (heat < 0.24) return [0.0, 0.0, 0.0];
-        if (heat < 0.60) {
-            const t = (heat - 0.24) / 0.36;
-            return [0.35 + t * 0.52, 0.04 + t * 0.16, 0.0];
-        }
+        if (heat < 0.60) { const t = (heat - 0.24) / 0.36; return [0.35 + t * 0.52, 0.04 + t * 0.16, 0.0]; }
         const t = (heat - 0.60) / 0.40;
         return [0.88 + t * 0.12, 0.22 + t * 0.34, 0.01 + t * 0.06];
     }, true);
 }
 
 function procCreateQuartzTexture(seedSize = 64) {
-    return procCreateSeedTexture(seedSize, 512, (x, y) => {
-        const d = procBranchingVeinDist(x, y, 44, true);
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    const dGrid = procGetVeinDistGrid(s, 512, 44, true);
+    return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
+        const d = dGrid[iy * s + ix];
         if (d < 0.21) {
-            const facet = (procSmoothNoise(x * 0.26, y * 0.26, 12) - 0.5) * 0.22;
-            const core = (1.0 - d / 0.21) * 0.16;
+            const facet = (procSmoothNoise(x * 0.26, y * 0.26, 12) - 0.5) * 0.22, core = (1.0 - d / 0.21) * 0.16;
             return [Math.min(1, 0.76 + core + facet), Math.min(1, 0.84 + core + facet), Math.min(1, 0.92 + core + facet)];
         }
         return procAshlarVeinStoneBase(x, y, 0.80, -0.01);
@@ -1373,50 +1410,44 @@ function procCreateQuartzTexture(seedSize = 64) {
 }
 
 function procCreateQuartzEmission(seedSize = 64) {
-    return procCreateSeedTexture(seedSize, 512, (x, y) => {
-        const d = procBranchingVeinDist(x, y, 44, true);
-        if (d < 0.19) {
-            const c = (1.0 - d / 0.19) * 0.36;
-            return [c * 0.45, c * 0.82, c];
-        }
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    const dGrid = procGetVeinDistGrid(s, 512, 44, true);
+    return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
+        const d = dGrid[iy * s + ix];
+        if (d < 0.19) { const c = (1.0 - d / 0.19) * 0.36; return [c * 0.45, c * 0.82, c]; }
         return [0, 0, 0];
     });
 }
 
 function procCreateGoldVeinTexture(seedSize = 64) {
-    return procCreateSeedTexture(seedSize, 512, (x, y) => {
-        const d = procBranchingVeinDist(x, y, 83, false);
-        const goldNugget = procSmoothNoise(x * 0.16, y * 0.16, 105);
-        const inVein = d < 0.21;
-        const isNugget = (inVein && goldNugget > 0.36) || (!inVein && d < 0.28 && goldNugget > 0.68);
-        if (isNugget) {
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    const dGrid = procGetVeinDistGrid(s, 512, 83, false);
+    return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
+        const d = dGrid[iy * s + ix], goldNugget = procSmoothNoise(x * 0.16, y * 0.16, 105), inVein = d < 0.21;
+        if ((inVein && goldNugget > 0.36) || (!inVein && d < 0.28 && goldNugget > 0.68)) {
             const luster = procSmoothNoise(x * 0.35, y * 0.35, 120) * 0.16;
             return [Math.min(1, 0.96 + luster * 0.04), Math.min(1, 0.80 + luster), Math.min(1, 0.16 + luster * 0.45)];
         }
-        if (inVein) {
-            const rim = procSmoothNoise(x * 0.12, y * 0.12, 91) * 0.10;
-            return [0.52 + rim, 0.46 + rim, 0.34 + rim];
-        }
+        if (inVein) { const rim = procSmoothNoise(x * 0.12, y * 0.12, 91) * 0.10; return [0.52 + rim, 0.46 + rim, 0.34 + rim]; }
         return procAshlarVeinStoneBase(x, y, 0.68, 0.02);
     }, true);
 }
 
 function procCreateGoldVeinEmission(seedSize = 64) {
-    return procCreateSeedTexture(seedSize, 512, (x, y) => {
-        const d = procBranchingVeinDist(x, y, 83, false);
-        const goldNugget = procSmoothNoise(x * 0.16, y * 0.16, 105);
-        if ((d < 0.21 && goldNugget > 0.36) || (d >= 0.21 && d < 0.28 && goldNugget > 0.68)) {
-            return [0.58, 0.44, 0.08];
-        }
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    const dGrid = procGetVeinDistGrid(s, 512, 83, false);
+    return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
+        const d = dGrid[iy * s + ix], goldNugget = procSmoothNoise(x * 0.16, y * 0.16, 105);
+        if ((d < 0.21 && goldNugget > 0.36) || (d >= 0.21 && d < 0.28 && goldNugget > 0.68)) return [0.58, 0.44, 0.08];
         return [0, 0, 0];
     });
 }
 
 function procCreateGemVeinTexture(seedSize = 64) {
-    return procCreateSeedTexture(seedSize, 512, (x, y) => {
-        const d = procBranchingVeinDist(x, y, 44, true);
-        const gemCluster = procSmoothNoise(x * 0.18, y * 0.18, 215);
-        const inVein = d < 0.23;
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    const dGrid = procGetVeinDistGrid(s, 512, 44, true);
+    return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
+        const d = dGrid[iy * s + ix], gemCluster = procSmoothNoise(x * 0.18, y * 0.18, 215), inVein = d < 0.23;
         if (inVein && gemCluster > 0.52) {
             const gemType = Math.floor(procHash(Math.floor(x / 24), Math.floor(y / 24), 77) * 4);
             const facet = (procSmoothNoise(x * 0.4, y * 0.4, 301) - 0.5) * 0.24;
@@ -1425,18 +1456,16 @@ function procCreateGemVeinTexture(seedSize = 64) {
             if (gemType === 2) return [Math.max(0, 0.12 + facet * 0.5), Math.min(1, 0.45 + facet * 0.8), Math.min(1, 0.98 + facet)];
             return [Math.min(1, 0.88 + facet), Math.max(0, 0.35 + facet * 0.5), Math.min(1, 0.95 + facet)];
         }
-        if (inVein) {
-            const glint = procSmoothNoise(x * 0.22, y * 0.22, 12) * 0.12;
-            return [0.74 + glint, 0.80 + glint, 0.88 + glint];
-        }
+        if (inVein) { const glint = procSmoothNoise(x * 0.22, y * 0.22, 12) * 0.12; return [0.74 + glint, 0.80 + glint, 0.88 + glint]; }
         return procAshlarVeinStoneBase(x, y, 0.76, -0.01);
     }, true);
 }
 
 function procCreateGemVeinEmission(seedSize = 64) {
-    return procCreateSeedTexture(seedSize, 512, (x, y) => {
-        const d = procBranchingVeinDist(x, y, 44, true);
-        const gemCluster = procSmoothNoise(x * 0.18, y * 0.18, 215);
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    const dGrid = procGetVeinDistGrid(s, 512, 44, true);
+    return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
+        const d = dGrid[iy * s + ix], gemCluster = procSmoothNoise(x * 0.18, y * 0.18, 215);
         if (d < 0.23 && gemCluster > 0.52) {
             const gemType = Math.floor(procHash(Math.floor(x / 24), Math.floor(y / 24), 77) * 4);
             if (gemType === 0) return [0.04, 0.45, 0.15];
@@ -1556,77 +1585,112 @@ function procCreateDeepWaterTexture(seedSize = 64) {
 }
 
 function procCreateWaterNormal(seedSize = 64) {
-    const size = 256;
-    return procCreateSeedTexture(seedSize, size, (x, y) => {
-        const h = (u, v) => {
-            const n1 = procSmoothNoise(u * 0.06, v * 0.06, 86);
-            const n2 = procSmoothNoise(u * 0.14 + n1 * 1.8, v * 0.14 - n1 * 1.8, 87);
-            return n1 * 0.6 + n2 * 0.4;
-        };
-        const h0 = h(x, y);
-        const dx = (h(x + 1, y) - h0) * 3.2;
-        const dy = (h(x, y + 1) - h0) * 3.2;
-        const len = Math.sqrt(dx * dx + dy * dy + 1.0);
-        return [
-            Math.max(0, Math.min(1, (dx / len) * 0.5 + 0.5)),
-            Math.max(0, Math.min(1, (-dy / len) * 0.5 + 0.5)),
-            Math.max(0, Math.min(1, (1.0 / len) * 0.5 + 0.5))
-        ];
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    const hFn = (u, v) => {
+        const n1 = procSmoothNoise(u * 0.06, v * 0.06, 86);
+        return n1 * 0.6 + procSmoothNoise(u * 0.14 + n1 * 1.8, v * 0.14 - n1 * 1.8, 87) * 0.4;
+    };
+    if (s === 256) {
+        const stride = s + 1, grid = new Float32Array(stride * stride);
+        for (let y = 0; y <= s; y++) for (let x = 0; x <= s; x++) grid[y * stride + x] = hFn(x, y);
+        return procCreateTexture(s, (x, y) => {
+            const i = y * stride + x, h0 = grid[i];
+            const dx = (grid[i + 1] - h0) * 3.2, dy = (grid[i + stride] - h0) * 3.2;
+            const invL = 0.5 / Math.sqrt(dx * dx + dy * dy + 1.0);
+            return [Math.max(0, Math.min(1, dx * invL + 0.5)), Math.max(0, Math.min(1, -dy * invL + 0.5)), Math.max(0, Math.min(1, invL + 0.5))];
+        });
+    }
+    return procCreateSeedTexture(seedSize, 256, (x, y) => {
+        const h0 = hFn(x, y), dx = (hFn(x + 1, y) - h0) * 3.2, dy = (hFn(x, y + 1) - h0) * 3.2;
+        const invL = 0.5 / Math.sqrt(dx * dx + dy * dy + 1.0);
+        return [Math.max(0, Math.min(1, dx * invL + 0.5)), Math.max(0, Math.min(1, -dy * invL + 0.5)), Math.max(0, Math.min(1, invL + 0.5))];
     });
 }
 
-function procSampleBotanicalLeaf(x, y) {
-    const N = 16, cell = 16;
-    const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
-    let bestZ = -1, bestD = 1, bestTone = 0.5, bestVein = 0;
-    for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-            const cx = (gx + dx + N) % N, cy = (gy + dy + N) % N;
+let _leafTableReady = false, _leafOx, _leafOy, _leafCa, _leafSa, _leafZ, _leafTone, _leafHeightCache = null;
+function _ensureLeafTable() {
+    if (_leafTableReady) return;
+    _leafTableReady = true;
+    _leafOx = new Float32Array(256); _leafOy = new Float32Array(256);
+    _leafCa = new Float32Array(256); _leafSa = new Float32Array(256);
+    _leafZ = new Float32Array(256); _leafTone = new Float32Array(256);
+    for (let cy = 0; cy < 16; cy++) {
+        for (let cx = 0; cx < 16; cx++) {
+            const idx = (cy << 4) | cx;
             const h1 = procHash(cx, cy, 91), h2 = procHash(cx, cy, 92), h3 = procHash(cx, cy, 93);
-            let px = x - (gx + dx + 0.25 + h1 * 0.5) * cell;
-            let py = y - (gy + dy + 0.25 + h2 * 0.5) * cell;
-            const ang = h3 * 6.28318, ca = Math.cos(ang), sa = Math.sin(ang);
-            const lx = (px * ca + py * sa) / (cell * 0.68);
-            const ly = (-px * sa + py * ca) / (cell * 0.34);
-            const d = Math.hypot(lx, ly * (1.0 + Math.abs(lx) * 0.35));
-            const z = h1 * 0.6 + h2 * 0.4;
-            if (d < 1.0 && z > bestZ) {
-                bestZ = z;
-                bestD = d;
-                bestTone = h3;
-                bestVein = Math.exp(-Math.abs(ly) * 5.0) * (1.0 - Math.abs(lx));
-            }
+            const ang = h3 * 6.28318;
+            _leafOx[idx] = 0.25 + h1 * 0.5; _leafOy[idx] = 0.25 + h2 * 0.5;
+            _leafCa[idx] = Math.cos(ang); _leafSa[idx] = Math.sin(ang);
+            _leafZ[idx] = h1 * 0.6 + h2 * 0.4; _leafTone[idx] = h3;
+        }
+    }
+}
+
+function procSampleBotanicalLeaf(x, y) {
+    _ensureLeafTable();
+    const cell = 16, invX = 1 / (cell * 0.68), invY = 1 / (cell * 0.34);
+    const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+    let bestZ = -1, bestD = 1, bestTone = 0.5, bestLx = 0, bestLy = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+        const cy = (gy + dy + 16) & 15, pyBase = (gy + dy) * cell;
+        for (let dx = -1; dx <= 1; dx++) {
+            const cx = (gx + dx + 16) & 15, ci = (cy << 4) | cx;
+            const z = _leafZ[ci];
+            if (z <= bestZ) continue;
+            const px = x - ((gx + dx) * cell + _leafOx[ci] * cell), py = y - (pyBase + _leafOy[ci] * cell);
+            const ca = _leafCa[ci], sa = _leafSa[ci];
+            const lx = (px * ca + py * sa) * invX, ly = (-px * sa + py * ca) * invY;
+            const lyS = ly * (1.0 + Math.abs(lx) * 0.35), d2 = lx * lx + lyS * lyS;
+            if (d2 < 1.0) { bestZ = z; bestD = Math.sqrt(d2); bestTone = _leafTone[ci]; bestLx = lx; bestLy = ly; }
         }
     }
     const canopyMacro = procSmoothNoise(x * 0.045, y * 0.045, 97);
-    const h = bestZ < 0 ? 0.14 : (0.34 + 0.48 * bestZ + (1.0 - bestD * bestD) * 0.22 + bestVein * 0.08 + canopyMacro * 0.14);
+    if (bestZ < 0) return { h: 0.14, bestZ, bestD, bestTone, bestVein: 0, canopyMacro };
+    const bestVein = Math.exp(-Math.abs(bestLy) * 5.0) * (1.0 - Math.abs(bestLx));
+    const h = 0.34 + 0.48 * bestZ + (1.0 - bestD * bestD) * 0.22 + bestVein * 0.08 + canopyMacro * 0.14;
     return { h, bestZ, bestD, bestTone, bestVein, canopyMacro };
 }
 
 function procCreateTreeLeavesTexture(seedSize = 256) {
-    return procCreateSeedTexture(seedSize, 256, (x, y) => {
-        const s = procSampleBotanicalLeaf(x, y);
-        if (s.bestZ < 0) {
-            const dk = 0.03 + s.canopyMacro * 0.04;
-            return [dk, dk * 2.1, dk * 0.9];
-        }
-        const rimT = Math.max(0, Math.min(1, (s.bestD - 0.68) / 0.30));
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    const hBuf = s === 256 ? (_leafHeightCache || (_leafHeightCache = new Float32Array(65536))) : null;
+    return procCreateSeedTexture(seedSize, 256, (x, y, ix, iy) => {
+        const st = procSampleBotanicalLeaf(x, y);
+        if (hBuf) hBuf[(iy << 8) | ix] = st.h;
+        if (st.bestZ < 0) { const dk = 0.03 + st.canopyMacro * 0.04; return [dk, dk * 2.1, dk * 0.9]; }
+        const rimT = Math.max(0, Math.min(1, (st.bestD - 0.68) / 0.30));
         const edgeRim = rimT * rimT * (3.0 - 2.0 * rimT) * 0.04;
-        const depthMul = (0.48 + 0.52 * s.bestZ) * (0.82 + 0.24 * s.canopyMacro);
-        const r = Math.min(1, (0.09 + s.bestTone * 0.10 + s.bestVein * 0.08 + edgeRim) * depthMul);
-        const g = Math.min(1, (0.24 + s.bestTone * 0.14 + s.bestVein * 0.11 + edgeRim * 1.4) * depthMul);
-        const b = Math.min(1, (0.07 + s.bestTone * 0.04 + s.bestVein * 0.03) * depthMul);
-        return [r, g, b];
+        const depthMul = (0.48 + 0.52 * st.bestZ) * (0.82 + 0.24 * st.canopyMacro);
+        return [
+            Math.min(1, (0.09 + st.bestTone * 0.10 + st.bestVein * 0.08 + edgeRim) * depthMul),
+            Math.min(1, (0.24 + st.bestTone * 0.14 + st.bestVein * 0.11 + edgeRim * 1.4) * depthMul),
+            Math.min(1, (0.07 + st.bestTone * 0.04 + st.bestVein * 0.03) * depthMul)
+        ];
     }, true);
 }
 
 function procCreateTreeLeavesNormal(seedSize = 256) {
+    const s = (seedSize && seedSize !== 64) ? seedSize : 128;
+    if (s === 256) {
+        if (!_leafHeightCache) {
+            _leafHeightCache = new Float32Array(65536);
+            for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) _leafHeightCache[(y << 8) | x] = procSampleBotanicalLeaf(x, y).h;
+        }
+        const hBuf = _leafHeightCache;
+        return procCreateTexture(256, (x, y) => {
+            const h0 = hBuf[(y << 8) | x];
+            const dx = (hBuf[(y << 8) | ((x + 1) & 255)] - h0) * 4.4;
+            const dy = (hBuf[(((y + 1) & 255) << 8) | x] - h0) * 4.4;
+            const invL = 0.5 / Math.sqrt(dx * dx + dy * dy + 1.0);
+            return [Math.max(0, Math.min(1, dx * invL + 0.5)), Math.max(0, Math.min(1, -dy * invL + 0.5)), Math.max(0, Math.min(1, invL + 0.5))];
+        });
+    }
     return procCreateSeedTexture(seedSize, 256, (x, y) => {
         const h0 = procSampleBotanicalLeaf(x, y).h;
         const dx = (procSampleBotanicalLeaf((x + 1) % 256, y).h - h0) * 4.4;
         const dy = (procSampleBotanicalLeaf(x, (y + 1) % 256).h - h0) * 4.4;
-        const len = Math.hypot(dx, dy, 1.0);
-        return [Math.max(0, Math.min(1, dx / len * 0.5 + 0.5)), Math.max(0, Math.min(1, -dy / len * 0.5 + 0.5)), Math.max(0, Math.min(1, 1.0 / len * 0.5 + 0.5))];
+        const invL = 0.5 / Math.sqrt(dx * dx + dy * dy + 1.0);
+        return [Math.max(0, Math.min(1, dx * invL + 0.5)), Math.max(0, Math.min(1, -dy * invL + 0.5)), Math.max(0, Math.min(1, invL + 0.5))];
     });
 }
 
@@ -1755,7 +1819,9 @@ Dungeon3DProto.initTextures = function initTextures() {
     this.goldVeinNormal = procCreateVeinNormal(83, false, false);
     this.gemVeinTex = procCreateGemVeinTexture();
     this.gemVeinEmission = procCreateGemVeinEmission();
-    this.gemVeinNormal = procCreateVeinNormal(44, true, true);
+    this.gemVeinNormal = (this.quartzNormal && this.quartzNormal.image)
+        ? Object.assign(new THREE.CanvasTexture(this.quartzNormal.image), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping })
+        : (this.quartzNormal || procCreateVeinNormal(44, true, true));
     this.grassTex = procCreateGrassTexture();
     this.grassNormal = procCreateGrassNormal();
     this.dirtTex = procCreateDirtTexture();
@@ -1893,61 +1959,15 @@ Dungeon3DProto.initTextures = function initTextures() {
         }));
     }
 
-    // Magma Fissures (Incandescent emission in coursed ashlar stone)
-    this.magmaMaterial = new THREE.MeshStandardMaterial({
-        map: this.magmaTex,
-        normalMap: this.magmaNormal,
-        roughnessMap: neutralRough,
-        normalScale: new THREE.Vector2(1.45, 1.45),
-        emissiveMap: this.magmaEmission,
-        emissive: new THREE.Color(0xff4400),
-        emissiveIntensity: 0.65,
-        roughness: 0.72,
-        metalness: 0.04,
-        vertexColors: true
+    const mkVeinMat = (map, normalMap, emissiveMap, emHex, emInt, rough, metal) => new THREE.MeshStandardMaterial({
+        map, normalMap, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.45, 1.45),
+        emissiveMap, emissive: new THREE.Color(emHex), emissiveIntensity: emInt, roughness: rough, metalness: metal, vertexColors: true
     });
-
-    // Quartz Veins (Glinting crystal fissures in coursed ashlar stone)
-    this.quartzMaterial = new THREE.MeshStandardMaterial({
-        map: this.quartzTex,
-        normalMap: this.quartzNormal,
-        roughnessMap: neutralRough,
-        normalScale: new THREE.Vector2(1.45, 1.45),
-        emissiveMap: this.quartzEmission,
-        emissive: new THREE.Color(0x38bdf8),
-        emissiveIntensity: 0.38,
-        roughness: 0.48,
-        metalness: 0.12,
-        vertexColors: true
-    });
-
-    // Magma Vein with Gold Treasure (feat 19: MAGMA_K) - Rich metallic gold nuggets in coursed stone
-    this.goldVeinMaterial = new THREE.MeshStandardMaterial({
-        map: this.goldVeinTex,
-        normalMap: this.goldVeinNormal,
-        roughnessMap: neutralRough,
-        normalScale: new THREE.Vector2(1.45, 1.45),
-        emissiveMap: this.goldVeinEmission,
-        emissive: new THREE.Color(0xffaa22),
-        emissiveIntensity: 0.52,
-        roughness: 0.36,
-        metalness: 0.82,
-        vertexColors: true
-    });
-
-    // Quartz Vein with Gemstones (feat 20: QUARTZ_K) - Faceted sparkling emeralds, rubies, sapphires in coursed stone
-    this.gemVeinMaterial = new THREE.MeshStandardMaterial({
-        map: this.gemVeinTex,
-        normalMap: this.gemVeinNormal,
-        roughnessMap: neutralRough,
-        normalScale: new THREE.Vector2(1.45, 1.45),
-        emissiveMap: this.gemVeinEmission,
-        emissive: new THREE.Color(0x33eebb),
-        emissiveIntensity: 0.55,
-        roughness: 0.28,
-        metalness: 0.18,
-        vertexColors: true
-    });
+    // Magma, Quartz, Gold & Gem Vein Materials
+    this.magmaMaterial = mkVeinMat(this.magmaTex, this.magmaNormal, this.magmaEmission, 0xff4400, 0.65, 0.72, 0.04);
+    this.quartzMaterial = mkVeinMat(this.quartzTex, this.quartzNormal, this.quartzEmission, 0x38bdf8, 0.38, 0.48, 0.12);
+    this.goldVeinMaterial = mkVeinMat(this.goldVeinTex, this.goldVeinNormal, this.goldVeinEmission, 0xffaa22, 0.52, 0.36, 0.82);
+    this.gemVeinMaterial = mkVeinMat(this.gemVeinTex, this.gemVeinNormal, this.gemVeinEmission, 0x33eebb, 0.55, 0.28, 0.18);
 
     [this.magmaMaterial, this.quartzMaterial, this.goldVeinMaterial, this.gemVeinMaterial].forEach((vMat, vIdx) => {
         vMat.customProgramCacheKey = () => `vein_fow_emissive_${vIdx}`;
@@ -1959,61 +1979,11 @@ Dungeon3DProto.initTextures = function initTextures() {
         };
     });
 
-    // Verdant Outdoor Grass / Meadow (feat 26: GRASS)
-    this.grassMaterial = new THREE.MeshStandardMaterial({
-        map: this.grassTex,
-        normalMap: this.grassNormal,
-        roughnessMap: neutralRough,
-        normalScale: new THREE.Vector2(1.50, 1.50),
-        roughness: 0.88,
-        metalness: 0.0,
-        side: THREE.FrontSide,
-        vertexColors: true
-    });
-
-    // Packed Dirt / Earthen Road (feat 27: DIRT)
-    this.dirtMaterial = new THREE.MeshStandardMaterial({
-        map: this.dirtTex,
-        normalMap: this.floorNormal,
-        roughnessMap: neutralRough,
-        normalScale: new THREE.Vector2(1.45, 1.45),
-        roughness: 0.88,
-        metalness: 0.0,
-        side: THREE.FrontSide,
-        vertexColors: true
-    });
-
-    // Shallow Sparkling Water (feat 28: SHALLOW_WATER)
-    this.waterMaterial = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(0x245d74),
-        map: this.waterTex,
-        normalMap: this.waterNormal,
-        normalScale: new THREE.Vector2(1.25, 1.25),
-        emissive: new THREE.Color(0x062438),
-        emissiveIntensity: 0.06,
-        roughness: 0.10,
-        metalness: 0.14,
-        side: THREE.FrontSide,
-        transparent: true,
-        opacity: 0.78,
-        vertexColors: true
-    });
-
-    // Deep Oceanic Water (feat 29: DEEP_WATER)
-    this.deepWaterMaterial = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(0x0f324a),
-        map: this.deepWaterTex,
-        normalMap: this.waterNormal,
-        normalScale: new THREE.Vector2(1.30, 1.30),
-        emissive: new THREE.Color(0x041828),
-        emissiveIntensity: 0.04,
-        roughness: 0.12,
-        metalness: 0.16,
-        side: THREE.FrontSide,
-        transparent: true,
-        opacity: 0.92,
-        vertexColors: true
-    });
+    // Verdant Grass, Packed Dirt & Shallow/Deep Water
+    this.grassMaterial = new THREE.MeshStandardMaterial({ map: this.grassTex, normalMap: this.grassNormal, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.50, 1.50), roughness: 0.88, metalness: 0.0, side: THREE.FrontSide, vertexColors: true });
+    this.dirtMaterial = new THREE.MeshStandardMaterial({ map: this.dirtTex, normalMap: this.floorNormal, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.45, 1.45), roughness: 0.88, metalness: 0.0, side: THREE.FrontSide, vertexColors: true });
+    this.waterMaterial = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x245d74), map: this.waterTex, normalMap: this.waterNormal, normalScale: new THREE.Vector2(1.25, 1.25), emissive: new THREE.Color(0x062438), emissiveIntensity: 0.06, roughness: 0.10, metalness: 0.14, side: THREE.FrontSide, transparent: true, opacity: 0.78, vertexColors: true });
+    this.deepWaterMaterial = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x0f324a), map: this.deepWaterTex, normalMap: this.waterNormal, normalScale: new THREE.Vector2(1.30, 1.30), emissive: new THREE.Color(0x041828), emissiveIntensity: 0.04, roughness: 0.12, metalness: 0.16, side: THREE.FrontSide, transparent: true, opacity: 0.92, vertexColors: true });
 
     const mkBudgetMat = (opts) => (typeof window !== 'undefined' && window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.createBudgetMaterial === 'function')
         ? window.Dungeon3DAtmosphere.createBudgetMaterial(this, opts)
@@ -2021,15 +1991,9 @@ Dungeon3DProto.initTextures = function initTextures() {
     this.mountainMaterial = mkBudgetMat({ map: this.wallTex, normalMap: this.wallNormal, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.65, 1.65), roughness: 0.92, metalness: 0.04, vertexColors: true });
     this.rubbleMaterial = mkBudgetMat({ map: this.wallTex, normalMap: this.wallNormal, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.65, 1.65), roughness: 0.88, metalness: 0.04, vertexColors: true });
     this.swampMaterial = mkBudgetMat({ map: this.dirtTex, roughnessMap: neutralRough, color: new THREE.Color(0x4f6342), roughness: 0.34, metalness: 0.14, side: THREE.FrontSide, vertexColors: true });
-    this.treeTrunkMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff, map: this.treeBarkTex, normalMap: this.treeBarkNormal, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.55, 1.55),
-        roughness: 0.90, metalness: 0.02, side: THREE.FrontSide, vertexColors: true
-    });
+    this.treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: this.treeBarkTex, normalMap: this.treeBarkNormal, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.55, 1.55), roughness: 0.90, metalness: 0.02, side: THREE.FrontSide, vertexColors: true });
     this.treeTrunkMaterial = this.treeTrunkMat;
-    this.treeLeavesMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff, map: this.treeLeavesTex, normalMap: this.treeLeavesNormal, normalScale: new THREE.Vector2(1.25, 1.25),
-        roughness: 0.72, metalness: 0.02, alphaTest: 0, transparent: false, side: THREE.FrontSide, vertexColors: true
-    });
+    this.treeLeavesMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: this.treeLeavesTex, normalMap: this.treeLeavesNormal, normalScale: new THREE.Vector2(1.25, 1.25), roughness: 0.72, metalness: 0.02, alphaTest: 0, transparent: false, side: THREE.FrontSide, vertexColors: true });
     this.treeMaterial = this.treeLeavesMat;
 
     // Seamless 256x256 Cooled Obsidian-Basalt & Molten Magma Fissures (feat 23, 82, 83)
@@ -2040,52 +2004,10 @@ Dungeon3DProto.initTextures = function initTextures() {
     for (const lt of [this.lavaTex, this.lavaEmission]) {
         if (lt) { lt.wrapS = THREE.RepeatWrapping; lt.wrapT = THREE.RepeatWrapping; lt.repeat.set(1, 1); }
     }
-
-    this.lavaMaterial = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: this.lavaTex,
-        emissive: 0xff4800,
-        emissiveMap: this.lavaEmission,
-        emissiveIntensity: 1.05,
-        normalMap: this.townPermWallNormal || this.wallNormal,
-        normalScale: new THREE.Vector2(1.40, 1.40),
-        roughness: 0.62,
-        metalness: 0.08,
-        side: THREE.FrontSide
-    });
-
-    this.lavaCooledMaterial = new THREE.MeshStandardMaterial({
-        color: 0x55382e,
-        map: this.lavaTex,
-        emissive: 0xff3300,
-        emissiveMap: this.lavaEmission,
-        emissiveIntensity: 0.35,
-        normalMap: this.townPermWallNormal || this.wallNormal,
-        normalScale: new THREE.Vector2(1.40, 1.40),
-        roughness: 0.78,
-        metalness: 0.12,
-        side: THREE.FrontSide
-    });
-
-    this.stairsMaterial = new THREE.MeshStandardMaterial({
-        map: this.wallTex,
-        normalMap: this.wallNormal,
-        roughnessMap: neutralRough,
-        roughness: 0.82,
-        metalness: 0.04,
-        vertexColors: true
-    });
-
-    // Cyclopean Permanent Bedrock / Fortress Ramparts (feat 22) - default white so vertex colors illuminate properly
-    this.permWallMaterial = new THREE.MeshStandardMaterial({
-        map: this.permWallTex,
-        normalMap: this.permWallNormal,
-        roughnessMap: neutralRough,
-        normalScale: new THREE.Vector2(1.35, 1.35),
-        roughness: 0.90,
-        metalness: 0.05,
-        vertexColors: true
-    });
+    this.lavaMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, map: this.lavaTex, emissive: 0xff4800, emissiveMap: this.lavaEmission, emissiveIntensity: 1.05, normalMap: this.townPermWallNormal || this.wallNormal, normalScale: new THREE.Vector2(1.40, 1.40), roughness: 0.62, metalness: 0.08, side: THREE.FrontSide });
+    this.lavaCooledMaterial = new THREE.MeshStandardMaterial({ color: 0x55382e, map: this.lavaTex, emissive: 0xff3300, emissiveMap: this.lavaEmission, emissiveIntensity: 0.35, normalMap: this.townPermWallNormal || this.wallNormal, normalScale: new THREE.Vector2(1.40, 1.40), roughness: 0.78, metalness: 0.12, side: THREE.FrontSide });
+    this.stairsMaterial = new THREE.MeshStandardMaterial({ map: this.wallTex, normalMap: this.wallNormal, roughnessMap: neutralRough, roughness: 0.82, metalness: 0.04, vertexColors: true });
+    this.permWallMaterial = new THREE.MeshStandardMaterial({ map: this.permWallTex, normalMap: this.permWallNormal, roughnessMap: neutralRough, normalScale: new THREE.Vector2(1.35, 1.35), roughness: 0.90, metalness: 0.05, vertexColors: true });
 
     // Separate town PBR textures from subterranean dungeon procedural textures
     this.townWallTex = null;
@@ -2478,7 +2400,8 @@ function resolveContextualPbrIds(realm, depth, outdoors, branch = '', ryodBiome 
                     : ['japanese_stone_wall', 'monastery_stone_floor', 'rock_boulder_cracked', 'japanese_stone_wall']))
             : (RYOD_SETS[rb] || RYOD_SETS.obsidian);
         [wallPhId, floorPhId, ceilPhId, permPhId] = chosen;
-        const poolBiomes = typeof window !== 'undefined' && window.RealmContentPool && Array.isArray(window.RealmContentPool.BIOMES) ? window.RealmContentPool.BIOMES : null;
+        const rawBiomes = typeof window !== 'undefined' && window.RealmContentPool && window.RealmContentPool.BIOMES;
+        const poolBiomes = Array.isArray(rawBiomes) ? rawBiomes : (rawBiomes && typeof rawBiomes === 'object' ? Object.values(rawBiomes) : null);
         const bSpec = poolBiomes ? poolBiomes.find((x) => x && (x.id === rb || normalizeRyodBiomeId(x.id) === rb)) : null;
         const isValidPh = (k) => !!(k && k !== 'local_plaster' && k !== 'local_wood_trim' && (!ph || ph.has(k)));
         if (bSpec) {

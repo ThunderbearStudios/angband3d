@@ -65,7 +65,6 @@ const JS_BUNDLES = {
         'js/demo-player.js'
     ],
     'game.min.js': [
-        'js/realm-content-pool.js',
         'js/realm-cartridge.js',
         'js/screen-modal-coordinator.js',
         'js/screen-context.js',
@@ -112,6 +111,7 @@ const JS_BUNDLES = {
         'js/chronicle/chronicle-manager.js'
     ],
     'ryod-forge.min.js': [
+        'js/realm-content-pool.js',
         'js/ryod-story-bibles.js',
         'js/ryod-compiler.js',
         'js/ryod-forge.js'

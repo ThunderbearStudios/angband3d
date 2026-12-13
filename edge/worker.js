@@ -191,8 +191,10 @@ export default {
 
     const edgeSecret = env && env.EDGE_PROXY_SECRET ? String(env.EDGE_PROXY_SECRET) : "";
     if ((request.method === "GET" || request.method === "HEAD") && (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/wasm/"))) {
-      const r2Resp = await tryServeFromR2(request, url, env);
-      if (r2Resp) return r2Resp;
+      try {
+        const r2Resp = await tryServeFromR2(request, url, env);
+        if (r2Resp) return r2Resp;
+      } catch (_) {}
     }
 
     const originInfo = resolveOrigins(env);

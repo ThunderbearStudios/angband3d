@@ -233,6 +233,18 @@ async function run() {
     assert.strictEqual(d3dWild._outdoorLayerFlags.grass, true);
     assert(!d3dTown._outdoorGroundTexCache, 'Pure stone town must allocate ZERO lazy outdoor ground texture sets');
 
+    // Same-dimension outdoor transition must NOT collide on _outdoorSig and fallback mountain material must track _ownedMat
+    const sigBefore = d3dWild._outdoorSig;
+    const altWildMap = { rows: wildMap.rows.map((r) => ({ g: r.g, f: r.f })) };
+    const putAltFeat = (m, tx, ty, featHex) => {
+        m.rows[ty].f = m.rows[ty].f.slice(0, tx * 2) + featHex + m.rows[ty].f.slice(tx * 2 + 2);
+    };
+    putAltFeat(altWildMap, 6, 8, '1c');
+    Outdoor.updateOutdoorMap(d3dWild, altWildMap, w, h, true, {});
+    assert.notStrictEqual(d3dWild._outdoorSig, sigBefore, 'Same-dimension outdoor transition with changed features must produce distinct _outdoorSig');
+    const mtnNode = d3dWild._outdoorGroup && d3dWild._outdoorGroup.getObjectByName && d3dWild._outdoorGroup.getObjectByName('OutdoorMacroMountains');
+    if (mtnNode) assert.ok(mtnNode.userData && mtnNode.userData._ownedMat, 'Fallback OutdoorMacroMountains material must set _ownedMat for disposal');
+
     // Curb contract: road tiles bordered only by grass/trees must NEVER trigger urban stone curb; water-adjacent roads still do
     const curbMap = { rows: wildMap.rows.map((r) => ({ g: r.g, f: r.f })) };
     const putFeat = (m, tx, ty, featHex) => {

@@ -1194,13 +1194,13 @@ function __initApp() {
         selectRealm(cleanRealm, false);
         if (cleanRealm === 'ryod') {
             const heroName = generateHeroName('ryod');
-            startGame({
+            ensureRyodForgeReady().finally(() => startGame({
                 realm: 'ryod',
                 charName: heroName,
                 saveFile: generateSaveSlotName(heroName, 'ryod'),
                 isNew: true,
                 autoBirth: true
-            });
+            }));
             return;
         }
         startNewRandomHero();
