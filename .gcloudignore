@@ -10,6 +10,8 @@
 /dist/
 /client/
 /archive/
+/assets_src/
+/private-acs/
 /resources/
 /engine/
 /android/
