@@ -2587,7 +2587,7 @@
             if (!d3d || !d3d._ws81PbrMaterials) return;
             const rawGp = (texSet && texSet.geoProfile) || {};
             const rLow = String(d3d.realm || 'angband').toLowerCase();
-            const isOutdoors = Number(d3d.lastDepth || 0) <= 0;
+            const isOutdoors = (typeof d3d._isOutdoorsMode === 'boolean') ? d3d._isOutdoorsMode : (Number(d3d.lastDepth || 0) <= 0);
             const outMoss = rLow === 'brogue' ? 0.36 : (rLow === 'frogcomposband' ? 0.22 : (rLow === 'hengband' ? 0.10 : (rLow === 'silq' ? 0.08 : 0.16)));
             const outWet = (rLow === 'brogue' || rLow === 'nethack') ? 0.14 : (rLow === 'hengband' ? 0.03 : 0.08);
             const gp = {

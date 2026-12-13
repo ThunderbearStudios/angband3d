@@ -64,6 +64,9 @@
 
         d3d._fowGpuActive = Boolean(active);
         if (!active || !smoothVis || w <= 0 || h <= 0) {
+            if (Array.isArray(d3d._ws81PbrMaterials)) {
+                for (let i = 0; i < d3d._ws81PbrMaterials.length; i++) syncMaterialUniforms(d3d._ws81PbrMaterials[i], d3d);
+            }
             return true;
         }
 

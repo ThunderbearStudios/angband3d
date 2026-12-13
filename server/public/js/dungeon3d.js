@@ -562,6 +562,21 @@ class Dungeon3D {
             this._levelMemH = 0;
             this._levelMemTotal = 0;
             this._lastFlankSig = '';
+            this._isOutdoorsMode = false;
+            if (typeof window !== 'undefined') {
+                if (window.Dungeon3DOutdoor && typeof window.Dungeon3DOutdoor.clearOutdoorGroup === 'function') {
+                    window.Dungeon3DOutdoor.clearOutdoorGroup(this);
+                }
+                if (window.Dungeon3DFoliage && typeof window.Dungeon3DFoliage.clearFoliage === 'function') {
+                    window.Dungeon3DFoliage.clearFoliage(this);
+                }
+                if (window.Dungeon3DTown && typeof window.Dungeon3DTown.disposeTownArchitecture === 'function') {
+                    window.Dungeon3DTown.disposeTownArchitecture(this);
+                }
+                if (window.Dungeon3DOutdoorProps && typeof window.Dungeon3DOutdoorProps.update === 'function') {
+                    window.Dungeon3DOutdoorProps.update(this, null, 0, 0, false, 1);
+                }
+            }
             if (this._gpuInitialized && typeof this.purgeAllSceneEntities === 'function') {
                 this.purgeAllSceneEntities();
             }
@@ -649,6 +664,15 @@ class Dungeon3D {
         }
         if (window.Dungeon3DRealmKits && typeof window.Dungeon3DRealmKits.dispose === 'function') {
             window.Dungeon3DRealmKits.dispose(this);
+        }
+        if (window.Dungeon3DOutdoor && typeof window.Dungeon3DOutdoor.dispose === 'function') {
+            window.Dungeon3DOutdoor.dispose(this);
+        }
+        if (window.Dungeon3DFoliage && typeof window.Dungeon3DFoliage.dispose === 'function') {
+            window.Dungeon3DFoliage.dispose(this);
+        }
+        if (window.Dungeon3DTown && typeof window.Dungeon3DTown.disposeTownArchitecture === 'function') {
+            window.Dungeon3DTown.disposeTownArchitecture(this);
         }
         // # ROOT-CAUSE: Close ResizeObserver, FoW GPU texture, lazy cageMesh, and pending timer leaks on dispose while protecting _shared* resources
         if (this._stageResizeObserver && typeof this._stageResizeObserver.disconnect === 'function') {
@@ -5331,6 +5355,7 @@ class Dungeon3D {
         }
         const depth = (frame.player && frame.player.depth !== undefined) ? frame.player.depth : 0;
         const outdoors = (depth === 0);
+        this._isOutdoorsMode = Boolean(outdoors);
         if (outdoors && !isMenuDiorama && !this._shopDoorsHydrated && typeof this.ensureShopDoorMaterials === 'function') {
             this.ensureShopDoorMaterials();
         }
@@ -5392,7 +5417,6 @@ class Dungeon3D {
         const starsEnabled = cfg.starrySky !== false;
         const isNightFrame = Boolean(frame.is_night || (frame.player && frame.player.is_night));
         const isDaylight = Boolean(outdoors && !isMenuDiorama && !isNightFrame);
-        this._isOutdoorsMode = Boolean(outdoors);
         this._isDaylightOutdoors = isDaylight;
         if (this._lastOutdoorsFov !== this._isOutdoorsMode && this.camera) {
             this._lastOutdoorsFov = this._isOutdoorsMode;
@@ -5742,13 +5766,19 @@ class Dungeon3D {
             }
         }
 
+        // # ROOT-CAUSE: Always invoke updateOutdoorMap even when outdoors===false so OutdoorTerrainMesh, OutdoorHorizonSkirt, _outdoorActive, and uOutdoorActive uniforms never bleed from Menu Diorama or Town into indoor dungeons.
         const outMod = (typeof window !== 'undefined' && window.Dungeon3DOutdoor) || null;
-        const outdoorActive = Boolean(outdoors && outMod && outMod.updateOutdoorMap(this, map, w, h, outdoors, this.currentBiome));
+        const outdoorActive = Boolean(outMod && typeof outMod.updateOutdoorMap === 'function' && outMod.updateOutdoorMap(this, map, w, h, outdoors, this.currentBiome));
         const isSurfaceTown = outdoors && depth === 0;
         const maxTileDistSq = isSurfaceTown ? 3025 : (outdoors ? 1296 : 784);
         const foliageMod = (typeof window !== 'undefined' && window.Dungeon3DFoliage) || null;
         const foliageActive = Boolean(outdoorActive && foliageMod && foliageMod.updateOutdoorFoliage(this, map, w, h, outdoors, this.currentBiome, px, py, maxTileDistSq));
-        if (!outdoorActive && foliageMod && typeof foliageMod.clearFoliage === 'function') foliageMod.clearFoliage(this);
+        if (!outdoorActive) {
+            if (foliageMod && typeof foliageMod.clearFoliage === 'function') foliageMod.clearFoliage(this);
+            if (typeof window !== 'undefined' && window.Dungeon3DOutdoorProps && typeof window.Dungeon3DOutdoorProps.update === 'function') {
+                window.Dungeon3DOutdoorProps.update(this, map, w, h, false, depth);
+            }
+        }
         const reliefY = outdoorActive ? outMod.sampleReliefY(this, px * this.cellSize, py * this.cellSize) : 0.0;
         this._curReliefY = reliefY;
 
@@ -7358,6 +7388,7 @@ class Dungeon3D {
         updateMesh(this.permWallMesh, permWallCount);
         if (this.upperPermWallMesh) updateMesh(this.upperPermWallMesh, upperPermWallCount);
         updateMesh(this.floorMesh, floorCount);
+        if (this.floorMesh) this.floorMesh.visible = !(outdoors && outdoorActive) && (floorCount > 0);
         updateMesh(this.ceilingMesh, ceilingCount);
         updateMesh(this.doorFrameMesh, doorFrameCount);
         if (this.shopStoneMesh) updateMesh(this.shopStoneMesh, shopStoneCount);

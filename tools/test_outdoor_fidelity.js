@@ -392,7 +392,106 @@ async function run() {
     Foliage.updateWind(d3dWild, 42.5);
     assert.strictEqual(d3dWild._foliageMats.uTime.value, 0.0, 'prefers-reduced-motion: reduce must freeze foliage wind time at 0');
 
-    console.log('[OutdoorFidelity] PASS (sky dome, outdoor terrain, PolyHaven 4 KTX2 sets, town parcelizer & gatehouse, foliage clearance & reduced-motion freeze)');
+    // 6. Outdoor -> Indoor teardown, shader uniform reset & Town re-entry regression guards
+    const transMap = makeSyntheticTownMap(w, h, true);
+    putFeat(transMap, 4, 8, '1c'); // shallow water so _outdoorHasWater === true
+    const makeOutdoorUniMat = () => {
+        const m = new THREE.MeshStandardMaterial({});
+        m.userData.ws81Uniforms = {
+            uOutdoorTex: { value: null },
+            uOutdoorMapInvSpan: { value: new THREE.Vector2(1 / 128, 1 / 128) },
+            uOutdoorActive: { value: 1.0 }
+        };
+        return m;
+    };
+    const matFloor = makeOutdoorUniMat();
+    const matWall = makeOutdoorUniMat();
+    const matWater = new THREE.MeshStandardMaterial({});
+    matWater.userData.outdoorUniforms = { uOutdoorActive: { value: 1.0 } };
+    const matDeepWater = new THREE.MeshStandardMaterial({});
+    matDeepWater.userData.outdoorUniforms = { uOutdoorActive: { value: 1.0 } };
+    const d3dTrans = {
+        scene: new THREE.Scene(),
+        realm: 'nethack',
+        cellSize: 2.0,
+        _isOutdoorsMode: true,
+        lastFrame: { is_town: false },
+        floorTex: new THREE.Texture(),
+        grassTex: new THREE.Texture(),
+        _ws81PbrMaterials: [matFloor, matWall],
+        waterMaterial: matWater,
+        deepWaterMaterial: matDeepWater,
+        waterMesh: new THREE.InstancedMesh(new THREE.BufferGeometry(), matWater, 3),
+        deepWaterMesh: new THREE.InstancedMesh(new THREE.BufferGeometry(), matDeepWater, 3),
+        swampMesh: new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({}), 3)
+    };
+    assert.strictEqual(Outdoor.updateOutdoorMap(d3dTrans, transMap, w, h, true, {}), true);
+    assert.strictEqual(d3dTrans._outdoorGroup.visible, true);
+    assert.strictEqual(d3dTrans._outdoorActive, true);
+    assert.strictEqual(d3dTrans._outdoorHasWater, true);
+    assert.strictEqual(d3dTrans.waterMesh.visible, false, 'Legacy waterMesh must be hidden when outdoor water is active');
+    assert.strictEqual(matFloor.userData.ws81Uniforms.uOutdoorActive.value, 1.0);
+
+    // Transition indoors (e.g. Menu Diorama -> NetHack Dlvl 1 or Town -> Dungeon)
+    d3dTrans._isOutdoorsMode = false;
+    assert.strictEqual(Outdoor.updateOutdoorMap(d3dTrans, transMap, w, h, false, {}), false);
+    assert.strictEqual(d3dTrans._outdoorGroup.visible, false, 'OutdoorWorldGroup MUST be hidden indoors');
+    assert.strictEqual(d3dTrans._outdoorActive, false, '_outdoorActive MUST reset to false indoors');
+    assert.strictEqual(d3dTrans._outdoorHasWater, false, '_outdoorHasWater MUST reset to false indoors');
+    assert.strictEqual(d3dTrans.waterMesh.visible, true, 'Indoor waterMesh must re-enable after outdoor->indoor transition');
+    assert.strictEqual(d3dTrans.deepWaterMesh.visible, true, 'Indoor deepWaterMesh must re-enable after outdoor->indoor transition');
+    assert.strictEqual(d3dTrans.swampMesh.visible, true, 'Indoor swampMesh must re-enable after outdoor->indoor transition');
+    assert.strictEqual(matFloor.userData.ws81Uniforms.uOutdoorActive.value, 0.0, 'floorMaterial uOutdoorActive must reset to 0 indoors');
+    assert.strictEqual(matWall.userData.ws81Uniforms.uOutdoorActive.value, 0.0, 'wallMaterial uOutdoorActive must reset to 0 indoors');
+    assert.strictEqual(matWater.userData.outdoorUniforms.uOutdoorActive.value, 0.0, 'waterMaterial uOutdoorActive must reset to 0 indoors');
+    assert.strictEqual(matDeepWater.userData.outdoorUniforms.uOutdoorActive.value, 0.0, 'deepWaterMaterial uOutdoorActive must reset to 0 indoors');
+
+    // Re-entering same outdoor town hits _outdoorSig cache & preserves _outdoorLayerFlags
+    d3dTrans._isOutdoorsMode = true;
+    assert.strictEqual(Outdoor.updateOutdoorMap(d3dTrans, transMap, w, h, true, {}), true);
+    assert.strictEqual(d3dTrans._outdoorGroup.visible, true);
+    assert.strictEqual(d3dTrans._outdoorActive, true);
+    assert(d3dTrans._outdoorLayerFlags && d3dTrans._outdoorLayerFlags.grass === true, 'Re-entering Town must preserve _outdoorLayerFlags');
+    assert.strictEqual(matFloor.userData.ws81Uniforms.uOutdoorActive.value, 1.0);
+
+    // clearOutdoorGroup removes group and resets flags + uniforms
+    d3dTrans._isOutdoorsMode = false;
+    Outdoor.clearOutdoorGroup(d3dTrans);
+    assert.strictEqual(d3dTrans._outdoorGroup, null);
+    assert.strictEqual(d3dTrans._outdoorActive, false);
+    assert.strictEqual(d3dTrans._outdoorHasWater, false);
+    assert.strictEqual(d3dTrans._outdoorLayerFlags, null);
+    assert.strictEqual(matFloor.userData.ws81Uniforms.uOutdoorActive.value, 0.0);
+
+    // Source-level regression guards on dungeon3d.js
+    assert(!/outdoors\s*&&\s*outMod\s*&&\s*outMod\.updateOutdoorMap/.test(d3dSrc), 'dungeon3d.js must NOT short-circuit updateOutdoorMap behind outdoors &&');
+    const idxOutMode = d3dSrc.indexOf('this._isOutdoorsMode = Boolean(outdoors);');
+    const idxApplyEnv = d3dSrc.indexOf('this.applyEnvironmentTextures(outdoors, biome, this.realm, depth, levelSeed);');
+    assert(idxOutMode > 0 && idxApplyEnv > idxOutMode, '_isOutdoorsMode must be updated BEFORE applyEnvironmentTextures');
+    assert(d3dSrc.includes('Dungeon3DOutdoor.clearOutdoorGroup(this)'), 'resetSessionState must clear OutdoorWorldGroup');
+    assert(d3dSrc.includes('this.floorMesh.visible = !(outdoors && outdoorActive) && (floorCount > 0)'), 'dungeon3d.js must explicitly update floorMesh.visible');
+
+    // 7. FoW indoor -> outdoor uniform sync (uFowEnabled transitions 1.0 -> 0.0 immediately when active=false)
+    const fowThree = Object.assign({}, THREE, { RedFormat: 1028, UnsignedByteType: 1009, NearestFilter: 1003 });
+    const fowCtx = {
+        window: { THREE: fowThree },
+        self: null, globalThis: null, module: { exports: {} },
+        THREE: fowThree, Uint8Array, Math, console
+    };
+    fowCtx.self = fowCtx.window; fowCtx.globalThis = fowCtx.window;
+    vm.runInNewContext(readRel('server/public/js/dungeon3d-fow-tex.js'), fowCtx);
+    const FowTex = fowCtx.window.Dungeon3DFowTex;
+    const fowMat = new THREE.MeshStandardMaterial({});
+    const fowD3d = { cellSize: 2.0, _ws81PbrMaterials: [fowMat] };
+    fowMat.userData.ws81Uniforms = FowTex.createUniforms(fowD3d);
+    const smoothVis = new Float32Array(12);
+    smoothVis.fill(1.0);
+    FowTex.syncFromSmooth(fowD3d, smoothVis, 4, 3, true);
+    assert.strictEqual(fowMat.userData.ws81Uniforms.uFowEnabled.value, 1.0, 'uFowEnabled must be 1.0 indoors');
+    FowTex.syncFromSmooth(fowD3d, smoothVis, 4, 3, false);
+    assert.strictEqual(fowMat.userData.ws81Uniforms.uFowEnabled.value, 0.0, 'uFowEnabled must drop to 0.0 immediately when switching outdoors');
+
+    console.log('[OutdoorFidelity] PASS (sky dome, outdoor terrain, PolyHaven 4 KTX2 sets, town parcelizer & gatehouse, foliage clearance & reduced-motion freeze, outdoor->indoor teardown)');
 }
 
 run().catch((err) => { console.error(err); process.exit(1); });

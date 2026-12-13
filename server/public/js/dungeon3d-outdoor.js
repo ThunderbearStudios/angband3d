@@ -82,7 +82,7 @@
         if (u.uOutdoorMapInvSpan && d3d._outdoorW && d3d._outdoorH && d3d._outdoorCs) {
             u.uOutdoorMapInvSpan.value.set(1.0 / Math.max(1.0, d3d._outdoorW * d3d._outdoorCs), 1.0 / Math.max(1.0, d3d._outdoorH * d3d._outdoorCs));
         }
-        if (u.uOutdoorActive) u.uOutdoorActive.value = d3d._isOutdoorsMode ? 1.0 : 0.0;
+        if (u.uOutdoorActive) u.uOutdoorActive.value = (d3d._isOutdoorsMode && d3d._outdoorActive !== false) ? 1.0 : 0.0;
         if (u.uOutdoorSunDir && d3d.sunLight && d3d.sunLight.target) {
             u.uOutdoorSunDir.value.subVectors(d3d.sunLight.position, d3d.sunLight.target.position).normalize();
         }
@@ -1173,10 +1173,24 @@
         return mesh;
     }
 
+    function syncWorldOutdoorUniforms(d3d) {
+        if (!d3d) return;
+        if (Array.isArray(d3d._ws81PbrMaterials)) {
+            for (let i = 0; i < d3d._ws81PbrMaterials.length; i++) {
+                syncMaterialUniforms(d3d._ws81PbrMaterials[i], d3d);
+            }
+        }
+        if (d3d.waterMaterial) syncMaterialUniforms(d3d.waterMaterial, d3d);
+        if (d3d.deepWaterMaterial) syncMaterialUniforms(d3d.deepWaterMaterial, d3d);
+    }
+
     function clearOutdoorGroup(d3d) {
         if (d3d) {
+            d3d._outdoorActive = false;
             d3d._outdoorHasWater = false;
+            d3d._outdoorLayerFlags = null;
             syncLegacyWaterVisibility(d3d);
+            syncWorldOutdoorUniforms(d3d);
         }
         if (!d3d || !d3d._outdoorGroup) return;
         const grp = d3d._outdoorGroup;
@@ -1199,6 +1213,7 @@
             d3d._outdoorActive = false;
             d3d._outdoorHasWater = false;
             syncLegacyWaterVisibility(d3d);
+            syncWorldOutdoorUniforms(d3d);
             return false;
         }
         d3d._outdoorActive = true;
@@ -1221,6 +1236,7 @@
             return true;
         }
         clearOutdoorGroup(d3d);
+        d3d._outdoorActive = true;
 
         const field = computeFieldAndTex(d3d, map, w, h, cs);
         if (d3d._outdoorLayerFlags && (d3d._outdoorLayerFlags.grass || d3d._outdoorLayerFlags.dirt)) {
@@ -1317,13 +1333,7 @@
             if (nullTransition) tm.needsUpdate = true;
             syncMaterialUniforms(tm, d3d);
         }
-        if (Array.isArray(d3d._ws81PbrMaterials)) {
-            for (let i = 0; i < d3d._ws81PbrMaterials.length; i++) {
-                syncMaterialUniforms(d3d._ws81PbrMaterials[i], d3d);
-            }
-        }
-        if (d3d.waterMaterial) syncMaterialUniforms(d3d.waterMaterial, d3d);
-        if (d3d.deepWaterMaterial) syncMaterialUniforms(d3d.deepWaterMaterial, d3d);
+        syncWorldOutdoorUniforms(d3d);
     }
 
     function getArchWallUniformDecls() {
@@ -1439,6 +1449,7 @@
 
     function dispose(d3d) {
         clearOutdoorGroup(d3d);
+        d3d._outdoorActive = true;
         if (d3d && d3d._outdoorDataTex) {
             d3d._outdoorDataTex.dispose();
             d3d._outdoorDataTex = null;
