@@ -7,11 +7,11 @@
 [![Engines: 9 Authoritative Realms](https://img.shields.io/badge/Engines-Angband_•_Sil--Q_•_FCB_•_Hengband_•_NetHack_•_DCSS_•_Brogue_•_Rogue_•_RYOD-darkgreen.svg)](#-nine-legendary-realms-one-unified-experience)
 [![Web Client: Three.js PBR](https://img.shields.io/badge/Web_Client-Three.js_WebGL_PBR_&_PWA-orange.svg)](server/public)
 [![Audio: 58-Track Jukebox & Foley](https://img.shields.io/badge/Audio-58--Track_Jukebox_&_101_Foley_SFX-blueviolet.svg)](server/public/assets/audio)
-[![Tests: 61/61 Fast + 11/11 Smoke + 24/24 Server](https://img.shields.io/badge/Automated_Gates-All_Passing-brightgreen.svg)](tools)
+[![Tests: 69/69 Fast + 11/11 Smoke + 24/24 Server](https://img.shields.io/badge/Automated_Gates-All_Passing-brightgreen.svg)](tools)
 
 ---
 
-> ### 🌟 Official Live Links & Instant Play (`v13.3.4`)
+> ### 🌟 Official Live Links & Instant Play (`v14.4.0`)
 > - ⚔ **Play Now in Browser**: **[https://yasd3d.com](https://yasd3d.com)** *(Instant 60 FPS Three.js `r187` 3D roguelike across Desktop, iOS & Android — zero install or 1-click PWA install)*
 > - 📖 **System Architecture & Wire Protocol**: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** *(C/C++, Sil-Q WASM & Universal Cartridge bridge specification, Protocol v1.3 dirty-row deltas & automated test matrix)*
 > - 🏛 **Official Studio & Architecture Overview**: **[https://thunderbearstudios.dev](https://thunderbearstudios.dev)** *(Thunderbear Studios frameworks & ResonantOVH + Cloudflare Edge proving ground)*
@@ -26,7 +26,7 @@ Classic turn-based roguelikes represent some of the most mathematically deep, ta
 
 Rather than rewriting the game, YASD 3D runs **nine authoritative roguelike realms** (`Vanilla Angband 4.2.6`, `Sil-Q 1.5.0`, `FrogComposBand 7.1.1`, `Hengband 3.0.1`, `NetHack 3.6.7`, `Dungeon Crawl Stone Soup`, `Brogue CE`, `Classic Rogue 5.4`, and **Roll Your Own Dungeon (`RYOD`)**) through a unified headless JSON wire protocol (`main-bridge.c` and `UniversalCartridge`). Every combat roll, saving throw, item generation curve, hunger clock tick, stealth check, and monster AI decision runs authoritative backend rules, while our responsive Three.js WebGL / PWA client acts purely as a high-craft 60 FPS presentation layer.
 
-The result is a breathtaking first-person dungeon crawl with real-time camera look, 9-realm PBR biomes, seamless grid-free stone floors, photogrammetry 3D mineral veins (`marble_cliff_01/02`), clutter-free walkable dungeon tiles, dual-scrolling water and magma shaders, a 59+ model 100% 3rd-party sculpted & rigged 3D bestiary (`5,174` mapped entries across all 9 realms, zero procedural monsters), an interactive 58-track Multi-Realm Adaptive Jukebox & Contextual Music Director (`CC0`/`CC-BY` OpenGameArt + Hengband BGM), vertex-verified broad-face 1st-person steel weaponry (`wooden_handle_saber`, `antique_katana_01`, coiled braided leather bullwhips & forward-facing axes), flush 3D storefront fascia plaques with always-readable floating store text, a **2-Step Full-Viewport 9-Realm Main Menu**, a **6-Card Hybrid Roll-or-Pick RYOD Tabletop Forge**, and a **9-Realm Voiced Living Chronicle** with the *Enceladus* Dungeon Master / Lorekeeper persona.
+The result is a breathtaking first-person dungeon crawl with real-time camera look, 9-realm PBR biomes, seamless grid-free stone floors, photogrammetry 3D mineral veins (`marble_cliff_01/02`), clutter-free walkable dungeon tiles, warm lantern & cool blue-rim hero lighting, dual-scrolling water and magma shaders, an expanded 100% 3rd-party sculpted & rigged 3D bestiary (`5,174` mapped entries across all 9 realms + 23 new/remastered v14.4 Meshopt creatures, heroes, kits & props), an interactive 58-track Multi-Realm Adaptive Jukebox & Contextual Music Director (`CC0`/`CC-BY` OpenGameArt + Hengband BGM), a PoE-style **Character Sanctum** with **Live 3D Equipped Hero Paperdoll Studio** (`sanctum-paperdoll.js`), an **In-3D Merchant Sanctum** (`sanctum-merchant.js`), vertex-verified broad-face 1st-person steel weaponry (`wooden_handle_saber`, `antique_katana_01`, coiled braided leather bullwhips & forward-facing axes), flush 3D storefront fascia plaques with always-readable floating store text, a **2-Step Full-Viewport 9-Realm Main Menu**, a **6-Card Hybrid Roll-or-Pick RYOD Tabletop Forge**, and a **9-Realm Voiced Living Chronicle** with the *Enceladus* Dungeon Master / Lorekeeper persona.
 
 ---
 
@@ -56,12 +56,13 @@ In traditional 2D roguelikes, turning your head is inseparable from taking a ste
 
 ---
 
-### 3. 🖥️ Dual-Reality Mode: Seamless 3D, Diegetic Grimoire Deck & Illuminated Vellum Terminal
-Transition seamlessly between modern 3D immersion and nostalgic terminal play with a single keystroke (`Tab`) or screen tap:
+### 3. 🖥️ Dual-Reality Mode: PoE Character Sanctum, Live 3D Paperdoll, In-3D Merchant & Classic CRT
+Transition seamlessly between modern 3D immersion and nostalgic terminal play with a single keystroke (`Tab` / `Alt+T`) or screen tap:
 
-* **Instant Zero-Turn View Toggling**: Press `Tab` at any millisecond to switch between the 3D first-person perspective and an illuminated 80×24 obsidian-vellum terminal canvas with gilded selection highlights and smooth `grimoireUnfurl` transitions.
-* **Diegetic Dark-Fantasy Grimoire & Armory Deck (`grimoire-deck.js`)**: Opening inventory (`i`), equipment (`e`), stores, or Sil-Q ability/smithing (`Tab` / `0`) unfurls an interactive **Grimoire & Armory Deck** featuring rarity-bordered item cards, Pack/Equipped/Quiver tabs, Sil-Q 7-Pillar Ability Tapestry & Anvil Forge controls, and a 1-click **Classic / Hybrid** mode toggle.
-* **Multi-Column Variant Menu Hit-Testing & Passive Verb Routing**: Click any option across multi-column character birth tables, Sil-Q ability grids, Hengband `C` page 2, or FrogComposBand power menus (`extractRowRegions`), with automatic `['Escape', verb, slotKey]` routing when invoking action verbs from Vanilla Angband's passive inventory lists.
+* **PoE Character Sanctum & Live 3D Equipped Paperdoll Studio (`sanctum-ui.js`, `sanctum-paperdoll.js`, lazy-loaded)**: Opening gear (`i`/`e`) or commands (`Ctrl+K`) opens the scotopic obsidian-and-brass **Character Sanctum** featuring 12 PoE equipment sockets framing a live orbitable **3D Hero Paperdoll** rendered in the active WebGLRenderer via single-pass `setScissor()` viewport cutout (with dynamic weapon, lantern torchlight, helm, cloak, pack, armor finish, and orbiting ring/amulet gems), alongside Pack/Quiver/Floor search & stat compare badges, `1–4` quickbar binding, 9-realm Spells, and the Unified Command Grid.
+* **In-3D Merchant & Home Sanctum (`sanctum-merchant.js`)**: Visiting any town shop or Home stash opens a dual-pane Stock vs. Pack exchange with live affordability highlights, equip-delta comparison badges, and canonical engine key routing (`Buy`/`Sell`/`Inspect`/`Exit`).
+* **Instant Zero-Turn Classic CRT Switchability**: Press `Tab` (inside any Sanctum) or `Alt+T` / `Shift+Tab` anywhere in 3D to switch to the classic 80×24 CRT terminal canvas with zero engine state loss—or choose **Classic 80x24 CRT Menus** persistently in Settings.
+* **Diegetic Dark-Fantasy Grimoire & Multi-Column Menu Routing (`grimoire-deck.js`, `prompt-mirror.js`)**: Sil-Q 7-Pillar Ability Tapestry & Anvil Forge (`0`), selective 3D `PromptMirror` overlays, multi-column table hit-testing (`extractRowRegions`), and automatic `['Escape', verb, slotKey]` routing preserve full 9-realm fidelity.
 * **Intelligent Auto-Routing (`needsTerminal`)**: The client automatically presents the terminal canvas during intricate multi-step interactions—such as rolling character birth attributes, inspecting your full equipment sheet (`e`), or bartering with shopkeepers in town—then drops you right back into first-person 3D the moment you return to the dungeon floor.
 * **3D Directional Targeting**: When aiming wands, staves, bows, or ball spells, Angband 3D keeps you in first-person 3D with a contextual targeting prompt. Aim with relative arrow keys, press `t` to snap to the nearest visible threat, and loose your missile with full line-of-sight clarity.
 

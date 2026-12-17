@@ -143,8 +143,11 @@ The 8 classic Realm Collector Cards deliberately use authentic open-source engin
 
 ---
 
-## 6. Free Bestiary 3D Models (v14.3 Visual Enrichment)
+## 6. Free Bestiary 3D Models (v14.3–v14.4 Visual & Bestiary Enrichment)
 
 - **`clockwork_owl.glb`** (Meshy-7 Community Free CC0 `downloads.unlimited` preview): Licensed `CC0 1.0 Public Domain`.
 - **`demon_skull.glb`** (`MESHY_GLB` MIT Archive — `20-12-2025`): Licensed `MIT` (`https://github.com`).
 - **`balrog.glb`, `minotaur.glb`** (`MESHY_GLB` MIT Archive / Bestiary PBR): Licensed `MIT` / `CC0 1.0`.
+- **v14.4.0 Bestiary, Hero Archetype, Kit & Item Overhaul (23 Float32 Meshopt GLBs — Blender 5.3 Pipeline)**:
+  - **Custom-Commissioned Hero & Bestiary Archetypes (Meshy Rigged 5-Clip + Community CC0/CC-BY)**: `dwarf.glb`, `sorceress.glb`, `mummy.glb`, `ogre.glb` (remastered rigged 5-clip), `skeleton_knight.glb` (remastered rigged 5-clip), `archangel.glb`, `lich_king.glb`, `vampire_lord.glb`, `dark_elf_warrior.glb`, `samurai_red_mask.glb`, `gargoyle.glb`, `siren_banshee.glb`, `mimic_chest.glb`.
+  - **Architectural Kits & Hero Equipment Props (CC0 / CC-BY 4.0)**: `corridor_arch.glb`, `torii_arch.glb`, `market_stall.glb`, `stone_altar.glb`, `stone_fountain.glb`, `sengoku_stone_lantern.glb`, `adventurer_pack.glb`, `crown_royal.glb`, `ring_signet.glb`, `spellbook_grimoire.glb`.

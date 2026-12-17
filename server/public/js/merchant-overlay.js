@@ -56,6 +56,9 @@
 
     function sync(frame) {
         if (!isEnabled()) return null;
+        if (root && root.SanctumUI && typeof root.SanctumUI.isOpen === 'function' && root.SanctumUI.isOpen()) {
+            root.SanctumUI.refresh(frame);
+        }
         const el = ensureEl();
         if (!el) return null;
         const sc = root && root.ScreenContext;
@@ -63,16 +66,30 @@
             frame && frame.phase === 'play' && (
                 frame.store || frame.inStore ||
                 (frame.ui && frame.ui.prompt && frame.ui.prompt.kind === 'store') ||
-                (sc && typeof sc.classify === 'function' && sc.classify(frame) && sc.classify(frame).kind === 'store')
+                (sc && typeof sc.classify === 'function' && sc.classify(frame) && sc.classify(frame).mode === 'store')
             )
         );
         if (!isStore) {
             _dismissedSig = '';
+            if (root && root.SanctumMerchant && typeof root.SanctumMerchant.hide === 'function') root.SanctumMerchant.hide();
             if (_lastSig !== 'hidden') {
                 _lastSig = 'hidden';
                 el.style.display = 'none';
             }
             return null;
+        }
+        const sanctumOn = !root || !root.YASD_FLAGS || root.YASD_FLAGS.SANCTUM_UI_V1 !== false;
+        if (sanctumOn && root && root.SanctumMerchant && typeof root.SanctumMerchant.sync === 'function') {
+            el.style.display = 'none';
+            _lastSig = 'delegated';
+            return root.SanctumMerchant.sync(frame);
+        }
+        if (sanctumOn && root && typeof root.__ensureSanctumUI === 'function' && !root._sanctumUiLoading) {
+            root._sanctumUiLoading = true;
+            root.__ensureSanctumUI().then(() => {
+                root._sanctumUiLoading = false;
+                if (root.SanctumMerchant && typeof root.SanctumMerchant.sync === 'function') root.SanctumMerchant.sync(frame);
+            }).catch(() => { root._sanctumUiLoading = false; });
         }
         const parsed = parseEntries(frame);
         const sig = parsed.title + '|' + parsed.entries.map(e => e.key + ':' + e.label).join('|');
@@ -97,7 +114,7 @@
         const crtBtn = document.createElement('button');
         crtBtn.type = 'button';
         crtBtn.className = 'w6-merchant-crt-btn';
-        crtBtn.textContent = '⌨ CRT';
+        crtBtn.textContent = 'Classic CRT [Tab]';
         crtBtn.title = 'Switch directly to Classic Terminal view';
         crtBtn.addEventListener('click', () => {
             _dismissedSig = sig;

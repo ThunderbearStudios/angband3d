@@ -75,18 +75,19 @@
         item_rod: '/assets/models/items/rod.glb',
         item_staff: '/assets/models/items/staff.glb',
         item_staff_branch: '/assets/models/items/staff.glb',
-        item_book: '/assets/polyhaven/models/decorative_book_set_01/decorative_book_set_01.gltf',
+        item_book: '/assets/models/items/spellbook_grimoire.glb',
         item_shield_wicker: '/assets/models/items/shield_wooden.glb',
         item_shield_leather: '/assets/models/items/shield_wooden.glb',
         item_shield_metal: '/assets/polyhaven/models/kite_shield/kite_shield.gltf',
         item_arrow: '/assets/models/items/steel_arrow.glb',
         item_talisman: '/assets/models/items/phoenix_talisman.glb',
         item_chainmail: '/assets/models/items/chain_mail.glb',
-        item_crown: '/assets/models/items/helm_of_brilliance.glb',
-        item_ring: '/assets/models/items/helm_of_brilliance.glb',
+        item_crown: '/assets/models/items/crown_royal.glb',
+        item_ring: '/assets/models/items/ring_signet.glb',
+        item_backpack: '/assets/models/items/adventurer_pack.glb',
         item_gold: '/assets/models/items/coin_pile_spill.glb',
         item_mushroom: '/assets/models/monsters/bestiary/mushroom_cluster.glb',
-        ph_book: '/assets/polyhaven/models/decorative_book_set_01/decorative_book_set_01.gltf',
+        ph_book: '/assets/models/items/spellbook_grimoire.glb',
         ph_crystal: '/assets/models/items/crystal_cluster_pbr.glb',
         ph_boulder: '/assets/polyhaven/models/moon_rock_02/moon_rock_02.gltf',
         ph_statue_item: '/assets/polyhaven/models/gothic_statue/gothic_statue.gltf',
@@ -637,7 +638,10 @@
         if (/\b(iron chest|steel chest|jeweled chest|jewelled chest|small chest|large chest|metal chest|strongbox|safe|iron box)\b/i.test(lower)) {
             return { floorKey: 'item_chest_metal', heldKey: 'item_chest_metal', category: 'chest', subType: 'chest_metal' };
         }
-        if (/\b(chest|coffer|box|crate|trunk|ice box|sack|bag|oilskin sack|bag of holding)\b/i.test(lower)) {
+        if (/\b(backpack|knapsack|rucksack|oilskin sack|bag of holding)\b/i.test(lower)) {
+            return { floorKey: 'item_backpack', heldKey: 'item_backpack', category: 'container', subType: 'backpack' };
+        }
+        if (/\b(chest|coffer|box|crate|trunk|ice box|sack|bag)\b/i.test(lower)) {
             return { floorKey: 'ph_chest', heldKey: 'ph_chest', category: 'chest', subType: 'chest' };
         }
         if (/\b(waybread|lembas|wafer|cram)\b/i.test(lower)) {

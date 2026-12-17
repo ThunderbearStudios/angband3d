@@ -2071,7 +2071,7 @@
         emitWallMasonryTrim(d3d, map, w, h, x, y, wx, wz, depth, bevels, wallShade, setCol, counts) {
             if (!d3d || !d3d.wallPlinthMesh || !d3d.wallCorniceMesh) return;
             const geoProf = d3d._currentGeoProfile;
-            if (geoProf && geoProf.isCavern) return;
+            const isCavern = Boolean(geoProf && geoProf.isCavern);
             // Face definitions: +Z(South), -Z(North), +X(East), -X(West) with left/right corner bevel indices
             const cardinals = [
                 { dx: 0, dy: 1, yaw: 0, bL: bevels[3], bR: bevels[2] },
@@ -2104,7 +2104,7 @@
                     setCol(d3d.wallPlinthMesh, counts.plinth, wallShade);
                     counts.plinth++;
                 }
-                if (counts.cornice < 2560) {
+                if (!isCavern && counts.cornice < 2560) {
                     const nCeil = d3d._evalIndoorCeilH(map, w, h, nx, ny, depth) || d3d.wallHeight;
                     dummy.position.set(wx + ox, nCeil, wz + oz);
                     dummy.rotation.set(0, c.yaw, 0);
@@ -2415,6 +2415,8 @@
                     '#ifdef YASD_IS_WALL',
                     '    float wallMicro = sin(vWorldPos.x * 26.0 + vWorldPos.y * 19.0) * cos(vWorldPos.z * 23.0 - vWorldPos.y * 17.0) * 0.025;',
                     '    antiTileTone += (yasdNoiseDetail - 0.5) * 0.08 + wallMicro;',
+                    '    float baseGrime = 1.0 - smoothstep(0.08, 0.62, vWorldPos.y + (yasdNoiseMacro - 0.5) * 0.14);',
+                    '    antiTileTone *= mix(1.0, 0.72 + 0.14 * yasdNoiseDetail, baseGrime);',
                     '#endif',
                     'diffuseColor.rgb *= antiTileTone * yasdPomShadow;',
                     FowTex ? FowTex.getColorApplyGlsl() : ''
@@ -2593,9 +2595,9 @@
             const gp = {
                 isCavern: Boolean(rawGp.isCavern),
                 fixtureArchetype: String(rawGp.fixtureArchetype || 'iron_cresset'),
-                wetness: isOutdoors ? outWet : (Number.isFinite(rawGp.wetness) ? rawGp.wetness : 0.0),
+                wetness: isOutdoors ? outWet : Math.max(0.14, Number.isFinite(rawGp.wetness) ? rawGp.wetness : 0.14),
                 waterlineH: isOutdoors ? 0.42 : (Number.isFinite(rawGp.waterlineH) ? rawGp.waterlineH : 0.55),
-                mossStrength: isOutdoors ? outMoss : (Number.isFinite(rawGp.mossStrength) ? rawGp.mossStrength : 0.0),
+                mossStrength: isOutdoors ? outMoss : Math.max(0.08, Number.isFinite(rawGp.mossStrength) ? rawGp.mossStrength : 0.08),
                 mossColor: rawGp.mossColor !== undefined ? rawGp.mossColor : 0x2e5829,
                 veinStrength: (isOutdoors && rLow === 'silq') ? 0.28 : (Number.isFinite(rawGp.veinStrength) ? rawGp.veinStrength : 0.0),
                 veinColor: (isOutdoors && rLow === 'silq') ? 0x94d8f8 : (rawGp.veinColor !== undefined ? rawGp.veinColor : 0xa68b5b),
@@ -3783,6 +3785,11 @@
                 { url: '/assets/models/props/BookStand.gltf', targetH: 0.92, color: 0x8c6239 },
                 { url: '/assets/models/props/WeaponStand.gltf', targetH: 1.05, color: 0x7c8594 }
             ];
+            const d3dRealm = String(d3d.realm || '').toLowerCase();
+            const d3dBiome = String((d3d.currentBiome && d3d.currentBiome.id) || '').toLowerCase();
+            if (d3dRealm === 'hengband' || d3dBiome.includes('sengoku') || d3dBiome.includes('eastern')) {
+                specs.push({ url: '/assets/models/kits/fixtures/sengoku_stone_lantern.glb', targetH: 1.35, color: 0x9ca3af });
+            }
             const loader = (typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
             if (!loader || typeof loader.load !== 'function') return;
 
@@ -3969,6 +3976,7 @@
                 }
                 d3d._setDressingBatchedCount = 0;
                 if (instList) for (const m of instList) if (m) m.count = 0;
+                if (d3d._corridorArchMesh) { d3d._corridorArchMesh.count = 0; d3d._corridorArchMesh.visible = false; }
             };
             const isBlind = Boolean(typeof d3d.isPlayerBlind === 'function' && d3d.isPlayerBlind(d3d.lastFrame && d3d.lastFrame.player));
             if (outdoors || !map || !depth || depth <= 0 || isBlind) {
@@ -3976,6 +3984,7 @@
                 d3d._lastSetDressingSig = isBlind ? 'blind' : 'outdoors';
                 return;
             }
+            this.syncCorridorArches(d3d, map, w, h, minX, maxX, minY, maxY, px, py, depth, outdoors);
             if ((!Array.isArray(batches) || !batches.length) && !batchState && (!instList || !instList.length)) {
                 if (!d3d._setDressingInitStarted) this.initDungeonSetDressing(d3d);
                 return;
@@ -3991,9 +4000,9 @@
                     const tFlag = d3d.getFlagAt(map, x, y);
                     if ((tFlag & 0x3) === 0) continue;
                     const hsh = (((x * 73856093) ^ (y * 19349663) ^ ((depth || 1) * 83492791)) >>> 0);
-                    if ((hsh % 11) !== 0) continue;
-                    const { feat, isGlow } = this._getEffectiveFeatAndGlyph(d3d, map, w, h, x, y, false);
-                    if (feat !== 1 || !isGlow) continue;
+                    if ((hsh % 7) !== 0) continue;
+                    const { feat } = this._getEffectiveFeatAndGlyph(d3d, map, w, h, x, y, false);
+                    if (feat !== 1) continue;
                     const isRoom = (d3d._levelRoomCeilCache && d3d._levelMemW === w)
                         ? (d3d._levelRoomCeilCache[y * w + x] >= 4.0)
                         : (((tFlag >> 2) & 0x3) === 2);
@@ -4057,6 +4066,87 @@
                     instList[i].instanceMatrix.needsUpdate = true;
                 }
             }
+        },
+
+        syncCorridorArches(d3d, map, w, h, minX, maxX, minY, maxY, px, py, depth, outdoors) {
+            if (!d3d || !d3d.dummy || !d3d.scene || !d3d.wallMaterial || typeof d3d.getFeatAt !== 'function') return;
+            if (outdoors || !map || !depth || depth <= 0) {
+                if (d3d._corridorArchMesh) { d3d._corridorArchMesh.count = 0; d3d._corridorArchMesh.visible = false; }
+                return;
+            }
+            if (!d3d._corridorArchMesh && !d3d._corridorArchPromise) {
+                const loader = (typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
+                const Kits = (typeof root !== 'undefined' && root.Dungeon3DRealmKits) || null;
+                if (loader && typeof loader.load === 'function' && Kits && typeof Kits.extractMergedGeometry === 'function' && typeof THREE !== 'undefined') {
+                    d3d._corridorArchPromise = new Promise((resolve) => {
+                        const u = (typeof window !== 'undefined' && typeof window.__assetUrl === 'function')
+                            ? window.__assetUrl('/assets/models/kits/iron_gothic/corridor_arch.glb')
+                            : '/assets/models/kits/iron_gothic/corridor_arch.glb';
+                        loader.load(u, (gltf) => {
+                            const geo = Kits.extractMergedGeometry(gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0])));
+                            if (!geo || !d3d.scene) { resolve(null); return; }
+                            if (typeof d3d._safeWallAttrs === 'function') d3d._safeWallAttrs(geo);
+                            geo._sharedGeometry = true;
+                            const inst = new THREE.InstancedMesh(geo, d3d.wallMaterial, 48);
+                            inst.name = 'DungeonCorridorArches';
+                            inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+                            inst.frustumCulled = false;
+                            inst.count = 0;
+                            inst.visible = false;
+                            d3d.scene.add(inst);
+                            d3d._corridorArchMesh = inst;
+                            if (d3d.lastFrame && d3d.lastFrame.map && d3d.lastDepth > 0) {
+                                const mw = d3d.lastFrame.map.width || 66;
+                                const mh = d3d.lastFrame.map.height || 44;
+                                const gx = d3d.playerGridX || 0, gy = d3d.playerGridY || 0;
+                                this.syncCorridorArches(d3d, d3d.lastFrame.map, mw, mh, Math.max(0, gx - 24), Math.min(mw - 1, gx + 24), Math.max(0, gy - 24), Math.min(mh - 1, gy + 24), gx, gy, d3d.lastDepth, false);
+                            }
+                            if (d3d.renderGovernor && typeof d3d.renderGovernor.wake === 'function') d3d.renderGovernor.wake(180);
+                            resolve(inst);
+                        }, undefined, () => resolve(null));
+                    });
+                }
+            }
+            const archMesh = d3d._corridorArchMesh;
+            if (!archMesh) return;
+            const cs = d3d.cellSize || 2.0;
+            let count = 0;
+            for (let y = Math.max(1, minY); y <= Math.min(h - 2, maxY) && count < 48; y++) {
+                for (let x = Math.max(1, minX); x <= Math.min(w - 2, maxX) && count < 48; x++) {
+                    if (Math.abs(x - px) <= 1 && Math.abs(y - py) <= 1) continue;
+                    if (((x + y) % 4) !== 0) continue;
+                    if ((d3d.getFlagAt(map, x, y) & 0x3) === 0) continue;
+                    const { feat } = this._getEffectiveFeatAndGlyph(d3d, map, w, h, x, y, false);
+                    if (feat !== 1 || this.isDoorwayTile(d3d, map, w, h, x, y, false)) continue;
+                    const isRoom = (d3d._levelRoomCeilCache && d3d._levelMemW === w)
+                        ? (d3d._levelRoomCeilCache[y * w + x] >= 4.0)
+                        : (((d3d.getFlagAt(map, x, y) >> 2) & 0x3) === 2);
+                    if (isRoom) continue;
+                    const sW = this.isSolidWallJoin(d3d, map, w, h, x - 1, y, false);
+                    const sE = this.isSolidWallJoin(d3d, map, w, h, x + 1, y, false);
+                    const sN = this.isSolidWallJoin(d3d, map, w, h, x, y - 1, false);
+                    const sS = this.isSolidWallJoin(d3d, map, w, h, x, y + 1, false);
+                    let yaw = null;
+                    if (sW && sE && !sN && !sS && !this.isDoorwayTile(d3d, map, w, h, x, y - 1, false) && !this.isDoorwayTile(d3d, map, w, h, x, y + 1, false)) yaw = 0;
+                    else if (sN && sS && !sW && !sE && !this.isDoorwayTile(d3d, map, w, h, x - 1, y, false) && !this.isDoorwayTile(d3d, map, w, h, x + 1, y, false)) yaw = Math.PI * 0.5;
+                    if (yaw === null) continue;
+                    d3d.dummy.position.set(x * cs, 0, y * cs);
+                    d3d.dummy.rotation.set(0, yaw, 0);
+                    d3d.dummy.scale.set(1.04, 1.0, 1.04);
+                    d3d.dummy.updateMatrix();
+                    archMesh.setMatrixAt(count, d3d.dummy.matrix);
+                    if (typeof archMesh.setColorAt === 'function' && d3d.tempColor) {
+                        d3d.tempColor.setRGB(0.86, 0.85, 0.82);
+                        archMesh.setColorAt(count, d3d.tempColor);
+                    }
+                    count++;
+                }
+            }
+            d3d.dummy.scale.set(1, 1, 1);
+            archMesh.count = count;
+            archMesh.visible = count > 0;
+            archMesh.instanceMatrix.needsUpdate = true;
+            if (archMesh.instanceColor) archMesh.instanceColor.needsUpdate = true;
         },
 
         augmentOozeTemplate(d3d, wrapper) {

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import bpy
+import bmesh
 import numpy as np
 from mathutils import Euler, Matrix, Vector
 
@@ -313,6 +314,10 @@ def _merge_extra_animations(specs: list[str]) -> None:
     arm.animation_data_create()
     if arm.animation_data.action is not None:
         arm.animation_data.action = None
+    for tr in list(arm.animation_data.nla_tracks):
+        arm.animation_data.nla_tracks.remove(tr)
+    for a in list(bpy.data.actions):
+        bpy.data.actions.remove(a)
 
     for spec in specs:
         if "=" not in spec:
@@ -322,12 +327,20 @@ def _merge_extra_animations(specs: list[str]) -> None:
         anim_path = Path(path_str.strip()).resolve()
         before_objs = set(bpy.data.objects)
         before_actions = set(bpy.data.actions)
+        before_mats = set(bpy.data.materials)
+        before_images = set(bpy.data.images)
         _import_asset(anim_path)
         new_objs = [o for o in bpy.data.objects if o not in before_objs]
         new_actions = [a for a in bpy.data.actions if a not in before_actions]
+        new_mats = [m for m in bpy.data.materials if m not in before_mats]
+        new_images = [i for i in bpy.data.images if i not in before_images]
         new_arm = next((o for o in new_objs if o.type == "ARMATURE" and o.animation_data and o.animation_data.action), None)
         src_act = new_arm.animation_data.action if new_arm is not None else (new_actions[0] if new_actions else None)
         if src_act is not None:
+            for existing in list(bpy.data.actions):
+                if existing.name == clip_name:
+                    existing.name = f"__stale_{clip_name}_{existing.as_pointer()}"
+            src_act.name = f"__tmp_src_{clip_name}"
             act = src_act.copy()
             act.name = clip_name
             act.use_fake_user = True
@@ -341,6 +354,12 @@ def _merge_extra_animations(specs: list[str]) -> None:
         for a in new_actions:
             if a.users == 0:
                 bpy.data.actions.remove(a)
+        for m in new_mats:
+            if m.users == 0:
+                bpy.data.materials.remove(m)
+        for im in new_images:
+            if im.users == 0:
+                bpy.data.images.remove(im)
     bpy.context.view_layer.update()
 
 
@@ -369,18 +388,26 @@ def _compute_pivot_shift(vmin: Vector, vmax: Vector, pivot_mode: str) -> Vector:
 
 def _decimate_meshes(meshes: list[bpy.types.Object], max_tris: int, preserve_rig: bool) -> tuple[int, int]:
     tris_in = sum(_mesh_tri_count(m) for m in meshes)
-    if max_tris > 0 and tris_in > max_tris:
-        ratio = max(0.01, min(0.99, float(max_tris) / float(tris_in)))
+    if not preserve_rig:
         for obj in meshes:
-            bpy.ops.object.select_all(action="DESELECT")
-            obj.select_set(True)
-            bpy.context.view_layer.objects.active = obj
-            mod = obj.modifiers.new(name="BudgetDecimate", type="DECIMATE")
-            mod.ratio = ratio
-            if preserve_rig:
-                # Apply decimate safely without clearing armature modifiers
-                bpy.ops.object.modifier_apply(modifier=mod.name)
-            else:
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+            bm.to_mesh(obj.data)
+            bm.free()
+            obj.data.update()
+    if max_tris > 0:
+        for _pass in range(4):
+            cur_tris = sum(_mesh_tri_count(m) for m in meshes)
+            if cur_tris <= int(max_tris * 1.12):
+                break
+            ratio = max(0.08, min(0.95, float(max_tris) / float(cur_tris)))
+            for obj in meshes:
+                bpy.ops.object.select_all(action="DESELECT")
+                obj.select_set(True)
+                bpy.context.view_layer.objects.active = obj
+                mod = obj.modifiers.new(name="BudgetDecimate", type="DECIMATE")
+                mod.ratio = ratio
                 bpy.ops.object.modifier_apply(modifier=mod.name)
 
     for obj in meshes:

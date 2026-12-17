@@ -1067,8 +1067,86 @@
         if (st.mat && typeof st.mat.dispose === 'function') {
             try { st.mat.dispose(); } catch (_) {}
         }
+        if (d3d._townAccentCache instanceof Map) {
+            for (const ent of d3d._townAccentCache.values()) {
+                if (!ent || !Array.isArray(ent.disposables)) continue;
+                for (const item of ent.disposables) {
+                    if (item && typeof item.dispose === 'function') {
+                        try { item.dispose(); } catch (_) {}
+                    }
+                }
+            }
+            d3d._townAccentCache.clear();
+        }
+        d3d._townAccentPromises = null;
         d3d._townKitState = null;
         d3d._townKitActive = null;
+    }
+
+    function syncTownAccentGlbs(d3d, THREE, grp, placements) {
+        if (!d3d || !THREE || !grp || !Array.isArray(placements) || placements.length === 0) return;
+        const loader = (typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
+        if (!loader || typeof loader.load !== 'function') return;
+        if (!d3d._townAccentCache) d3d._townAccentCache = new Map();
+        if (!d3d._townAccentPromises) d3d._townAccentPromises = new Map();
+        const toUrl = (u) => (typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(u) : u;
+
+        const attachForUrl = (url, entry) => {
+            if (!entry || !entry.sceneRoot || !d3d._townArchGroup || d3d._townArchGroup !== grp) return;
+            const list = placements.filter((p) => p.url === url);
+            for (const p of list) {
+                const clone = entry.sceneRoot.clone(true);
+                clone.position.set(p.x, p.y || 0, p.z);
+                clone.rotation.set(0, p.yaw || 0, 0);
+                const s = p.scale || 1.0;
+                clone.scale.set(s, s, s);
+                grp.add(clone);
+            }
+            if (d3d.renderGovernor && typeof d3d.renderGovernor.wake === 'function') {
+                d3d.renderGovernor.wake(180);
+            }
+        };
+
+        const uniqueUrls = Array.from(new Set(placements.map((p) => p.url)));
+        for (const url of uniqueUrls) {
+            const cached = d3d._townAccentCache.get(url);
+            if (cached) {
+                attachForUrl(url, cached);
+                continue;
+            }
+            if (!d3d._townAccentPromises.has(url)) {
+                const p = new Promise((resolve) => {
+                    loader.load(toUrl(url), (gltf) => {
+                        const sc = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
+                        if (!sc || typeof sc.traverse !== 'function') { resolve(null); return; }
+                        const disposables = [];
+                        sc.traverse((node) => {
+                            if (!node || !node.isMesh) return;
+                            if (node.geometry) {
+                                node.geometry._sharedGeometry = true;
+                                disposables.push(node.geometry);
+                            }
+                            if (node.material) {
+                                const mats = Array.isArray(node.material) ? node.material : [node.material];
+                                for (const m of mats) {
+                                    if (!m) continue;
+                                    m._sharedMaterial = true;
+                                    disposables.push(m);
+                                    for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+                                        if (m[tk]) { m[tk]._sharedTexture = true; disposables.push(m[tk]); }
+                                    }
+                                }
+                            }
+                        });
+                        const ent = { sceneRoot: sc, disposables };
+                        d3d._townAccentCache.set(url, ent);
+                        resolve(ent);
+                    }, undefined, () => resolve(null));
+                });
+                d3d._townAccentPromises.set(url, p);
+            }
+            d3d._townAccentPromises.get(url).then((ent) => attachForUrl(url, ent));
+        }
     }
 
     function resolveTownKitFamily(realm) {
@@ -2929,6 +3007,71 @@
         if (d3d._townSmokeMesh || d3d._skyBirdsMesh) {
             updateTownAmbientDetails(d3d, 0);
         }
+        // Optional sculpted town street accents (market stalls in western towns; torii gates & stone lanterns in Hengband town)
+        const townAccents = [];
+        const nearPlayerOrStair = (tx, ty) => {
+            if (Math.abs(tx - curPx) <= 2 && Math.abs(ty - curPy) <= 2) return true;
+            return readRawFeat(d3d, map, tx, ty) === 6;
+        };
+        if (isEastern) {
+            for (let gy = 1; gy < h - 1; gy++) {
+                for (let gx = 1; gx < w - 1; gx++) {
+                    if (readRawFeat(d3d, map, gx, gy) !== 6) continue;
+                    const entryDir = [[0, 1, 0], [0, -1, Math.PI], [1, 0, Math.PI * 0.5], [-1, 0, -Math.PI * 0.5]].find(([dx, dy]) => isOpenStreet(gx + dx, gy + dy) && readRawFeat(d3d, map, gx + dx, gy + dy) !== 6);
+                    if (entryDir) {
+                        townAccents.push({
+                            url: '/assets/models/kits/sengoku_shogunate/torii_arch.glb',
+                            x: (gx + entryDir[0]) * cs, y: 0, z: (gy + entryDir[1]) * cs,
+                            yaw: entryDir[2], scale: 0.72
+                        });
+                    }
+                }
+            }
+            let lanternCount = 0;
+            for (let ci = 0; ci < renderParcels.length && lanternCount < 10; ci++) {
+                const cl = renderParcels[ci];
+                if (cl.kind === 'fortress_wall') continue;
+                for (let ti = 0; ti < cl.tiles.length && lanternCount < 10; ti++) {
+                    const t = cl.tiles[ti];
+                    if ((t.feat !== 21 && t.feat !== 22) || ((t.x + t.y) % 5) !== 0) continue;
+                    for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+                        const nx = t.x + sx, ny = t.y + sy;
+                        if (isOpenStreet(nx, ny) && !nearPlayerOrStair(nx, ny) && !isSolidTile(t.x + sx, t.y) && !isSolidTile(t.x, t.y + sy)) {
+                            townAccents.push({
+                                url: '/assets/models/kits/fixtures/sengoku_stone_lantern.glb',
+                                x: t.x * cs + sx * 1.12, y: 0, z: t.y * cs + sy * 1.12,
+                                yaw: Math.atan2(sx, sy), scale: 0.92
+                            });
+                            lanternCount++;
+                            break;
+                        }
+                    }
+                }
+            }
+        } else {
+            let stallCount = 0;
+            for (let ci = 0; ci < renderParcels.length && stallCount < 8; ci++) {
+                const cl = renderParcels[ci];
+                if (cl.kind === 'fortress_wall') continue;
+                for (let ti = 0; ti < cl.tiles.length && stallCount < 8; ti++) {
+                    const t = cl.tiles[ti];
+                    if ((t.feat !== 21 && t.feat !== 22) || ((t.x * 7 + t.y * 13) % 9) !== 0) continue;
+                    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+                        const nx = t.x + dx, ny = t.y + dy;
+                        if (readRawFeat(d3d, map, nx, ny) === 1 && !nearPlayerOrStair(nx, ny) && !isStoreFeat(t.feat)) {
+                            townAccents.push({
+                                url: '/assets/models/kits/town/shared/market_stall.glb',
+                                x: t.x * cs + dx * 1.24, y: 0, z: t.y * cs + dy * 1.24,
+                                yaw: Math.atan2(dx, dy), scale: 0.72
+                            });
+                            stallCount++;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if (townAccents.length > 0) syncTownAccentGlbs(d3d, THREE, grp, townAccents);
         return true;
     }
 

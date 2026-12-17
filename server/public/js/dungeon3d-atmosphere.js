@@ -37,15 +37,15 @@
     });
 
     const REALM_HEMI_PROFILES = Object.freeze({
-        angband:        { sky: 0x626c8e, ground: 0x2d1e15, intensity: 0.44 },
-        silq:           { sky: 0x6c8cb8, ground: 0x1d2534, intensity: 0.46 },
-        frogcomposband: { sky: 0x7a549e, ground: 0x2b1734, intensity: 0.46 },
-        hengband:       { sky: 0x8e4c50, ground: 0x331915, intensity: 0.46 },
-        nethack:        { sky: 0x578094, ground: 0x1f2620, intensity: 0.45 },
-        dcss:           { sky: 0x7b6a56, ground: 0x2c2218, intensity: 0.45 },
-        brogue:         { sky: 0x3f8f82, ground: 0x202b24, intensity: 0.48 },
-        rogue:          { sky: 0x806a48, ground: 0x2d2214, intensity: 0.46 },
-        ryod:           { sky: 0x73569e, ground: 0x271934, intensity: 0.46 }
+        angband:        { sky: 0x626c8e, ground: 0x2d1e15, intensity: 0.24 },
+        silq:           { sky: 0x6c8cb8, ground: 0x1d2534, intensity: 0.26 },
+        frogcomposband: { sky: 0x7a549e, ground: 0x2b1734, intensity: 0.26 },
+        hengband:       { sky: 0x8e4c50, ground: 0x331915, intensity: 0.26 },
+        nethack:        { sky: 0x578094, ground: 0x1f2620, intensity: 0.25 },
+        dcss:           { sky: 0x7b6a56, ground: 0x2c2218, intensity: 0.25 },
+        brogue:         { sky: 0x3f8f82, ground: 0x202b24, intensity: 0.28 },
+        rogue:          { sky: 0x806a48, ground: 0x2d2214, intensity: 0.26 },
+        ryod:           { sky: 0x73569e, ground: 0x271934, intensity: 0.26 }
     });
 
     const REALM_SCONCE_HALO_COLORS = Object.freeze({

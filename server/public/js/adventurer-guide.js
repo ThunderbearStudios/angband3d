@@ -28,16 +28,17 @@
             ]
         },
         {
-            heading: 'Dual-Reality Views, Automation & HUD',
-            lead: 'Switch seamlessly between 60 FPS first-person 3D and authentic 80×24 ASCII, automate tedious walking, or customize every HUD widget.',
+            heading: 'Dual-Reality Views, Character Sanctum & HUD',
+            lead: 'Switch seamlessly between 60 FPS first-person 3D, PoE-style Character & Merchant Sanctums, and authentic 80×24 CRT terminal.',
             rows: [
-                ['Alt + T  /  Shift + Tab', 'Instant Dual-Reality Toggle between First-Person 3D and Classic 80×24 CRT Terminal (0 turns)'],
-                ['Tab', 'Open Realm Skills, Ability Matrix & Diegetic Grimoire / Armory Deck'],
+                ['i  /  e  /  Tab', 'Open the Character Sanctum — PoE 12-socket equipment layout with live interactive 3D equipped Hero Paperdoll Studio, Pack/Quiver/Floor filtering, stat comparison deltas, 1–4 quickbar binding, Spells & Unified Commands'],
+                ['Ctrl + K', 'Jump directly to the Sanctum Unified Command Compendium across all 9 realms (filter & execute any realm action)'],
+                ['Store / Home Entry', 'Opens the Dual-Pane In-3D Merchant Sanctum (storewares vs your pack, affordability & equip compare badges, [Buy]/[Sell]/[Inspect]/[Leave])'],
+                ['Alt + T  /  Shift + Tab  (or Tab in Sanctum)', 'Instant Zero-Turn Toggle between 3D Sanctum overlays and Classic 80×24 CRT Terminal (or set Prompt & Menu Style = Classic 80x24 CRT Menus in Settings)'],
                 ['Alt + E', 'Smart Auto-Explore — swiftly charts rooms & corridors and halts immediately when danger or loot appears'],
                 ['F11  /  Alt + Enter', 'Toggle borderless Fullscreen across Title, 3D Dungeon, and Classic Terminal'],
-                ['Ctrl + K', 'Open the searchable All-Realm Command Compendium & Keybind Finder'],
                 ['Alt + L', 'Reset all dragged/resized HUD panels (Minimap, Message Log, Character Panel, Move Pad) to default layout'],
-                ['Esc', 'Open Pause Menu (Quick Save, Load, Export portable .sav, or Switch/Mute 58-Track Jukebox)']
+                ['Esc', 'Close active Sanctum / Pause Menu (Quick Save, Load, Export portable .sav, or Switch/Mute 58-Track Jukebox)']
             ]
         }
     ];

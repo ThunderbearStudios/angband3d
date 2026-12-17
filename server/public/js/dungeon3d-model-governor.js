@@ -209,14 +209,15 @@
         const isMobileSaver = (tier === 'mobile-saver');
         const isIntegrated = (tier === 'integrated' || isMobileSaver);
         const isUltra = (tier === 'ultra');
+        const allowShadows = (isUltra || tier === 'performance' || tier === 'discrete' || !isIntegrated);
         let meshesVisited = 0;
 
         const visit = (node) => {
             if (!node || typeof node !== 'object') return;
             if (node.isMesh) {
                 meshesVisited++;
-                node.castShadow = isUltra;
-                node.receiveShadow = isUltra;
+                node.castShadow = allowShadows;
+                node.receiveShadow = allowShadows;
                 if (node.material) {
                     if (isMobileSaver) {
                         node.material.metalness = 0.0;

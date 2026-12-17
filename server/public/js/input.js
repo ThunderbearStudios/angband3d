@@ -1051,6 +1051,8 @@ class InputController {
                 }
             }
 
+            if (window.SanctumUI && window.SanctumUI.isOpen && window.SanctumUI.isOpen() && window.SanctumUI.handleKeyDown(e)) return;
+            if (window.SanctumMerchant && window.SanctumMerchant.isOpen && window.SanctumMerchant.isOpen() && window.SanctumMerchant.handleKeyDown(e)) return;
             if (window.ItemSheet && typeof window.ItemSheet.isOpen === 'function' && window.ItemSheet.isOpen()) {
                 if (isBareBacktick) {
                     e.preventDefault();

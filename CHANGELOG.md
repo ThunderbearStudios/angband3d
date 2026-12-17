@@ -4,6 +4,21 @@ All notable changes to `angband3d` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v14.4.0] — 2026-12-17
+
+### ⚔️ PoE Character Sanctum, Live 3D Equipped Paperdoll Studio, In-3D Merchant Sanctum & 23-Model Graphics Overhaul
+
+- **Character Sanctum & Live 3D Equipped Paperdoll Studio (`sanctum-ui.js`, `sanctum-paperdoll.js`, `sanctum-ui.css`, lazy `sanctum-ui.min.js/.css`)**:
+  - Added a scotopic obsidian-and-brass 3-column **Character Sanctum** (Pack/Quiver/Floor filtering, item stat compare deltas, `ItemSheet` real verbs & 1–4 quickbar binding, 9-realm Spells/Songs/Forge abilities, and searchable Unified Command Compendium) gated behind `YASD_FLAGS.SANCTUM_UI_V1` with zero eager bundle impact (`boot+game <= 286,720 B`) and zero `.innerHTML`/emoji (`CWE-79` / `UI-DARK-01` clean).
+  - Implemented `SanctumPaperdoll` single-renderer WebGL `setScissor()`/`setViewport()` studio pass (`try ... finally` state restore) rendering the hero's class/race GLB (`dwarf`, `dark_elf`, `sorceress`, `valkyrie`, `samurai`, `priest`, `rogue`, `ranger`, `guard`) with Mixamo bone weapon/lantern/helm/cloak attachment, PBR armor finish, orbiting ring/amulet gems, PMREM IBL reflections, and orbit/zoom turntable controls.
+- **In-3D Merchant Sanctum & Settings Switchability (`sanctum-merchant.js`, `merchant-overlay.js`, `settings-modal.js`, `input.js`)**:
+  - Built dual-pane Shop & Home vault Sanctum (`Stock` vs. `Pack`) parsing canonical `frame.term.rows` across all 9 realms with live affordability colors, equip compare deltas, contextual footer quick-actions, and instant `[Tab]` / `[Alt+T]` switch to Classic 80×24 CRT mode (plus persistent **Classic 80x24 CRT Menus** toggle in Settings).
+  - Fixed `merchant-overlay.js` `.kind === 'store'` -> `.mode === 'store'` classification and wired lazy escalation in `item-sheet.js`, `command-palette.js`, `input.js`, and `boot.js`.
+- **Stage A Graphics, Lighting, Kit Architecture & 23-Model Bestiary Overhaul**:
+  - Ingested **23 new/remastered Float32 Meshopt GLBs** (zero `libmeshy`/`tripo` leaks, normalized idle/walk/run/attack/death 5-clip rigs on `dwarf.glb`, `sorceress.glb`, `mummy.glb`, `ogre.glb`, `skeleton_knight.glb`, plus `archangel`, `lich_king`, `vampire_lord`, `dark_elf_warrior`, `samurai_red_mask`, `gargoyle`, `siren_banshee`, `mimic_chest`, architectural arches/stalls/altars/fountains/lanterns, and hero equipment props) wired across `master-bestiary.js`, `master-item-registry.js`, `dungeon3d-realm-kits.js`, `dungeon3d-town.js`, and `dungeon3d-tactical.js`.
+  - Upgraded dungeon & town lighting (`dungeon3d-lights.js`, `dungeon3d-atmosphere.js`, `dungeon3d-v2-pipeline.js`, `dungeon3d-model-governor.js`) with warm hero lantern wash, cool blue-slate rim lighting, de-voxelized architectural arches, and `sw.js` `angband3d-assets-v6` cache bump.
+- **Verification Receipts (`⊢ PROVED`)**: `69/69` fast suites (`node tools/run_tests.js --tier fast`), `24/24` server tests (`node server/test/server_test.js`), `11/11` engine smoke (`python tools/smoke_test.py`), `10/10` 9-realm menu E2E (`node tools/test_9realm_menu_prompts_e2e.js`), `verify_visual_and_perf_gate.js` PASS (`234.21 MB < 250 MB` assets, Cold Load `28` reqs / `0` errors, Town `r187` VRAM `31.39 MB`, `ktx2=27`, `batched=2`, `pmrem=town_western`, DL1 `transferKB=6982`, WCAG contrast `8.76–18.32:1`, `0` blurs/overlaps), `pre_push_ci_gate.js` PASS, `check_loc_budget.js` (`21` within budget, `0` exceeded), `check_version_sync.js` (`14.4.0`), `boot.min.js.br` `28,169 B` + `game.min.js.br` `242,681 B` = `270,850 B` (`<= 286,720 B`), lazy `sanctum-ui.min.js.br` `15,020 B` + `sanctum-ui.min.css.br` `2,380 B`.
+
 ## [v13.3.4] — 2026-11-26
 
 ### 🌌 Waves 0–4C, 9-Realm Menu & PromptMirror Parity, Visual Remediation & Wire/Edge Performance

@@ -3,7 +3,7 @@
     // Derive canonical asset version from boot.js?v=... before any subsystem loads (CSP-clean, zero inline script)
     const cur = document.currentScript;
     const vMatch = cur && cur.src ? cur.src.match(/[?&]v=([^&]+)/) : null;
-    const ver = (vMatch && vMatch[1]) || window.ASSET_VERSION || window.APP_VERSION || '14.3.4';
+    const ver = (vMatch && vMatch[1]) || window.ASSET_VERSION || window.APP_VERSION || '14.4.0';
     window.ASSET_VERSION = ver;
     window.__ASSET_V = ver;
     window.APP_VERSION = window.APP_VERSION || ver;
@@ -30,7 +30,8 @@
         THREAT_ROSTER_HUD: true,
         MERCHANT_OVERLAY_3D: true,
         SURVIVAL_STRIP_9REALM: true,
-        YASD_AUTOPSY_10TURN: true
+        YASD_AUTOPSY_10TURN: true,
+        SANCTUM_UI_V1: true
     };
     try {
         const storedFlags = window.localStorage && localStorage.getItem('yasd_flags_v1');
@@ -80,6 +81,31 @@
         });
         _lazyBundleCache.set(key, p);
         return p;
+    };
+
+    const _lazyCssCache = new Map();
+    window.__loadLazyCss = function (name) {
+        const key = String(name || '').trim();
+        if (!key) return Promise.reject(new Error('Missing css bundle name'));
+        if (_lazyCssCache.has(key)) return _lazyCssCache.get(key);
+        const p = new Promise((resolve) => {
+            if (typeof document === 'undefined' || !document.head) { resolve(false); return; }
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = '/dist/' + encodeURIComponent(key) + '.min.css?v=' + encodeURIComponent(window.__ASSET_V || window.APP_VERSION || ver);
+            let done = false;
+            const finish = () => { if (!done) { done = true; resolve(true); } };
+            link.addEventListener('load', finish, { once: true });
+            link.addEventListener('error', finish, { once: true });
+            document.head.appendChild(link);
+            setTimeout(finish, 1500);
+        });
+        _lazyCssCache.set(key, p);
+        return p;
+    };
+
+    window.__ensureSanctumUI = function () {
+        return Promise.all([window.__loadLazyCss('sanctum-ui'), window.__loadLazyBundle('sanctum-ui')]);
     };
 
     window.__ensureGameBundle = function () {

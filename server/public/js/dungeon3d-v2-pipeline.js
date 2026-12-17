@@ -212,7 +212,7 @@
             d3d._activePmremKey = key;
             const compat = getCompat();
             if (compat && compat.isV2(T) && 'environmentIntensity' in d3d.scene) {
-                d3d.scene.environmentIntensity = outdoors ? 0.42 : 0.84;
+                d3d.scene.environmentIntensity = outdoors ? 0.34 : 0.42;
             }
         }
         return key;

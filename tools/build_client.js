@@ -127,6 +127,11 @@ const JS_BUNDLES = {
         'js/threat-roster.js',
         'js/merchant-overlay.js',
         'js/realm-unique-bar.js'
+    ],
+    'sanctum-ui.min.js': [
+        'js/sanctum-paperdoll.js',
+        'js/sanctum-ui.js',
+        'js/sanctum-merchant.js'
     ]
 };
 
@@ -146,6 +151,9 @@ const CSS_BUNDLES = {
     ],
     'mobile-console.min.css': [
         'css/mobile-console.css'
+    ],
+    'sanctum-ui.min.css': [
+        'css/sanctum-ui.css'
     ]
 };
 

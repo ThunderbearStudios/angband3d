@@ -362,6 +362,10 @@
     }
 
     function show(frame, realm, invokerEl) {
+        if (typeof window !== 'undefined' && (!window.YASD_FLAGS || window.YASD_FLAGS.SANCTUM_UI_V1 !== false)) {
+            if (window.SanctumUI && typeof window.SanctumUI.show === 'function') { window.SanctumUI.show(frame, realm, invokerEl, 'gear'); return; }
+            if (typeof window.__ensureSanctumUI === 'function') window.__ensureSanctumUI().then(() => { if (window.SanctumUI && isOpen()) { close(); window.SanctumUI.show(frame, realm, invokerEl, 'gear'); } });
+        }
         _invokerEl = invokerEl || null; _selectedIndex = 0;
         const r = String(typeof realm === 'string' ? realm : ((frame && frame.realm) || 'angband')).toLowerCase();
         if (!getVisibleTabs(r).includes(_activeTab)) _activeTab = 'pack';

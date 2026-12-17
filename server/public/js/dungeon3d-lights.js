@@ -264,7 +264,7 @@
             '        att *= att;',
             '        if (att > 0.002) {',
             '            vec3 ld = toL * inversesqrt(max(0.001, d2));',
-            '            float ndl = max(0.18, dot(yasdN, ld));',
+            '            float ndl = max(0.06, dot(yasdN, ld));',
             '            yasdDynSum += uYasdLightCol[li] * (att * ndl * 0.42);',
             '            vec3 halfV = normalize(ld + yasdViewDir);',
             '            float ndh = max(0.0, dot(yasdN, halfV));',

@@ -253,6 +253,10 @@
 
     function showCommandPalette(fromState = 'game') {
         if (typeof document === 'undefined') return;
+        if (fromState === 'game' && typeof window !== 'undefined' && (!window.YASD_FLAGS || window.YASD_FLAGS.SANCTUM_UI_V1 !== false)) {
+            if (window.SanctumUI && typeof window.SanctumUI.show === 'function') { window.SanctumUI.show(window.__app && window.__app.lastFrame, (window.__app && window.__app.realm) || 'angband', null, 'commands'); return; }
+            if (typeof window.__ensureSanctumUI === 'function') { window.__ensureSanctumUI().then(() => { if (window.SanctumUI) window.SanctumUI.show(window.__app && window.__app.lastFrame, (window.__app && window.__app.realm) || 'angband', null, 'commands'); }); return; }
+        }
         const modal = document.getElementById('command-palette-modal');
         cmdPalettePreviousState = fromState;
         if (typeof window !== 'undefined' && window.__app) { window.__app.appState = 'cmdPaletteModal'; if (window.__app.setAppState) window.__app.setAppState('cmdPaletteModal'); }

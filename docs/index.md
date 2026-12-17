@@ -1,10 +1,10 @@
 ---
 layout: default
-title: "YASD 3D / Angband 3D — Nine Classic Roguelike Realms in Modern 3D (v13.1.4)"
-description: "Four authoritative C/C++ roguelike engines (Vanilla, Sil-Q, FrogComposBand, Hengband) plus five offline Yendor 3D browser cartridges (NetHack, DCSS, Brogue, Rogue, RYOD Forge) running in first-person 3D with zero-turn camera look, dual-reality CRT canvas, universal movable HUD, and voiced living chronicles."
+title: "YASD 3D / Angband 3D — Nine Classic Roguelike Realms in Modern 3D (v14.4.0)"
+description: "Four authoritative C/C++ roguelike engines (Vanilla, Sil-Q, FrogComposBand, Hengband) plus five offline Yendor 3D browser cartridges (NetHack, DCSS, Brogue, Rogue, RYOD Forge) featuring PoE-style Character & Merchant Sanctums, live 3D Equipped Paperdoll Studio, 23 new/remastered Meshopt 3D models, zero-turn camera look, dual-reality CRT switching, universal movable HUD, and voiced living chronicles."
 ---
 
-# ⚔️ YASD 3D / Angband 3D (`v13.1.4`)
+# ⚔️ YASD 3D / Angband 3D (`v14.4.0`)
 
 > **Four Authoritative C/C++ Engines + Five Offline Yendor 3D Cartridges. One Living 3D World. Over Four Decades of Tactical History Preserved Through High-Performance Engine Decoupling.**
 
@@ -31,7 +31,7 @@ Classic turn-based roguelikes represent some of the most mathematically deep, ta
 
 **Angband 3D solves this problem permanently through architectural decoupling.** 
 
-Rather than rewriting the game from scratch, YASD 3D (`v13.1.4`) runs **four authoritative, unmodified C/C++ roguelike engines** (`Vanilla Angband 4.2.6`, `Sil-Q 1.5.0`, `FrogComposBand 7.1.1`, `Hengband 3.0.1`) in headless bridge mode alongside **five zero-latency Yendor 3D offline browser cartridges** (`NetHack 3.6.7`, `DCSS 0.31`, `Brogue CE`, `Rogue 5.4`, and `RYOD Tabletop Forge`). Every combat roll, saving throw, item generation curve, stealth check, and monster AI pathfinding decision runs canonical realm rules. Frontends—our responsive Three.js WebGL/PWA client—act cleanly as reactive 60 FPS presentation layers.
+Rather than rewriting the game from scratch, YASD 3D (`v14.4.0`) runs **four authoritative, unmodified C/C++ roguelike engines** (`Vanilla Angband 4.2.6`, `Sil-Q 1.5.0`, `FrogComposBand 7.1.1`, `Hengband 3.0.1`) in headless bridge mode alongside **five zero-latency Yendor 3D offline browser cartridges** (`NetHack 3.6.7`, `DCSS 0.31`, `Brogue CE`, `Rogue 5.4`, and `RYOD Tabletop Forge`). Every combat roll, saving throw, item generation curve, stealth check, and monster AI pathfinding decision runs canonical realm rules. Frontends—our responsive Three.js WebGL/PWA client (`r187`)—act cleanly as reactive 60 FPS presentation layers, now upgraded in `v14.4.0` with a PoE-style **Character Sanctum**, a single-renderer **Live 3D Equipped Hero Paperdoll Studio**, an **In-3D Merchant Sanctum**, and **23 new/remastered Meshopt 3D models** across creatures, heroes, kits, and equipment.
 
 The result is a breathtaking first-person dungeon crawl with real-time camera look, procedural lighting, and voiced narrative sagas, built upon a foundation of absolute mathematical rigor.
 
@@ -39,8 +39,8 @@ The result is a breathtaking first-person dungeon crawl with real-time camera lo
 
 ## 🎮 Playability Features That Redefine the Dungeon Crawl
 
-### 1. 🌌 Four Legendary Realms, One Unified Experience
-Choose your destiny across four masterworks of the open-source roguelike genre, switchable in one click from the title screen:
+### 1. 🌌 Nine Legendary Realms, One Unified Experience
+Choose your destiny across all eight classic roguelike realms plus **Roll Your Own Dungeon (`RYOD`)**, switchable in one click from the title screen:
 
 | Realm | Authoritative Engine | Historical Setting & Core Gameplay Focus | Key Tactical Distinctions |
 |---|---|---|---|
@@ -48,6 +48,11 @@ Choose your destiny across four masterworks of the open-source roguelike genre, 
 | **Sil-Q** | Sil-Q v1.5.0 C | First Age Beleriand tactical masterpiece inside the fortress of Angband. | 0 mana potions, 0 magic shops, Song & Stealth system, subterranean Forge crafting, cut a Silmaril from Morgoth's Crown. |
 | **FrogComposBand** | FrogComposBand v7.1.1 C | Sprawling high-fantasy multiverse variant with overworld wilderness. | Hundreds of monster races & exotic classes, overworld wilderness towns, bottomless pit chasms (`#`), chaos deities. |
 | **Hengband** | Hengband v3.0.1 C++ | Legendary Japanese Eastern & Chaos folklore roguelike. | Live in-place bilingual Japanese ↔ English translation (`heng-translate.js`), feudal samurai/monk classes, chaotic powers. |
+| **NetHack 3.6.7** | Browser Cartridge | The classic Mazes of Menace descent for the Amulet of Yendor. | Altars, fountains, boulders, `#pray`, `#chat`, pet BUC checks, and classic instadeath perils. |
+| **DCSS 0.31** | Browser Cartridge | Modern tactical Orb of Zot descent. | Smart Auto-Explore, 25+ Gods, Evocations, AC/EV/SH triad, and multi-rune branches. |
+| **Brogue CE** | Browser Cartridge | Pure level-less item-enchantment survival. | Scrolls of Enchantment progression, fire/gas physics, and recharging staves. |
+| **Classic Rogue 5.4** | Browser Cartridge | Authentic 1980 UC Berkeley dungeon genesis. | 26 levels, nutrition management, gold, and Scare Monster tactics. |
+| **RYOD Chimera Forge** | Browser Cartridge | 6-card hybrid Tabletop Dungeon Forge. | Cross-realm mechanics, playable monster avatars, floor outposts, portable `SaveRYOD`. |
 
 ---
 
@@ -60,11 +65,12 @@ In traditional 2D roguelikes, turning your head is inseparable from taking a ste
 
 ---
 
-### 3. 🖥️ Dual-Reality Mode: Seamless 3D, Diegetic Grimoire Deck & Illuminated Vellum Terminal
-Transition seamlessly between modern 3D immersion and nostalgic terminal play with a single keystroke (`Tab`) or screen tap:
+### 3. 🖥️ Dual-Reality Mode: PoE Character Sanctum, Live 3D Paperdoll & Classic CRT
+Transition seamlessly between modern 3D immersion and nostalgic terminal play with a single keystroke (`Tab` / `Alt+T`) or screen tap:
 
-* **Instant Zero-Turn View Toggling**: Press `Tab` at any millisecond to switch between the 3D first-person perspective and an illuminated 80×24 obsidian-vellum terminal canvas with gilded selection highlights and smooth `grimoireUnfurl` transitions.
-* **Diegetic Dark-Fantasy Grimoire & Armory Deck (`grimoire-deck.js`)**: Opening inventory (`i`), equipment (`e`), stores, or Sil-Q ability/smithing (`Tab` / `0`) unfurls an interactive **Grimoire & Armory Deck** with rarity-bordered item cards, Pack/Equipped/Quiver tabs, Sil-Q 7-Pillar Ability Tapestry & Anvil Forge controls, and a **Classic / Hybrid** mode toggle.
+* **PoE Character Sanctum & Live 3D Equipped Paperdoll Studio**: Inventory (`i`), equipment (`e`), and command lookup (`Ctrl+K`) open the obsidian-and-brass **Character Sanctum** with 12 equipment sockets framing a live interactive **3D Equipped Hero** rendered via single-renderer `setScissor()`, complete with item compare deltas, `1–4` quickbar binding, 9-realm Spells, and Unified Commands.
+* **In-3D Merchant & Home Sanctum**: Storefronts and Home stashes open a dual-pane exchange with live affordability indicators, compare badges, and canonical engine key dispatch.
+* **Instant Zero-Turn View Toggling**: Press `Tab` (inside any Sanctum) or `Alt+T` anywhere to switch cleanly to the classic 80×24 CRT terminal canvas with zero engine state loss—or select Classic CRT mode in Settings.
 * **Multi-Column Variant Menu Hit-Testing & Passive Verb Routing**: Click any option across multi-column character birth tables, Sil-Q ability grids, Hengband `C` page 2, or FrogComposBand power menus (`extractRowRegions`), with automatic `['Escape', verb, slotKey]` routing when invoking action verbs from Vanilla Angband's passive inventory lists.
 * **Intelligent Auto-Routing (`needsTerminal`)**: The client automatically presents the terminal canvas during intricate multi-step interactions—such as rolling character birth attributes, inspecting your full equipment sheet (`e`), or bartering with shopkeepers in town—then drops you right back into first-person 3D the moment you return to the dungeon floor.
 * **3D Directional Targeting**: When aiming wands, staves, bows, or ball spells, Angband 3D keeps you in first-person 3D with a contextual targeting prompt. Aim with relative arrow keys, press `t` to snap to the nearest visible threat, and loose your missile with full line-of-sight clarity.

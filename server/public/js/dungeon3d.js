@@ -12736,6 +12736,7 @@ class Dungeon3D {
         } else if (!isRecording && this.renderGovernor) {
             const blindTarget = (this.isPlayerBlind && this.isPlayerBlind(this.lastFrame && this.lastFrame.player)) ? 1.0 : 0.0;
             const hasActiveMotion = this.isStepping ||
+                Boolean(window.SanctumPaperdoll && window.SanctumPaperdoll.isActive && window.SanctumPaperdoll.isActive()) ||
                 Boolean(this._hasUnsettledTileVis) ||
                 Math.abs((this._blindFactor || 0) - blindTarget) > 0.002 ||
                 this.trauma > 0.001 ||
@@ -14012,6 +14013,9 @@ class Dungeon3D {
                     this.camera.layers.set(0);
                     this.renderer.autoClear = true;
                 }
+            }
+            if (window.SanctumPaperdoll && typeof window.SanctumPaperdoll.renderScissorPass === 'function') {
+                window.SanctumPaperdoll.renderScissorPass(this, delta);
             }
         }
     }

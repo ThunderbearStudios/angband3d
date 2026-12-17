@@ -286,6 +286,40 @@
         bind('door_lock', 'doorLockMesh', false);
     }
 
+    function syncSanctuaryProps(d3d, st) {
+        if (!d3d || !st || d3d._lastOutdoors) return null;
+        const slots = [];
+        if (d3d.altarMesh) slots.push({ key: 'sanctuary:stone_altar', url: '/assets/models/kits/shared/stone_altar.glb', meshProp: 'altarMesh', hideBrassProp: 'altarBrassMesh' });
+        if (d3d.fountainMesh) slots.push({ key: 'sanctuary:stone_fountain', url: '/assets/models/kits/shared/stone_fountain.glb', meshProp: 'fountainMesh', hideBrassProp: 'fountainBrassMesh' });
+        if (!slots.length) return null;
+        const tasks = [];
+        for (const sl of slots) {
+            const applyProp = (geo) => {
+                if (!geo || !d3d[sl.meshProp]) return;
+                stashOrigGeo(st, sl.meshProp, d3d[sl.meshProp]);
+                d3d[sl.meshProp].geometry = geo;
+                if (sl.hideBrassProp && d3d[sl.hideBrassProp]) d3d[sl.hideBrassProp].visible = false;
+                if (d3d.renderGovernor && typeof d3d.renderGovernor.wake === 'function') d3d.renderGovernor.wake(180);
+            };
+            if (st.cache.has(sl.key)) {
+                applyProp(st.cache.get(sl.key));
+            } else {
+                if (!st.fixturePromises.has(sl.key)) {
+                    const p = loadKitGlb(d3d, sl.url).then((geo) => {
+                        if (geo) {
+                            st.cache.set(sl.key, geo);
+                            if (!d3d._lastOutdoors) applyProp(geo);
+                        }
+                        return Boolean(geo);
+                    });
+                    st.fixturePromises.set(sl.key, p);
+                }
+                tasks.push(st.fixturePromises.get(sl.key));
+            }
+        }
+        return tasks.length ? Promise.all(tasks) : null;
+    }
+
     function applyFixtureGeo(d3d, st, key, geo) {
         if (!d3d || !st || !geo) return;
         if (d3d._wallFixtureGeos && !st.origFixtureGeos[key] && d3d._wallFixtureGeos[key]) {
@@ -336,6 +370,8 @@
 
         const family = resolveFamilyForRealm(realm, ryodBiome);
         const tasks = [syncWallFixture(d3d, d3d._activeFixtureArchetype || 'iron_cresset')];
+        const sancPromise = syncSanctuaryProps(d3d, st);
+        if (sancPromise) tasks.push(sancPromise);
 
         if (!st.sharedLoaded) {
             if (!st.sharedPromise) {
@@ -409,6 +445,8 @@
                 d3d._wallFixtureGeos[fKey] = origFGeo;
             }
         }
+        if (d3d.altarBrassMesh) d3d.altarBrassMesh.visible = true;
+        if (d3d.fountainBrassMesh) d3d.fountainBrassMesh.visible = true;
         for (const geo of st.cache.values()) {
             if (geo && typeof geo.dispose === 'function') {
                 try { geo.dispose(); } catch (_) {}
