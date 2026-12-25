@@ -159,6 +159,17 @@ html.yasd-handheld #app-container #top-message-banner {
     z-index:28;
 }
 
+html.yasd-handheld #app-container #top-message-banner.banner-suppressed {
+    display:none;
+}
+
+@media (max-width: 900px) and (max-height: 500px) {
+    #app-container #top-message-banner:has(#message-text:empty),
+    #app-container #top-message-banner.banner-suppressed {
+        display:none;
+    }
+}
+
 html.yasd-handheld #app-container #top-message-banner #message-text {
     color:var(--hh-ink);
     white-space:nowrap;
@@ -183,17 +194,19 @@ html.yasd-handheld #app-container #minimap-container {
     pointer-events:auto;
 }
 
-/* Force Closed Action Bar to Exact 7 Consistent Buttons Across Portrait & Landscape */
+/* Mobile Closed Action Bar: Full 8 Primary Hotbar Slots + More Across Portrait & Landscape */
 html.yasd-handheld #app-container #action-bar:not(.drawer-open) .action-btn {
     display:none;
 }
 
 html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-hero-action,
-html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-inventory,
-html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-equipment,
+html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-cast,
 html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-quaff,
-html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-explore,
+html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-read,
 html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-rest,
+html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-inventory,
+html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-explore,
+html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-terminal,
 html.yasd-handheld #app-container #action-bar:not(.drawer-open) #btn-action-more {
     display:inline-flex;
     flex-direction:row;
@@ -662,12 +675,12 @@ html.yasd-handheld.is-portrait #app-container #action-bar:not(.drawer-open) {
     width:auto;
     max-width:none;
     height:274px;
-    padding:5px;
+    padding:4px;
     margin:0;
     display:grid;
-    grid-template-columns:repeat(2, minmax(0, 1fr));
-    grid-template-rows:52px repeat(3, minmax(46px, 1fr));
-    gap:5px;
+    grid-template-columns:repeat(2, minmax(44px, 1fr));
+    grid-template-rows:48px repeat(4, minmax(44px, 1fr));
+    gap:4px;
     z-index:35;
 }
 
@@ -745,7 +758,7 @@ html.yasd-handheld.is-landscape #app-container #minimap-container:not(.handheld-
 }
 
 html.yasd-handheld.is-landscape #app-container #minimap-container:not(.handheld-map-expanded)::after {
-    content: 'RADAR ⛶';
+    content: 'RADAR';
     font-size: 0.6875rem;
     font-weight: 700;
     color: var(--hh-ink-muted);
@@ -781,6 +794,7 @@ html.yasd-handheld.is-landscape #app-container #action-bar:not(.drawer-open) .ac
 }
 
 html.yasd-handheld.is-landscape #app-container #action-bar:not(.drawer-open) #btn-hero-action {
+    grid-column:auto;
     font-size:12px;
     letter-spacing:0;
 }

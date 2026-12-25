@@ -149,15 +149,18 @@
         if (typeof geo.computeBoundingSphere === 'function') geo.computeBoundingSphere();
 
         const isFoliage = propId === 'shrub_02' || propId === 'shrub_04' || propId === 'shrub_sorrel' || propId === 'fern_02';
-        const useLambert = Boolean(isFoliage && typeof T.MeshLambertMaterial === 'function');
         const mapTex = (firstMat && firstMat.map) || null;
-        const norTex = (!useLambert && firstMat && firstMat.normalMap) || null;
+        const norTex = (firstMat && firstMat.normalMap) || null;
+        const roughTex = (firstMat && firstMat.roughnessMap) || null;
         const alphaTex = (firstMat && firstMat.alphaMap) || null;
         if (mapTex) mapTex._propTexOwned = true;
         if (norTex) norTex._propTexOwned = true;
+        if (roughTex) roughTex._propTexOwned = true;
         if (alphaTex) alphaTex._propTexOwned = true;
 
-        // Dispose unused material maps cleanly (roughnessMap/metalnessMap + foliage normalMap) to save GPU sampler slots
+        // Dispose unused material maps cleanly while preserving full PBR map/normal/roughness channels (including shared metallicRoughnessTexture)
+        const keepTexSet = new Set([mapTex, norTex, roughTex, alphaTex].filter(Boolean));
+        const disposedTexSet = new Set();
         sceneRoot.traverse((node) => {
             if (node && node.isMesh && node.geometry && typeof node.geometry.dispose === 'function') {
                 try { node.geometry.dispose(); } catch (_) {}
@@ -165,12 +168,11 @@
             const mats = node && node.material ? (Array.isArray(node.material) ? node.material : [node.material]) : [];
             for (const m of mats) {
                 if (!m) continue;
-                const dropKeys = useLambert
-                    ? ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']
-                    : ['roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'];
-                for (const k of dropKeys) {
-                    if (m[k] && typeof m[k].dispose === 'function') {
-                        try { m[k].dispose(); } catch (_) {}
+                for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap']) {
+                    const tx = m[k];
+                    if (tx && !keepTexSet.has(tx) && !disposedTexSet.has(tx) && typeof tx.dispose === 'function') {
+                        disposedTexSet.add(tx);
+                        try { tx.dispose(); } catch (_) {}
                     }
                 }
                 if (typeof m.dispose === 'function') {
@@ -180,24 +182,17 @@
         });
 
         const hasAlphaCutout = Boolean(firstMat && (firstMat.alphaMap || firstMat.alphaTest > 0 || firstMat.transparent || isFoliage));
-        const mat = useLambert
-            ? new T.MeshLambertMaterial({
-                color: 0xffffff,
-                map: mapTex,
-                alphaMap: alphaTex,
-                alphaTest: Math.max(0.35, (firstMat && firstMat.alphaTest) || 0.42),
-                side: T.DoubleSide
-            })
-            : new T.MeshStandardMaterial({
-                color: 0xffffff,
-                map: mapTex,
-                normalMap: norTex,
-                alphaMap: alphaTex,
-                roughness: (firstMat && typeof firstMat.roughness === 'number') ? firstMat.roughness : 0.84,
-                metalness: 0.02,
-                alphaTest: hasAlphaCutout ? Math.max(0.35, (firstMat && firstMat.alphaTest) || 0.42) : 0.0,
-                side: hasAlphaCutout ? T.DoubleSide : T.FrontSide
-            });
+        const mat = new T.MeshStandardMaterial({
+            color: 0xffffff,
+            map: mapTex,
+            normalMap: norTex,
+            roughnessMap: roughTex,
+            alphaMap: alphaTex,
+            roughness: roughTex ? 1.0 : (isFoliage ? 0.78 : ((firstMat && typeof firstMat.roughness === 'number') ? firstMat.roughness : 0.84)),
+            metalness: 0.02,
+            alphaTest: hasAlphaCutout ? Math.max(0.35, (firstMat && firstMat.alphaTest) || 0.42) : 0.0,
+            side: hasAlphaCutout ? T.DoubleSide : T.FrontSide
+        });
         mat._propMatOwned = true;
         return { geo, mat };
     }

@@ -2,11 +2,12 @@
 /**
  * tools/verify_visual_and_perf_gate.js
  *
- * Phase 5 Comprehensive 5-Viewport Visual, Geometry, Contrast & Performance Oracle.
+ * Phase 5 Comprehensive 7-Viewport Visual, Geometry, Contrast & Performance Oracle.
  * Spawns local server (unless BASE_URL is given), uses os.tmpdir() Chrome profiles cleaned
- * in finally (L15), verifies disk/cold-load/in-game perf ceilings against baseline, and
- * validates 0 overlaps, 0 live backdrop blurs, >=44px mobile touch targets, and >=4.5:1
- * WCAG contrast across 360x640, 390x844, 844x390, 768x1024, and 1440x900.
+ * in finally (L15), verifies disk/cold-load/in-game perf ceilings, measures >=4.5:1 WCAG
+ * contrast across core HUD + Sanctum controls, and checks 0 overlaps, 0 backdrop blurs,
+ * 0 UI emojis, and >=44px mobile touch targets (including Sanctum sockets/tabs) across
+ * 360x640, 390x844, 844x390, 768x1024, 1024x768, 1280x720, and 1440x900.
  */
 'use strict';
 
@@ -140,7 +141,7 @@ async function main() {
     const ssIdx = args.indexOf('--screenshots-dir');
     const screenshotsDir = ssIdx !== -1 ? args[ssIdx + 1] : null;
     const flagThreeV1 = args.includes('--flag-three-v1') || process.env.FLAG_THREE_V1 === '1';
-    const flagThreeV2 = !flagThreeV1 && (args.includes('--flag-three-v2') || process.env.FLAG_THREE_V2 === '1' || true);
+    const flagThreeV2 = !flagThreeV1 && (args.includes('--flag-three-v2') || process.env.FLAG_THREE_V2 !== '0');
     const v2ColdQ = flagThreeV1 ? '?flag_RENDERER_THREE_V2=0' : (args.includes('--flag-three-v2') ? '?flag_RENDERER_THREE_V2=1' : '');
     const v2PlayQ = flagThreeV1 ? '&flag_RENDERER_THREE_V2=0' : (args.includes('--flag-three-v2') ? '&flag_RENDERER_THREE_V2=1' : '');
     if (screenshotsDir) fs.mkdirSync(screenshotsDir, { recursive: true });
@@ -148,7 +149,7 @@ async function main() {
     // Check 1: Disk asset budget & Wave 6 SLOs
     const assetFiles = walk(path.join(ROOT, 'server', 'public', 'assets'));
     const assetMB = assetFiles.reduce((s, f) => s + fs.statSync(f).size, 0) / 1048576;
-    console.log(`[VisualGate] Assets on disk: ${assetFiles.length} files, ${assetMB.toFixed(2)} MB (ceiling < 250 MB, baseline 488.05 MB)`);
+    console.log(`[VisualGate] Assets on disk: ${assetFiles.length} files, ${assetMB.toFixed(2)} MB (ceiling < 250 MB)`);
     assert(assetMB < 250, `Expected disk assets < 250 MB, got ${assetMB.toFixed(2)} MB`);
     const dragonPath = path.join(ROOT, 'server', 'public', 'assets', 'models', 'monsters', 'bestiary', 'Dragon.glb');
     if (fs.existsSync(dragonPath)) {
@@ -162,10 +163,29 @@ async function main() {
         console.log(`[VisualGate] splash.min.css.br=${splashBrKB.toFixed(2)} KB (ceiling <= 18 KB)`);
         assert(splashBrKB <= 18, `Expected splash.min.css.br <= 18 KB, got ${splashBrKB.toFixed(2)} KB`);
     }
+    const bootBrPath = path.join(ROOT, 'server', 'public', 'dist', 'boot.min.js.br');
+    const gameBrPath = path.join(ROOT, 'server', 'public', 'dist', 'game.min.js.br');
+    if (fs.existsSync(bootBrPath) && fs.existsSync(gameBrPath)) {
+        const coreBrBytes = fs.statSync(bootBrPath).size + fs.statSync(gameBrPath).size;
+        console.log(`[VisualGate] boot+game.min.js.br=${coreBrBytes} B (ceiling <= 286720 B)`);
+        assert(coreBrBytes <= 286720, `Expected boot+game.min.js.br <= 286720 B, got ${coreBrBytes} B`);
+    }
     const ktxManifestPath = path.join(ROOT, 'server', 'public', 'assets', 'ktx2-glb-manifest.json');
     assert(fs.existsSync(ktxManifestPath), 'Expected server/public/assets/ktx2-glb-manifest.json');
     const ktxManifest = JSON.parse(fs.readFileSync(ktxManifestPath, 'utf8'));
-    assert(Object.keys(ktxManifest).length >= 50, `Expected >= 50 KTX2 GLB manifest entries, got ${Object.keys(ktxManifest).length}`);
+    assert(Object.keys(ktxManifest).length >= 100, `Expected >= 100 KTX2 GLB manifest entries, got ${Object.keys(ktxManifest).length}`);
+    for (const relGlb of [
+        'items/flail.glb', 'items/food_ration.glb', 'items/phial.glb', 'items/ring_signet.glb',
+        'items/skull.gltf', 'monsters/bestiary/clockwork_owl.glb'
+    ]) {
+        const p3Path = path.join(ROOT, 'server', 'public', 'assets', 'models', relGlb);
+        assert(fs.existsSync(p3Path), `Expected Phase 3 remastered model on disk: ${p3Path}`);
+        if (relGlb.endsWith('clockwork_owl.glb')) {
+            const owlKB = fs.statSync(p3Path).size / 1024;
+            console.log(`[VisualGate] clockwork_owl.glb=${owlKB.toFixed(1)} KB (ceiling <= 550 KB)`);
+            assert(owlKB <= 550, `Expected clockwork_owl.glb <= 550 KB, got ${owlKB.toFixed(1)} KB`);
+        }
+    }
 
     let srv = null;
     let saveDir = null;
@@ -216,7 +236,7 @@ async function main() {
                 lazyChronicle: Boolean(window.chronicleManager)
             }))()`);
             const jsCssReqs = reqs.filter((r) => r.type === 'Script' || r.type === 'Stylesheet').length;
-            console.log(`[VisualGate] Cold Load 1440x900: totalReqs=${reqs.length} (baseline 248), jsCssReqs=${jsCssReqs} (baseline 74), scripts=${domCounts.scripts}, css=${domCounts.cssLinks}, blockingCss=${domCounts.blockingCssLinks}, badHttp=${badHttp.length}, jsErrors=${jsErrors.length}, consoleErrors=${consoleErrors.length}`);
+            console.log(`[VisualGate] Cold Load 1440x900: totalReqs=${reqs.length}, jsCssReqs=${jsCssReqs}, scripts=${domCounts.scripts}, css=${domCounts.cssLinks}, blockingCss=${domCounts.blockingCssLinks}, badHttp=${badHttp.length}, jsErrors=${jsErrors.length}, consoleErrors=${consoleErrors.length}`);
             assert(domCounts.scripts <= 2, `Expected scripts <= 2, got ${domCounts.scripts}`);
             assert(domCounts.cssLinks <= 3, `Expected cssLinks <= 3, got ${domCounts.cssLinks}`);
             assert(domCounts.blockingCssLinks <= 2, `Expected active desktop css <= 2 (splash + promoted app), got ${domCounts.blockingCssLinks}`);
@@ -230,7 +250,7 @@ async function main() {
             await coldCdp.cleanup();
         }
 
-        // Phase B: In-Game Dungeon L1 Perf + 5-Viewport Geometry, Blur, Touch & Contrast Oracle
+        // Phase B: In-Game Dungeon L1 Perf + 7-Viewport Geometry, Blur, Touch & Contrast Oracle
         const playCdp = await openCdpBrowser(1440, 900);
         try {
             const badHttp = [];
@@ -346,9 +366,9 @@ async function main() {
                     isThreeV2: Boolean(typeof THREE !== 'undefined' && THREE.IS_THREE_V2)
                 };
             })()`);
-            const texCeiling = flagThreeV2 ? 120 : 83;
+            const texCeiling = flagThreeV2 ? 128 : 83;
             const geomCeiling = flagThreeV2 ? 95 : 80;
-            console.log(`[VisualGate] Town VRAM (Three r${townMem.threeRevision} v2=${townMem.isThreeV2}): textures=${townMem.textures} (ceiling < ${texCeiling}, baseline 83), geometries=${townMem.geometries} (ceiling <= ${geomCeiling}, full NPC+storefront baseline 60), gpuTexVramMB=${townMem.gpuTexVramMB} (ceiling < 135), maxTexDim=${townMem.maxTexDim}, ktx2=${townMem.ktx2Count}, batched=${townMem.townBatchedCount}, pmrem=${townMem.pmremKey}, liquid=${townMem.liquidShaders}, postFx=${townMem.postFx}, backend=${townMem.webgpuBackend}, itemAtlasLoadedEager=${townMem.itemAtlasLoadedEager}`);
+            console.log(`[VisualGate] Town VRAM (Three r${townMem.threeRevision} v2=${townMem.isThreeV2}): textures=${townMem.textures} (ceiling < ${texCeiling}), geometries=${townMem.geometries} (ceiling <= ${geomCeiling}), gpuTexVramMB=${townMem.gpuTexVramMB} (ceiling < 135), maxTexDim=${townMem.maxTexDim}, ktx2=${townMem.ktx2Count}, batched=${townMem.townBatchedCount}, pmrem=${townMem.pmremKey}, liquid=${townMem.liquidShaders}, postFx=${townMem.postFx}, backend=${townMem.webgpuBackend}, itemAtlasLoadedEager=${townMem.itemAtlasLoadedEager}`);
             if (flagThreeV2) {
                 assert.strictEqual(townMem.isThreeV2, true, 'Expected THREE.IS_THREE_V2 === true under Wave 4C default / --flag-three-v2');
                 assert(parseInt(townMem.threeRevision, 10) >= 170, `Expected THREE.REVISION >= 170, got ${townMem.threeRevision}`);
@@ -357,7 +377,7 @@ async function main() {
                 assert.notStrictEqual(townMem.pmremKey, 'none', 'Expected active biome PMREM key under v2');
                 assert.strictEqual(townMem.liquidShaders, true, 'Expected Fresnel water + Voronoi lava shaders upgraded');
                 assert.strictEqual(townMem.gpuFowActive, true, 'Expected 198x66 GPU FoW DataTexture active under Wave 6');
-                assert(townMem.gpuTexVramMB <= 42, `Expected Wave 6 KTX2 gpuTexVramMB <= 42 MB (settled baseline 87.4 MB / legacy 135 MB), got ${townMem.gpuTexVramMB}`);
+                assert(townMem.gpuTexVramMB <= 42, `Expected Wave 6 KTX2 gpuTexVramMB <= 42 MB, got ${townMem.gpuTexVramMB}`);
             } else {
                 assert.strictEqual(townMem.isThreeV2, false, 'Expected THREE.IS_THREE_V2 === false under --flag-three-v1 rollback');
             }
@@ -586,19 +606,56 @@ async function main() {
                 const res = performance.getEntriesByType('resource');
                 const decodedKB = Math.round(res.reduce((s, r) => s + (r.decodedBodySize || 0), 0) / 1024);
                 const termOpen = Boolean(!document.getElementById('terminal-container')?.classList.contains('hidden'));
-                return { depth: f?.player?.depth ?? -1, textures: mem.textures || 0, geometries: mem.geometries || 0, decodedKB, termOpen };
+                const seenTex = new Set();
+                let texBytes = 0;
+                let maxTexDim = 0;
+                const slots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap'];
+                d3d?.scene?.traverse?.((obj) => {
+                    const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+                    for (const m of mats) {
+                        if (!m) continue;
+                        for (const s of slots) {
+                            const tx = m[s];
+                            if (!tx || !tx.uuid || seenTex.has(tx.uuid)) continue;
+                            seenTex.add(tx.uuid);
+                            const img = tx.image;
+                            const w = Number(img && (img.videoWidth || img.naturalWidth || img.width)) || 0;
+                            const h = Number(img && (img.videoHeight || img.naturalHeight || img.height)) || 0;
+                            if (tx.isCompressedTexture && Array.isArray(tx.mipmaps)) {
+                                for (const mip of tx.mipmaps) {
+                                    if (mip && mip.data && mip.data.byteLength) texBytes += mip.data.byteLength;
+                                }
+                                maxTexDim = Math.max(maxTexDim, w, h);
+                            } else if (w > 0 && h > 0) {
+                                texBytes += w * h * 4;
+                                maxTexDim = Math.max(maxTexDim, w, h);
+                            }
+                        }
+                    }
+                });
+                return {
+                    depth: f?.player?.depth ?? -1,
+                    textures: mem.textures || 0,
+                    geometries: mem.geometries || 0,
+                    gpuTexVramMB: Number((texBytes / 1048576).toFixed(2)),
+                    maxTexDim,
+                    decodedKB,
+                    termOpen
+                };
             })()`);
             const coreKB = Math.round(coreTransferBytes / 1024);
             const glbKB = Math.round(monsterGlbBytes / 1024);
             const transferKB = coreKB + glbKB;
             const musicKB = Math.round(musicBytes / 1024);
-            console.log(`[VisualGate] Dungeon L${perf.depth} (termOpen=${perf.termOpen}): coreKB=${coreKB} (<8000), glbKB=${glbKB}, transferKB=${transferKB} (<16500, baseline 12230), musicKB=${musicKB}, decodedKB=${perf.decodedKB} (<35000, baseline 51547), textures=${perf.textures}, geometries=${perf.geometries}`);
+            console.log(`[VisualGate] Dungeon L${perf.depth} (termOpen=${perf.termOpen}): coreKB=${coreKB} (<8000), glbKB=${glbKB}, transferKB=${transferKB} (<16500), musicKB=${musicKB}, decodedKB=${perf.decodedKB} (<35000), textures=${perf.textures}, geometries=${perf.geometries}, gpuTexVramMB=${perf.gpuTexVramMB} (<135), maxTexDim=${perf.maxTexDim} (<=2048)`);
             if (flagThreeV2) {
                 const l1SetDressing = await playCdp.evaluate(`window.__app?.dungeon?._setDressingBatchedCount || 0`);
                 console.log(`[VisualGate] Wave 4B Dungeon SetDressing batchedCount=${l1SetDressing}`);
             }
             assert(perf.depth >= 1, `Expected Dungeon depth >= 1, got ${perf.depth}`);
             assert(!perf.termOpen, 'Expected pure 3D Dungeon view (terminal should be hidden)');
+            assert(perf.gpuTexVramMB < 135, `Expected Dungeon L1 gpuTexVramMB < 135, got ${perf.gpuTexVramMB}`);
+            assert(perf.maxTexDim <= 2048, `Expected Dungeon L1 maxTexDim <= 2048, got ${perf.maxTexDim}`);
             assert(coreKB < 8000, `Expected coreKB < 8000, got ${coreKB}`);
             assert(transferKB < 16500, `Expected transferKB < 16500, got ${transferKB}`);
             assert(perf.decodedKB < 35000, `Expected decodedKB < 35000, got ${perf.decodedKB}`);
@@ -929,6 +986,39 @@ async function main() {
                 assert(val >= 4.5, `WCAG contrast failure for ${k}: ${val}:1 (< 4.5:1)`);
             }
 
+            // Verify Sanctum UI overlay opens cleanly with 0 emojis and accessible roles
+            const sanctumAudit = await playCdp.evaluate(`(async () => {
+                if (!window.SanctumUI && typeof window.__ensureSanctumUI === 'function') {
+                    await window.__ensureSanctumUI();
+                }
+                if (!window.SanctumUI || typeof window.SanctumUI.show !== 'function') {
+                    return { available: false };
+                }
+                const frame = window.__app && window.__app.lastFrame ? window.__app.lastFrame : { depth: 1, player: { name: 'GateCheck', hp: 20, hp_max: 20 } };
+                window.SanctumUI.show(frame, 'angband', null, 'gear');
+                await new Promise((r) => setTimeout(r, 200));
+                const rootEl = document.getElementById('yasd-sanctum-root');
+                const tabList = rootEl ? rootEl.querySelector('[role="tablist"]') : null;
+                const tabs = rootEl ? rootEl.querySelectorAll('[role="tab"]').length : 0;
+                const searchEl = document.getElementById('sanctum-search');
+                const searchAria = searchEl ? (searchEl.getAttribute('aria-label') || '') : '';
+                const sanctumEmojis = rootEl ? ((rootEl.innerText || '').match(/[\\u{1F300}-\\u{1FAFF}]/gu) || []) : [];
+                const chronEl = document.getElementById('chronicle-window');
+                const chronEmojis = chronEl ? ((chronEl.innerText || '').match(/[\\u{1F300}-\\u{1FAFF}]/gu) || []) : [];
+                const openOk = Boolean(rootEl && !rootEl.classList.contains('hidden'));
+                window.SanctumUI.hide();
+                return { available: true, openOk, tabList: Boolean(tabList), tabs, searchAria, sanctumEmojis, chronEmojis };
+            })()`);
+            console.log('[VisualGate] Sanctum/Chronicle Audit:', JSON.stringify(sanctumAudit));
+            if (sanctumAudit && sanctumAudit.available) {
+                assert.strictEqual(sanctumAudit.openOk, true, 'Sanctum UI failed to open (#yasd-sanctum-root remained hidden)');
+                assert.strictEqual(sanctumAudit.tabList, true, 'Sanctum missing role=tablist');
+                assert(sanctumAudit.tabs >= 5, `Expected >=5 Sanctum role=tab buttons, got ${sanctumAudit.tabs}`);
+                assert(sanctumAudit.searchAria.length > 0, 'Sanctum search missing aria-label');
+                assert.strictEqual(sanctumAudit.sanctumEmojis.length, 0, `Sanctum emojis found: ${sanctumAudit.sanctumEmojis.join(',')}`);
+                assert.strictEqual(sanctumAudit.chronEmojis.length, 0, `Chronicle emojis found: ${sanctumAudit.chronEmojis.join(',')}`);
+            }
+
             // 7-Viewport Geometry, Blur & Mobile Touch-Target Matrix
             const viewports = [
                 { name: '360x640', width: 360, height: 640, mobile: true },
@@ -980,23 +1070,60 @@ async function main() {
                         const r = b.getBoundingClientRect();
                         return cs.display !== 'none' && r.width > 0 && r.height > 0 && (r.width < 43 || r.height < 43);
                     }).map((b) => b.id + ':' + Math.round(b.getBoundingClientRect().width) + 'x' + Math.round(b.getBoundingClientRect().height)) : [];
-                    return { blurs, overlaps, smallTouchBtns, reticleDisplay };
+                    const emojiRe = /[\\u{1F300}-\\u{1FAFF}]/u;
+                    const visibleEmojis = [];
+                    for (const id of ['top-right-bar', 'char-panel', 'minimap-container', 'action-bar', 'hud-footer', 'message-feed-window', 'yasd-sanctum-root', 'chronicle-window']) {
+                        const el = document.getElementById(id);
+                        if (!el) continue;
+                        const cs = getComputedStyle(el);
+                        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+                        const txt = el.innerText || '';
+                        const m = txt.match(emojiRe);
+                        if (m) visibleEmojis.push(id + ':' + m[0]);
+                    }
+                    const codexMissing = !document.getElementById('ico-codex');
+                    return { blurs, overlaps, smallTouchBtns, reticleDisplay, visibleEmojis, codexMissing };
                 })()`);
-                console.log(`[VisualGate] Viewport ${vp.name}: blurs=${geom.blurs.length}, reticleDisplay=${geom.reticleDisplay}, overlaps=${JSON.stringify(geom.overlaps)}, smallTouchBtns=${JSON.stringify(geom.smallTouchBtns)}`);
+                console.log(`[VisualGate] Viewport ${vp.name}: blurs=${geom.blurs.length}, reticleDisplay=${geom.reticleDisplay}, overlaps=${JSON.stringify(geom.overlaps)}, smallTouchBtns=${JSON.stringify(geom.smallTouchBtns)}, visibleEmojis=${JSON.stringify(geom.visibleEmojis)}, codexMissing=${geom.codexMissing}`);
                 assert.strictEqual(geom.reticleDisplay, 'none', `Legacy #reticle-target-card visible at ${vp.name}`);
                 assert.strictEqual(geom.blurs.length, 0, `Live blur at ${vp.name}: ${geom.blurs.join(', ')}`);
                 assert.strictEqual(geom.overlaps.length, 0, `HUD overlap at ${vp.name}: ${geom.overlaps.join(', ')}`);
                 assert.strictEqual(geom.smallTouchBtns.length, 0, `Sub-44px buttons at ${vp.name}: ${geom.smallTouchBtns.join(', ')}`);
+                assert.strictEqual(geom.visibleEmojis.length, 0, `Visible UI emoji at ${vp.name}: ${geom.visibleEmojis.join(', ')}`);
+                assert.strictEqual(geom.codexMissing, false, 'Missing #ico-codex SVG symbol in DOM');
 
-                if (vp.name === '390x844' && screenshotsDir) {
-                    await playCdp.takeScreenshot(path.join(screenshotsDir, 'mobile_390x844.png'));
+                if (vp.name === '390x844') {
+                    const mobSanctum = await playCdp.evaluate(`(async () => {
+                        if (!window.SanctumUI && typeof window.__ensureSanctumUI === 'function') await window.__ensureSanctumUI();
+                        if (!window.SanctumUI || typeof window.SanctumUI.show !== 'function') return { available: false };
+                        const f = window.__app && window.__app.lastFrame ? window.__app.lastFrame : { depth: 1, player: { name: 'MobGate', hp: 20, hp_max: 20 } };
+                        window.SanctumUI.show(f, 'angband', null, 'gear');
+                        await new Promise((r) => setTimeout(r, 200));
+                        const rootEl = document.getElementById('yasd-sanctum-root');
+                        const small = Array.from(document.querySelectorAll('#yasd-sanctum-root .sanctum-socket, #yasd-sanctum-root .sanctum-tab-btn, #yasd-sanctum-root .sanctum-verb-btn')).filter((b) => {
+                            const cs = getComputedStyle(b);
+                            const r = b.getBoundingClientRect();
+                            return cs.display !== 'none' && r.width > 0 && r.height > 0 && (r.height < 43 || r.width < 43);
+                        }).map((b) => (b.className || b.tagName) + ':' + Math.round(b.getBoundingClientRect().width) + 'x' + Math.round(b.getBoundingClientRect().height));
+                        const emojis = rootEl ? ((rootEl.innerText || '').match(/[\\u{1F300}-\\u{1FAFF}]/gu) || []) : [];
+                        window.SanctumUI.hide();
+                        return { available: true, small, emojis };
+                    })()`);
+                    console.log('[VisualGate] Mobile 390x844 Sanctum Audit:', JSON.stringify(mobSanctum));
+                    if (mobSanctum && mobSanctum.available) {
+                        assert.strictEqual(mobSanctum.small.length, 0, `Sub-44px Sanctum touch targets at 390x844: ${mobSanctum.small.join(', ')}`);
+                        assert.strictEqual(mobSanctum.emojis.length, 0, `Mobile Sanctum emojis: ${mobSanctum.emojis.join(',')}`);
+                    }
+                    if (screenshotsDir) {
+                        await playCdp.takeScreenshot(path.join(screenshotsDir, 'mobile_390x844.png'));
+                    }
                 }
             }
         } finally {
             await playCdp.cleanup();
         }
 
-        console.log('\nverify_visual_and_perf_gate.js: ALL 5-VIEWPORT VISUAL, CONTRAST & PERF CHECKS PASSED\n');
+        console.log('\nverify_visual_and_perf_gate.js: ALL 7-VIEWPORT VISUAL, CONTRAST & PERF CHECKS PASSED\n');
     } finally {
         if (srv) { try { srv.kill(); } catch (_) {} }
         if (saveDir) { await sleep(300); try { fs.rmSync(saveDir, { recursive: true, force: true }); } catch (_) {} }

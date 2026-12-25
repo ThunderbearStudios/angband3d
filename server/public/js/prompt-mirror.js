@@ -83,8 +83,11 @@
                 actions = [{ key: 'escape', label: 'Cancel', badge: '[Esc]' }];
                 if (/\?/.test(title)) actions.push({ key: '?', label: 'Descriptions', badge: '[?]' });
                 if (/\*/.test(title) || /'\*'/.test(row0Text)) actions.push({ key: '*', label: 'Toggle List', badge: '[*]' });
-                const appSpells = (typeof window !== 'undefined' && window.__app && Array.isArray(window.__app.lastSpells)) ? window.__app.lastSpells : null;
-                const rawSpells = (model.items && model.items.length > 0) ? model.items : ((frame && Array.isArray(frame.spells) && frame.spells.length > 0) ? frame.spells : (appSpells || []));
+                const hasFrameSpells = Boolean(frame && (Array.isArray(frame.spells) || (frame.player && Array.isArray(frame.player.spells))));
+                const frameSpells = (frame && Array.isArray(frame.spells)) ? frame.spells : ((frame && frame.player && Array.isArray(frame.player.spells)) ? frame.player.spells : null);
+                const appSpells = (!hasFrameSpells && typeof window !== 'undefined' && window.__app && Array.isArray(window.__app.lastSpells)) ? window.__app.lastSpells : null;
+                const dcssEmptyPrompt = r === 'dcss' && /no spells|don't know any|cannot cast/i.test(row0Text);
+                const rawSpells = (model.items && model.items.length > 0) ? model.items : (hasFrameSpells ? frameSpells : (dcssEmptyPrompt ? [] : (appSpells || [])));
                 items = rawSpells.map((s) => ({ letter: s.letter || s.key || '', name: s.name || s.label || 'Spell', slot: s.slot !== undefined ? s.slot : null, source: 'spell', cost: s.mana !== undefined ? s.mana : s.cost, fail: s.fail, level: s.level, info: s.info || s.desc || '' }));
                 break;
             }
@@ -159,6 +162,8 @@
         const sig = `${(typeof window !== 'undefined' && window.__langMode) || 'en'}:${spec.mirror}:${spec.title}:${spec.desc || ''}:${(spec.items || []).map(i => `${i.letter || i.key || ''}=${i.name || i.label || ''}:${i.cost !== undefined ? i.cost : ''}:${i.info || ''}`).join('|')}:${(spec.actions || []).map(a => `${a.key || ''}=${a.label || ''}`).join('|')}:${(spec.switchChips || []).map(c => `${c.key || ''}=${c.label || ''}`).join('|')}`;
         if (sig === _lastSig) return;
         _lastSig = sig;
+        const prevInp = (spec.mirror === 'string') ? container.querySelector('.prompt-mirror-input') : null;
+        const preservedStr = (prevInp && document.activeElement === prevInp) ? prevInp.value : '';
         const wasAlreadyOpen = !container.hidden && !container.classList.contains('hidden') && container.childNodes.length > 0;
         container.textContent = '';
         container.classList.toggle('is-open-stable', wasAlreadyOpen);
@@ -191,6 +196,7 @@
         if (spec.mirror === 'string') {
             const inp = document.createElement('input');
             inp.type = 'text'; inp.className = 'prompt-mirror-input';
+            if (preservedStr) inp.value = preservedStr;
             inp.placeholder = /engrave/i.test(spec.title) ? 'Type engraving or press Enter for default…' : 'Type inscription & press Enter…';
             inp.addEventListener('keydown', (ev) => {
                 ev.stopPropagation();

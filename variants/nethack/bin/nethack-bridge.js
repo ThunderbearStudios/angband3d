@@ -3729,6 +3729,16 @@ class NetHackEngine {
                 hp_max: p.hpMax,
                 sp: p.pw,
                 sp_max: p.pwMax,
+                deity: p.deity || null,
+                god: p.deity || null,
+                piety: p.piety || 0,
+                spells: [
+                    { key: 'a', letter: 'a', name: 'Force Bolt', level: 1, cost: 2, mana: 2, fail: 0, info: 'Arcane bolt of kinetic force' },
+                    { key: 'b', letter: 'b', name: 'Healing', level: 1, cost: 2, mana: 2, fail: 0, info: 'Restores vitality & sight' },
+                    { key: 'c', letter: 'c', name: 'Magic Mapping', level: 2, cost: 3, mana: 3, fail: 0, info: 'Reveals the entire dungeon level' },
+                    { key: 'd', letter: 'd', name: 'Haste Self', level: 2, cost: 3, mana: 3, fail: 0, info: 'Grants +Fast speed for 35 turns' },
+                    { key: 'e', letter: 'e', name: 'Cure Ailment', level: 2, cost: 2, mana: 2, fail: 0, info: 'Purges poison, blindness & confusion' }
+                ],
                 ac: p.ac,
                 ac_base: p.ac,
                 ac_to_a: 0,

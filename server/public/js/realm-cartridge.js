@@ -1907,12 +1907,12 @@
         const maxDepth = p.max_depth || depth;
         const gold = p.gold || 0;
         const exp = p.exp || 0;
-        const turns = p.turns || f.turn || 1;
+        const turns = Number(p.turns ?? p.turn ?? f.turn ?? f.turns ?? (typeof window !== 'undefined' && window.__app && window.__app.hud && window.__app.hud.currentTurn) ?? 1) || 1;
         let extractedDiedFrom = p.died_from || p.killed_by || '';
         if (!extractedDiedFrom && f.term && Array.isArray(f.term.rows)) {
             const termJoined = f.term.rows.map(row => (row && row.g) ? row.g : (typeof row === 'string' ? row : '')).join('\n');
-            const mTomb = termJoined.match(/(?:Slain|Killed|Destroyed)\s+by\s+([^\n\r.]+?)(?:\s+on\s+\d+|\s+at\s+\d+|\.|\s{2,}|$)/i);
-            if (mTomb && mTomb[1]) extractedDiedFrom = mTomb[1].trim();
+            const mTomb = termJoined.match(/(?:Slain|Killed|Destroyed)\s+by\s+([^\n\r.]+?)(?:\s+on\s+\d+|\s+at\s+\d+|\.|\s{2,}|$)|([^\s]+(?:に殺された|に敗れ去った))|(?:died of|succumbed to)\s+([^\n\r.]+)|(starvation|Quitting|their own hand)/i);
+            if (mTomb) extractedDiedFrom = (mTomb[1] || mTomb[2] || mTomb[3] || mTomb[4] || '').trim();
         }
         if (!extractedDiedFrom && Array.isArray(f.messages)) {
             for (let i = f.messages.length - 1; i >= 0; i--) {
@@ -1928,7 +1928,7 @@
         const diedFrom = rawDiedFrom
             .replace(/^a\s+([A-Z][a-zA-Z]+)/, '$1')
             .replace(/^a\s+([aeiouAEIOU][a-z]+)/, 'an $1');
-        const isWinner = Boolean(p.winner);
+        const isWinner = Boolean(f.victory || p.winner || p.total_winner);
 
         let depthStr = depth === 0 ? 'in the Town' : `on Dungeon Level ${depth} (${depth * 50} ft)`;
         let maxDepthStr = maxDepth === 0 ? 'Town' : `${maxDepth} (${maxDepth * 50} ft)`;
@@ -1952,9 +1952,9 @@
             ? '👑   I M M O R T A L   A S C E N S I O N   👑'
             : '☠   Y O U   H A V E   P E R I S H E D   ☠';
         const epitaph = (r === 'brogue' || r === 'rogue')
-            ? `${name} the ${pClass} (${r === 'brogue' ? `Depth ${depth}` : `Level ${level}`})`
+            ? `${name} the ${pClass} (${r === 'brogue' ? `Depth ${depth}` : (level > 0 ? `Level ${level}` : `Depth ${depth}`)})`
             : (r === 'silq'
-                ? `${name} of the ${p.house || race} (${depth === 0 ? 'Gates of Angband' : `${depth * 50} ft`})`
+                ? `${name} of the ${p.house || race} (${depth === 0 ? 'Gates of Angband' : `${depth * 50} ft`}${level > 0 ? `, Lv ${level}` : ''})`
                 : `${name} the ${race} ${pClass} (${r === 'dcss' ? `XL ${level}` : `Level ${level}`})`);
         const cause = isWinner
             ? `Ascended triumphantly ${depthStr}!`
@@ -1971,6 +1971,9 @@
         } else if (r === 'silq') {
             const totalExp = p.exp_max !== undefined ? p.exp_max : exp;
             score = `Total XP: ${totalExp.toLocaleString()} (Unspent: ${exp.toLocaleString()})  •  Silmarils: ${p.silmarils || 0}  •  Deepest: ${maxDepthStr}`;
+        } else if (r === 'ryod' && (p.ryodMeta?.scoreSummary || f.ryodMeta?.scoreSummary)) {
+            const sm = p.ryodMeta?.scoreSummary || f.ryodMeta?.scoreSummary;
+            score = `RYOD Score: ${Number(sm.score || 0).toLocaleString()} (${sm.heatMultiplier || 1}x Heat ${sm.pactHeat || 0})  •  Boons: ${(sm.boons && sm.boons.length) || 0}  •  Trophies: ${(sm.trophies && sm.trophies.length) || 0}  •  Deepest: ${maxDepthStr}`;
         }
 
         // Partition equipment / inventory / quiver when equipment array is empty
@@ -2018,7 +2021,7 @@
             add('GRACE', getStat(stats.gra, '0'));
             add('ARMOR', formatDefenseValue(p, 'silq'));
             add('VOICE', `${p.sp || 0}/${p.sp_max || 0}`);
-            add('TURNS', p.turns || 1);
+            add('TURNS', Number(p.turns ?? p.turn ?? 1) || 1);
             add('DEEPEST', `${(p.max_depth || p.depth || 0) * 50} ft`);
         } else if (r === 'brogue') {
             add('STRENGTH', getStat(stats.str, '12'));
@@ -2027,7 +2030,7 @@
             add('LUMENSTONES', p.lumenstones || 0);
             add('GOLD', p.gold || 0);
             add('ALLIES', p.allies_count || 0);
-            add('TURNS', p.turns || 1);
+            add('TURNS', Number(p.turns ?? p.turn ?? 1) || 1);
             add('DEEPEST', `Depth ${p.max_depth || p.depth || 1}`);
         } else if (r === 'rogue') {
             add('STRENGTH', getStat(stats.str, '16/16'));
@@ -2035,7 +2038,7 @@
             add('LEVEL', p.level || 1);
             add('EXPERIENCE', p.exp || 0);
             add('GOLD', p.gold || 0);
-            add('TURNS', p.turns || 1);
+            add('TURNS', Number(p.turns ?? p.turn ?? 1) || 1);
             add('DEEPEST', `Level ${p.max_depth || p.depth || 1}`);
         } else if (r === 'dcss') {
             add('STRENGTH', getStat(stats.str));

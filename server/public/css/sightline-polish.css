@@ -212,7 +212,8 @@ dialog.yasd-modal-dialog,
     }
 
     #ftue-coachmark-pill.ftue-coachmark-pill {
-        top:calc(108px + var(--safe-top, 0px));
+        top:auto;
+        bottom:calc(96px + var(--safe-bottom, 0px));
     }
     body:has(#terminal-container:not(.hidden)) #ftue-coachmark-pill {
         display: none !important;

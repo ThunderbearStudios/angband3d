@@ -1,4 +1,4 @@
-# YASD 3D — Contributor & Engine-Bridge Invariants (v14.4.0)
+# YASD 3D — Contributor & Engine-Bridge Invariants (v14.5.0)
 
 > **`Law U0` (Epistemic Honesty)**: Tag claims `PROVED` / `HYPOTHESIS` / `REFUTED` (cite `file:line` or exit `0`); separate external baselines from internal receipts (`HONESTY-01`). Zero personal names (`PUB-PII-01`).
 

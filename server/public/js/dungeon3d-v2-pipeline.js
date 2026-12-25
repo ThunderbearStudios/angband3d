@@ -17,6 +17,7 @@
     const POLYHAVEN_KTX2_RE = /\/assets\/polyhaven\/textures\/([^/?#]+)\/(diff|nor_gl|arm)\.(?:jpg|webp|png)(?:\?([^#]*))?$/i;
     const SPRITE_ATLAS_KTX2_RE = /\/assets\/sprites\/(?:monsters|items)\/(?:monster|item)_(?:atlas|normal)\.(?:webp|png)(?:\?([^#]*))?$/i;
     const PMREM_LRU_CAP = 8;
+    const SAFE_NORM_GLSL = '#ifndef YASD_V2_SAFE_NORM\n#define YASD_V2_SAFE_NORM\nvec3 yasdV2Norm(vec3 v, vec3 fb) { float l2 = dot(v, v); return l2 > 1e-8 ? v * inversesqrt(l2) : fb; }\n#endif\n';
 
     const BIOME_PMREM_PRESETS = Object.freeze({
         town_western:  { skyTop: [0.22, 0.42, 0.76], horizon: [0.78, 0.64, 0.52], ground: [0.20, 0.17, 0.14], keyWarm: [1.18, 0.92, 0.62], fillCool: [0.48, 0.68, 1.02] },
@@ -212,7 +213,7 @@
             d3d._activePmremKey = key;
             const compat = getCompat();
             if (compat && compat.isV2(T) && 'environmentIntensity' in d3d.scene) {
-                d3d.scene.environmentIntensity = outdoors ? 0.34 : 0.42;
+                d3d.scene.environmentIntensity = outdoors ? 0.34 : 0.22;
             }
         }
         return key;
@@ -257,8 +258,9 @@
         disposePostFx(d3d);
         const budget = d3d.renderBudget || {};
         const gpuTier = String(budget.gpuTier || 'integrated').toLowerCase();
-        const isAllowedTier = Boolean(d3d._forcePostFx || ((gpuTier === 'discrete' || gpuTier === 'performance' || gpuTier === 'ultra') && budget.tier !== 'phone') || (gpuTier === 'integrated' && root && root.GRAPHICS_CONFIG && root.GRAPHICS_CONFIG.postFx === true));
-        const userEnabled = !(root && root.GRAPHICS_CONFIG && root.GRAPHICS_CONFIG.postFx === false);
+        const cfg = (root && root.GRAPHICS_CONFIG) || null;
+        const isAllowedTier = Boolean(d3d._forcePostFx || ((gpuTier === 'discrete' || gpuTier === 'performance' || gpuTier === 'ultra') && budget.tier !== 'phone') || (gpuTier === 'integrated' && budget.tier !== 'phone' && cfg && cfg.postFx === true));
+        const userEnabled = !(cfg && cfg.postFx === false);
         if (!isAllowedTier || !userEnabled) {
             d3d._postFx = { enabled: false, tier: gpuTier, bloomPass: null, gtaoPass: null, composer: null };
             return d3d._postFx;
@@ -272,10 +274,11 @@
         const dpr = (typeof d3d.renderer.getPixelRatio === 'function') ? (d3d.renderer.getPixelRatio() || 1) : 1;
         const isWebGL2 = Boolean(d3d.renderer.capabilities && d3d.renderer.capabilities.isWebGL2);
         const rtType = (isWebGL2 && T.HalfFloatType !== undefined) ? T.HalfFloatType : T.UnsignedByteType;
+        const rtSamples = isWebGL2 ? Math.min(gpuTier === 'integrated' ? 2 : 4, (d3d.renderer.capabilities && d3d.renderer.capabilities.maxSamples) || 4) : 0;
         const hdrTarget = (typeof T.WebGLRenderTarget === 'function')
             ? new T.WebGLRenderTarget(Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr)), {
                 type: rtType,
-                samples: isWebGL2 ? Math.min(4, (d3d.renderer.capabilities && d3d.renderer.capabilities.maxSamples) || 4) : 0
+                samples: rtSamples
             })
             : undefined;
 
@@ -287,7 +290,8 @@
         composer.addPass(renderPass);
 
         let gtaoPass = null;
-        if ((gpuTier === 'ultra' || d3d._forceGtao) && typeof T.GTAOPass === 'function') {
+        const wantGtao = Boolean(gpuTier === 'ultra' || d3d._forceGtao || (cfg && cfg.gtao === true && budget.tier !== 'phone' && gpuTier !== 'integrated' && gpuTier !== 'mobile-saver'));
+        if (wantGtao && typeof T.GTAOPass === 'function') {
             gtaoPass = new T.GTAOPass(d3d.scene, d3d.camera, Math.max(1, w >> 1), Math.max(1, h >> 1));
             if (typeof gtaoPass.updateGtaoMaterial === 'function') {
                 gtaoPass.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.8, samples: 8 });
@@ -309,7 +313,17 @@
         }
 
         const halfRes = (typeof T.Vector2 === 'function') ? new T.Vector2(Math.max(1, w >> 1), Math.max(1, h >> 1)) : { x: Math.max(1, w >> 1), y: Math.max(1, h >> 1) };
-        const bloomPass = new T.UnrealBloomPass(halfRes, 0.28, 0.45, 0.78);
+        const bloomPass = new T.UnrealBloomPass(halfRes, 0.24, 0.42, 0.84);
+        if (bloomPass && bloomPass.materialHighPassFilter && typeof bloomPass.materialHighPassFilter.fragmentShader === 'string') {
+            const hpSrc = bloomPass.materialHighPassFilter.fragmentShader;
+            if (hpSrc.includes('texture2D( tDiffuse, vUv )')) {
+                bloomPass.materialHighPassFilter.fragmentShader = hpSrc.replace(
+                    'vec4 texel = texture2D( tDiffuse, vUv );',
+                    'vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\ttexel = vec4(\n\t\t\t\t(texel.r >= 0.0 && texel.r <= 64.0) ? texel.r : 0.0,\n\t\t\t\t(texel.g >= 0.0 && texel.g <= 64.0) ? texel.g : 0.0,\n\t\t\t\t(texel.b >= 0.0 && texel.b <= 64.0) ? texel.b : 0.0,\n\t\t\t\t(texel.a >= 0.0 && texel.a <= 1.0) ? texel.a : 1.0\n\t\t\t);'
+                );
+                bloomPass.materialHighPassFilter.needsUpdate = true;
+            }
+        }
         composer.addPass(bloomPass);
 
         const outputPass = new T.OutputPass();
@@ -332,11 +346,11 @@
         if (!d3d || !d3d._postFx || !d3d._postFx.bloomPass) return;
         const bp = d3d._postFx.bloomPass;
         if (outdoors) {
-            bp.threshold = isNight ? 0.88 : 1.08;
-            bp.strength = isNight ? 0.22 : 0.07;
+            bp.threshold = isNight ? 0.86 : 1.65;
+            bp.strength = isNight ? 0.24 : 0.06;
         } else {
-            bp.threshold = 0.78;
-            bp.strength = 0.28;
+            bp.threshold = 0.84;
+            bp.strength = 0.24;
         }
     }
 
@@ -379,7 +393,7 @@
             if (mat.userData && mat.userData.outdoorUniforms) Object.assign(shader.uniforms, mat.userData.outdoorUniforms);
             shader.vertexShader = [
                 'uniform float uYasdLiquidTime;',
-                'varying vec3 vYasdWaterWorldPos;',
+                SAFE_NORM_GLSL + 'varying vec3 vYasdWaterWorldPos;',
                 'varying vec3 vYasdWaterTanX;',
                 'varying vec3 vYasdWaterTanZ;',
                 'varying vec2 vYasdWaterUv;',
@@ -394,13 +408,13 @@ vec4 yasdWwp = modelMatrix * vec4(transformed, 1.0);
 #endif
 transformed.y += sin(yasdWwp.x * 1.9 + uYasdLiquidTime * 2.15) * 0.011 + cos(yasdWwp.z * 2.35 - uYasdLiquidTime * 1.75) * 0.009;
 vYasdWaterWorldPos = yasdWwp.xyz;
-vYasdWaterTanX = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
-vYasdWaterTanZ = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+vYasdWaterTanX = yasdV2Norm((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz, vec3(1.0, 0.0, 0.0));
+vYasdWaterTanZ = yasdV2Norm((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz, vec3(0.0, 0.0, 1.0));
 vYasdWaterUv = yasdWwp.xz * 0.42 + vec2(uYasdLiquidTime * 0.042, uYasdLiquidTime * 0.026);
 vYasdWaterUv2 = yasdWwp.xz * 0.58 + vec2(-uYasdLiquidTime * 0.036, uYasdLiquidTime * 0.044);`
             );
             let frag = [
-                'uniform float uYasdLiquidTime;',
+                SAFE_NORM_GLSL + 'uniform float uYasdLiquidTime;',
                 'uniform vec3 uYasdWaterSkyTint;',
                 'varying vec3 vYasdWaterWorldPos;',
                 'varying vec3 vYasdWaterTanX;',
@@ -428,7 +442,7 @@ vYasdWaterUv2 = yasdWwp.xz * 0.58 + vec2(-uYasdLiquidTime * 0.036, uYasdLiquidTi
     dHx += nm2.x * 0.22;
     dHz += nm2.y * 0.22;
     #endif
-    normal = normalize(normal + vYasdWaterTanX * dHx + vYasdWaterTanZ * dHz);
+    normal = yasdV2Norm(normal + vYasdWaterTanX * dHx + vYasdWaterTanZ * dHz, vec3(0.0, 0.0, 1.0));
 }`
                 );
             }
@@ -443,9 +457,9 @@ vYasdWaterUv2 = yasdWwp.xz * 0.58 + vec2(-uYasdLiquidTime * 0.036, uYasdLiquidTi
     float yasdC2 = cos(yasdWp.y * 3.1 - tW * 1.6 + sin(yasdWp.x * 1.8 + tW * 1.2));
     float yasdCaustic = smoothstep(0.60, 1.0, (yasdC1 * 0.54 + yasdC2 * 0.46) * 0.5 + 0.5);
     float yasdFoam = smoothstep(0.84, 0.99, yasdC1 * yasdC2 * 0.5 + 0.5) * 0.16;
-    vec3 yasdN = normalize(normal);
-    vec3 yasdV = normalize(vViewPosition);
-    float fresPow = pow(1.0 - clamp(abs(dot(yasdN, yasdV)), 0.0, 1.0), 4.0);
+    vec3 yasdN = yasdV2Norm(normal, vec3(0.0, 0.0, 1.0));
+    vec3 yasdV = yasdV2Norm(vViewPosition, vec3(0.0, 0.0, 1.0));
+    float fresPow = pow(max(1e-5, 1.0 - clamp(abs(dot(yasdN, yasdV)), 0.0, 1.0)), 4.0);
     float yasdFresnel = 0.04 + 0.96 * fresPow;
     vec3 yasdTint = ${isDeep ? 'vec3(0.05, 0.24, 0.40)' : 'vec3(0.11, 0.44, 0.56)'};
     vec3 skyRefl = mix(yasdTint, uYasdWaterSkyTint * 0.78, 0.62);
@@ -545,7 +559,7 @@ roughnessFactor = mix(0.92, ${isCooled ? '0.45' : '0.24'}, yasdCrackR);`
             const useGroundUv = (kind === 'grass' || kind === 'dirt' || kind === 'swamp');
             const needWorldUv = useTriplanar || useGroundUv;
             const gScale = (kind === 'dirt') ? '0.48' : '0.40';
-            shader.vertexShader = 'uniform float uYasdLiquidTime;\nvarying vec3 vYasdTerrWp;\nvarying vec3 vYasdTerrWn;\nvarying float vYasdTerrH;\nvarying vec2 vYasdWorldUv;\n' + shader.vertexShader.replace(
+            shader.vertexShader = SAFE_NORM_GLSL + 'uniform float uYasdLiquidTime;\nvarying vec3 vYasdTerrWp;\nvarying vec3 vYasdTerrWn;\nvarying float vYasdTerrH;\nvarying vec2 vYasdWorldUv;\n' + shader.vertexShader.replace(
                 '#include <begin_vertex>',
                 `#include <begin_vertex>
 vYasdTerrH = position.y;
@@ -559,11 +573,11 @@ vec3 yasdTwn = normal;
 #endif
 yasdTwp = modelMatrix * yasdTwp;
 vYasdTerrWp = yasdTwp.xyz;
-vYasdTerrWn = normalize(mat3(modelMatrix) * yasdTwn);
+vYasdTerrWn = yasdV2Norm(mat3(modelMatrix) * yasdTwn, vec3(0.0, 1.0, 0.0));
 vYasdWorldUv = yasdTwp.xz * ${gScale};`
             );
             let frag = [
-                'uniform float uYasdLiquidTime;',
+                SAFE_NORM_GLSL + 'uniform float uYasdLiquidTime;',
                 'varying vec3 vYasdTerrWp;',
                 'varying vec3 vYasdTerrWn;',
                 'varying float vYasdTerrH;',
@@ -579,7 +593,7 @@ vYasdWorldUv = yasdTwp.xz * ${gScale};`
             } else if (useTriplanar && frag.includes('#include <uv_pars_fragment>') && frag.includes('#include <logdepthbuf_fragment>')) {
                 const uvRedef = compat ? compat.getUvRedefines(frag) : '#define vUv yasdUv';
                 frag = frag.replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\nvec2 yasdUv;\n${uvRedef}`);
-                const uvExpr = `vec3 tN = normalize(vYasdTerrWn);
+                const uvExpr = `vec3 tN = yasdV2Norm(vYasdTerrWn, vec3(0.0, 1.0, 0.0));
 if (abs(tN.y) > 0.72) yasdUv = vYasdTerrWp.xz * 0.42;
 else if (abs(tN.x) > abs(tN.z)) yasdUv = vec2(vYasdTerrWp.z, vYasdTerrWp.y) * 0.42;
 else yasdUv = vec2(vYasdTerrWp.x, vYasdTerrWp.y) * 0.42;`;
@@ -631,7 +645,7 @@ diffuseColor.rgb *= mix(vec3(0.56, 0.64, 0.52), vec3(1.24, 1.22, 1.02), canopyPa
             if (kind === 'leaves' && frag.includes('#include <emissivemap_fragment>')) {
                 frag = frag.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
-    float sssRim = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.2);
+    float sssRim = pow(max(1e-5, 1.0 - clamp(abs(dot(yasdV2Norm(normal, vec3(0.0, 0.0, 1.0)), yasdV2Norm(vViewPosition, vec3(0.0, 0.0, 1.0)))), 0.0, 1.0)), 2.2);
     float crownHi = smoothstep(1.25, 2.75, vYasdTerrH);
     float litScale = 1.0;
     #ifdef USE_COLOR
@@ -652,7 +666,7 @@ diffuseColor.rgb *= mix(vec3(0.56, 0.64, 0.52), vec3(1.24, 1.22, 1.02), canopyPa
         const prevCompile = mat.onBeforeCompile;
         mat.onBeforeCompile = (shader, renderer) => {
             if (typeof prevCompile === 'function') prevCompile.call(mat, shader, renderer);
-            const vHdr = 'varying vec3 vYasdArchWp;\nvarying vec3 vYasdArchWn;\nvarying vec2 vYasdArchUv;\n';
+            const vHdr = SAFE_NORM_GLSL + 'varying vec3 vYasdArchWp;\nvarying vec3 vYasdArchWn;\nvarying vec2 vYasdArchUv;\n';
             const uvV = (kind === 'roof') ? `vec2 hN = vYasdArchWn.xz;
 float hL = length(hN);
 if (hL > 0.15) {
@@ -680,7 +694,7 @@ yasdArchNorm = mat3(cross(yIMat[1], yIMat[2]), cross(yIMat[2], yIMat[0]), cross(
 #endif
 yasdArchPos = modelMatrix * yasdArchPos;
 vYasdArchWp = yasdArchPos.xyz;
-vYasdArchWn = normalize(mat3(modelMatrix) * yasdArchNorm);
+vYasdArchWn = yasdV2Norm(mat3(modelMatrix) * yasdArchNorm, vec3(0.0, 1.0, 0.0));
 ${uvV}`;
             if (shader.vertexShader.includes('#include <project_vertex>')) {
                 shader.vertexShader = vHdr + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n${vBody}`);
@@ -737,7 +751,6 @@ ${uvV}`;
         patchOutdoorSurfaceShader(d3d.mountainMaterial, d3d._liquidTimeUniform, 'mountain');
         patchOutdoorSurfaceShader(d3d.rubbleMaterial, d3d._liquidTimeUniform, 'rubble');
         patchOutdoorSurfaceShader(d3d.treeLeavesMat, d3d._liquidTimeUniform, 'leaves');
-        patchOutdoorSurfaceShader(d3d.treeTrunkMat, d3d._liquidTimeUniform, 'trunk');
         d3d._liquidShadersUpgraded = Boolean(d3d.waterMaterial || d3d.lavaMaterial);
         return d3d._liquidShadersUpgraded;
     }
@@ -782,6 +795,31 @@ ${uvV}`;
         return status;
     }
 
+    async function resolveGlbUrlAsync(d3d, url) {
+        const rawUrl = String(url || '');
+        if (!rawUrl) return rawUrl;
+        const wrap = (u) => (root && typeof root.__assetUrl === 'function') ? root.__assetUrl(u) : u;
+        const compat = getCompat();
+        if (!d3d || !compat || typeof compat.isV2 !== 'function' || !compat.isV2(getThree())) {
+            return wrap(rawUrl);
+        }
+        try {
+            if (!d3d._ktx2GlbManifest && d3d._ktx2GlbManifestReady) {
+                await d3d._ktx2GlbManifestReady;
+            }
+            const ktxLoader = d3d._ktx2Loader || ensureKtx2Loader(d3d);
+            const manifest = d3d._ktx2GlbManifest || (root && root.__ktx2GlbManifest) || null;
+            if (ktxLoader && manifest && typeof manifest === 'object') {
+                const cleanPath = rawUrl.split(/[?#]/)[0];
+                const sidecar = manifest[cleanPath];
+                if (sidecar && typeof sidecar === 'string') {
+                    return wrap(sidecar);
+                }
+            }
+        } catch (_) {}
+        return wrap(rawUrl);
+    }
+
     function dispose(d3d) {
         if (!d3d) return;
         disposePostFx(d3d);
@@ -806,6 +844,7 @@ ${uvV}`;
         PMREM_LRU_CAP,
         BIOME_PMREM_PRESETS,
         toKtx2Url,
+        resolveGlbUrlAsync,
         ensureKtx2Loader,
         loadTexture,
         resolveBiomePmremKey,

@@ -615,6 +615,7 @@ class ChronicleAudioRouter {
         this._speechStartTime = 0;
         this.currentRole = null;
         this.duckGameAudio(false);
+        this._emitVocalState('idle', { stopped: true });
     }
 
     getSpeakingDuration() {
@@ -1846,6 +1847,7 @@ class ChronicleAudioRouter {
                 audio.onerror = (e) => {
                     this.currentAudio = null;
                     this.isSpeaking = false;
+                    this.duckGameAudio(false);
                     this._emitVocalState('idle');
                     if (this.activePlaybackResolve === resolve) {
                         this.activePlaybackResolve = null;
@@ -1866,6 +1868,12 @@ class ChronicleAudioRouter {
             } catch (err) {
                 this.isSpeaking = false;
                 this._setLoading(false);
+                if (this.currentAudio) {
+                    try { this.currentAudio.onended = null; this.currentAudio.onerror = null; } catch (_) {}
+                    this.currentAudio = null;
+                }
+                this.duckGameAudio(false);
+                this._emitVocalState('idle', { error: true });
                 if (abortCtrl.signal.aborted || this._playSessionId !== sessionId || this._activePlayToken !== playToken) {
                     return resolve({ aborted: true, superseded: true });
                 }
@@ -2116,7 +2124,7 @@ class ChronicleAudioRouter {
                     ? (engine === 'gemini'
                         ? ((options.geminiVoice || options.voice) || this.narratorVoice || 'Enceladus')
                         : (options.edgeVoice || (options.voice && options.voice.includes('-') ? options.voice : '')))
-                    : (customVoice || (engine === 'gemini' ? (options.geminiVoice || options.voice) : (options.edgeVoice || opts.voice || opts.geminiVoice)) || (engine === 'gemini' ? (this.narratorVoice || '') : ''));
+                    : (customVoice || (engine === 'gemini' ? (options.geminiVoice || options.voice) : (options.edgeVoice || options.voice || options.geminiVoice)) || (engine === 'gemini' ? (this.narratorVoice || '') : ''));
 
                 const emotion = options.emotion || '';
                 const geminiTag = options.geminiTag || '';

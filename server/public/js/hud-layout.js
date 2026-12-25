@@ -549,14 +549,17 @@
             const sectorArrows = ['▲', '↗', '►', '↘', '▼', '↙', '◄', '↖'];
             const sectorKanji = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
             const dirName = sectorNames[sector] || 'N', dirArrow = sectorArrows[sector] || '▲', dirKanji = sectorKanji[sector] || '北';
+            if (this.footerGear && typeof this.footerGear.textContent === 'string' && this.footerGear.textContent.includes('\u{1F3F9}')) {
+                this.footerGear.textContent = this.footerGear.textContent.replace(/\u{1F3F9}\s*/gu, 'Bow: ');
+            }
             if (realm === 'hengband' && lang === 'jp') {
-                this.footerFacing.textContent = `🧭 ${dirKanji}`;
+                this.footerFacing.textContent = `視線 ${dirKanji}`;
                 this.footerFacing.title = `視線方向: ${dirKanji} (${dirArrow})`;
             } else if (realm === 'hengband' && lang === 'bilingual') {
-                this.footerFacing.textContent = `🧭 ${dirName} (${dirKanji})`;
+                this.footerFacing.textContent = `Facing: ${dirName} (${dirKanji})`;
                 this.footerFacing.title = `Camera Facing: ${dirName} (${dirKanji}) [${dirArrow}]`;
             } else {
-                this.footerFacing.textContent = `🧭 ${dirName}`;
+                this.footerFacing.textContent = `Facing: ${dirName}`;
                 this.footerFacing.title = `Camera Facing: ${dirName} (${dirArrow})`;
             }
         };

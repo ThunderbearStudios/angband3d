@@ -780,7 +780,9 @@
             const py = (frame && frame.player && frame.player.y !== undefined) ? frame.player.y : 0;
             const cellSize = d3d.cellSize || 2.0;
 
-            const isCursorActive = Boolean(cursor && cursor.active);
+            const ui = (frame && frame.ui) || null;
+            const isTargetingMode = Boolean(!ui || !ui.awaiting_command || ui.targeting || (cursor && (cursor.x !== px || cursor.y !== py || (cursor.blast_rad || 0) > 0)));
+            const isCursorActive = Boolean(cursor && cursor.active && isTargetingMode);
 
             // Range grid visibility: visible ONLY when targeting/look cursor is active (never Alt latch on floor)
             const showRangeGrid = isCursorActive;
@@ -1892,9 +1894,11 @@
         },
 
         _getEffectiveFeatAndGlyph(d3d, map, w, h, nx, ny, outdoors) {
-            if (nx < 0 || nx >= w || ny < 0 || ny >= h) return { feat: 22, glyph: ' ' };
+            if (nx < 0 || nx >= w || ny < 0 || ny >= h) return { feat: 22, glyph: ' ', inView: false };
             let f = d3d.getFeatAt(map, nx, ny);
             let g = d3d.getGlyphAt(map, nx, ny);
+            const fl = typeof d3d.getFlagAt === 'function' ? d3d.getFlagAt(map, nx, ny) : 0;
+            const inView = Boolean(outdoors || (fl & 0x2) !== 0);
             if (f === 0 && !outdoors && d3d.getRememberedTile) {
                 const m = d3d.getRememberedTile(nx, ny);
                 if (m) {
@@ -1902,7 +1906,7 @@
                     g = m.glyph;
                 }
             }
-            return { feat: f, glyph: g };
+            return { feat: f, glyph: g, inView };
         },
 
         isSolidWallJoin(d3d, map, w, h, nx, ny, outdoors) {
@@ -1974,30 +1978,42 @@
             d3d.wallCorniceMesh.frustumCulled = false;
             d3d.scene.add(d3d.wallCorniceMesh);
 
-            // Subterranean Unexplored Frontier Portal: pure RGB(0,0,0) feathered shadow veil + pitch-black abyssal curtain (0 grey box faces!)
+            // Subterranean Unexplored Frontier Portal: fog-integrated feathered depth veil (eliminates sharp cutouts in dark corridors)
             const portalGeo = this._buildDarkPortalGeometry();
             d3d.darkPortalMaterial = new THREE.ShaderMaterial({
                 transparent: true,
                 depthWrite: false,
                 depthTest: true,
                 side: THREE.DoubleSide,
+                uniforms: {
+                    uFogColor: { value: new THREE.Color(0x0b0d14) },
+                    uFogDensity: { value: 0.032 }
+                },
                 vertexShader: [
                     'attribute vec3 color;',
                     'varying float vPortalAlpha;',
+                    'varying float vDepth;',
                     'void main() {',
                     '    vPortalAlpha = color.r;',
                     '    vec4 mvPos = vec4(position, 1.0);',
                     '    #ifdef USE_INSTANCING',
                     '        mvPos = instanceMatrix * mvPos;',
                     '    #endif',
-                    '    gl_Position = projectionMatrix * modelViewMatrix * mvPos;',
+                    '    vec4 viewPos = modelViewMatrix * mvPos;',
+                    '    vDepth = length(viewPos.xyz);',
+                    '    gl_Position = projectionMatrix * viewPos;',
                     '}'
                 ].join('\n'),
                 fragmentShader: [
+                    'uniform vec3 uFogColor;',
+                    'uniform float uFogDensity;',
                     'varying float vPortalAlpha;',
+                    'varying float vDepth;',
                     'void main() {',
                     '    if (vPortalAlpha <= 0.004) discard;',
-                    '    gl_FragColor = vec4(0.0, 0.0, 0.0, clamp(vPortalAlpha, 0.0, 1.0));',
+                    '    float f = 1.0 - exp(-uFogDensity * uFogDensity * vDepth * vDepth);',
+                    '    vec3 col = mix(uFogColor * 0.14, uFogColor, clamp(f, 0.0, 1.0));',
+                    '    gl_FragColor = vec4(col, clamp(vPortalAlpha, 0.0, 1.0));',
                     '}'
                 ].join('\n')
             });
@@ -2040,22 +2056,22 @@
                 indices.push(b, b + 1, b + 2, b, b + 2, b + 3);
                 vc += 4;
             };
-            const zOut = 1.78;
-            const zSoft = 1.24;
-            const zMid = 1.09;
-            const zCurtain = 0.97;
+            const zOut = 1.02;
+            const zSoft = 0.99;
+            const zMid = 0.96;
+            const zCurtain = 0.92;
             const hTop = 3.05;
             const yFloor = -0.043;
             const yCeil = hTop - 0.015;
-            // Floor & ceiling soft shadow aprons darkening real photogrammetry stone into the unexplored mouth
-            addQuad([-1.02, yFloor, zOut], [1.02, yFloor, zOut], [1.02, yFloor, zSoft], [-1.02, yFloor, zSoft], 0.0, 0.0, 0.52, 0.52, 0, 1, 0);
-            addQuad([-1.02, yFloor, zSoft], [1.02, yFloor, zSoft], [1.02, yFloor, zCurtain], [-1.02, yFloor, zCurtain], 0.52, 0.52, 0.98, 0.98, 0, 1, 0);
-            addQuad([-1.02, yCeil, zSoft], [1.02, yCeil, zSoft], [1.02, yCeil, zOut], [-1.02, yCeil, zOut], 0.52, 0.52, 0.0, 0.0, 0, -1, 0);
-            addQuad([-1.02, yCeil, zCurtain], [1.02, yCeil, zCurtain], [1.02, yCeil, zSoft], [-1.02, yCeil, zSoft], 0.98, 0.98, 0.52, 0.52, 0, -1, 0);
-            // Progressive feathered black depth veils + opaque alpha=1.0 pitch-black curtain at z = +0.97m
-            addQuad([-1.02, yFloor - 0.02, zSoft], [1.02, yFloor - 0.02, zSoft], [1.02, hTop + 0.03, zSoft], [-1.02, hTop + 0.03, zSoft], 0.34, 0.34, 0.42, 0.42, 0, 0, 1);
-            addQuad([-1.03, yFloor - 0.03, zMid], [1.03, yFloor - 0.03, zMid], [1.03, hTop + 0.04, zMid], [-1.03, hTop + 0.04, zMid], 0.68, 0.68, 0.74, 0.74, 0, 0, 1);
-            addQuad([-1.05, yFloor - 0.05, zCurtain], [1.05, yFloor - 0.05, zCurtain], [1.05, hTop + 0.06, zCurtain], [-1.05, hTop + 0.06, zCurtain], 1.0, 1.0, 1.0, 1.0, 0, 0, 1);
+            // Floor & ceiling soft shadow aprons confined cleanly inside the unexplored mouth (zero wall bleed)
+            addQuad([-1.00, yFloor, zOut], [1.00, yFloor, zOut], [1.00, yFloor, zSoft], [-1.00, yFloor, zSoft], 0.0, 0.0, 0.45, 0.45, 0, 1, 0);
+            addQuad([-1.00, yFloor, zSoft], [1.00, yFloor, zSoft], [1.00, yFloor, zCurtain], [-1.00, yFloor, zCurtain], 0.45, 0.45, 0.95, 0.95, 0, 1, 0);
+            addQuad([-1.00, yCeil, zSoft], [1.00, yCeil, zSoft], [1.00, yCeil, zOut], [-1.00, yCeil, zOut], 0.45, 0.45, 0.0, 0.0, 0, -1, 0);
+            addQuad([-1.00, yCeil, zCurtain], [1.00, yCeil, zCurtain], [1.00, yCeil, zSoft], [-1.00, yCeil, zSoft], 0.95, 0.95, 0.45, 0.45, 0, -1, 0);
+            // Progressive feathered deep-black depth veils recessed inside unexplored space
+            addQuad([-1.00, yFloor - 0.02, zSoft], [1.00, yFloor - 0.02, zSoft], [1.00, hTop + 0.03, zSoft], [-1.00, hTop + 0.03, zSoft], 0.30, 0.30, 0.36, 0.36, 0, 0, 1);
+            addQuad([-1.01, yFloor - 0.03, zMid], [1.01, yFloor - 0.03, zMid], [1.01, hTop + 0.04, zMid], [-1.01, hTop + 0.04, zMid], 0.65, 0.65, 0.72, 0.72, 0, 0, 1);
+            addQuad([-1.02, yFloor - 0.04, zCurtain], [1.02, yFloor - 0.04, zCurtain], [1.02, hTop + 0.05, zCurtain], [-1.02, hTop + 0.05, zCurtain], 1.0, 1.0, 1.0, 1.0, 0, 0, 1);
 
             const geo = new THREE.BufferGeometry();
             geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -2415,6 +2431,9 @@
                     '#ifdef YASD_IS_WALL',
                     '    float wallMicro = sin(vWorldPos.x * 26.0 + vWorldPos.y * 19.0) * cos(vWorldPos.z * 23.0 - vWorldPos.y * 17.0) * 0.025;',
                     '    antiTileTone += (yasdNoiseDetail - 0.5) * 0.08 + wallMicro;',
+                    '    float baseContact = smoothstep(0.0, 0.56, vWorldPos.y);',
+                    '    float ceilContact = smoothstep(max(1.8, vHalfSpanY * 1.65), max(2.2, vHalfSpanY * 2.02), vWorldPos.y);',
+                    '    antiTileTone *= mix(0.68, 1.0, baseContact) * mix(1.0, 0.78, ceilContact);',
                     '    float baseGrime = 1.0 - smoothstep(0.08, 0.62, vWorldPos.y + (yasdNoiseMacro - 0.5) * 0.14);',
                     '    antiTileTone *= mix(1.0, 0.72 + 0.14 * yasdNoiseDetail, baseGrime);',
                     '#endif',
@@ -2745,29 +2764,29 @@
             if (depth <= 0) {
                 if (r === 'hengband') {
                     const n = ['Eastern Overworld (Mount Fuji Foothills)', 'Eastern Overworld (Bamboo Forest Glade)', 'Eastern Overworld (Jingu Shrine Valley)', 'Eastern Overworld (Ancient Pine Sanctuary)'];
-                    return mk(n[sub], 0x19182c, 0x766e88, 0.25, 0x19182c, 0.0035, 1.02, 0xffe099, 2.2, [0.70, 0.69, 0.72], [0.41, 0.40, 0.39], [0.70, 0.70, 0.75], 0.88, 0.92, { sunLight: true, sunEnergy: 2.25, sunColor: 0xffc88a, fixtureArchetype: 'sengoku_lantern' });
+                    return mk(n[sub], 0x19182c, 0x766e88, 0.24, 0x19182c, 0.0035, 0.92, 0xffe099, 2.2, [0.70, 0.69, 0.72], [0.41, 0.40, 0.39], [0.70, 0.70, 0.75], 0.90, 0.92, { sunLight: true, sunEnergy: 1.12, sunColor: 0xffc88a, fixtureArchetype: 'sengoku_lantern' });
                 }
                 if (r === 'frogcomposband') {
                     const n = ['Wilderness Overworld (Verdant Meadow)', 'Wilderness Overworld (Whispering Woods)', 'Wilderness Overworld (Highland Moors)', 'Wilderness Overworld (Sunlit Dale)'];
-                    return mk(n[sub], 0x111a2e, 0x73849e, 0.25, 0x111a2e, 0.003, 1.02, 0xffe0a6, 2.2, [0.72, 0.70, 0.66], [0.42, 0.41, 0.39], [0.70, 0.70, 0.75], 0.86, 0.88, { sunLight: true, sunEnergy: 2.30, sunColor: 0xffe0a8 });
+                    return mk(n[sub], 0x111a2e, 0x73849e, 0.24, 0x111a2e, 0.003, 0.92, 0xffe0a6, 2.2, [0.72, 0.70, 0.66], [0.42, 0.41, 0.39], [0.70, 0.70, 0.75], 0.90, 0.90, { sunLight: true, sunEnergy: 1.16, sunColor: 0xffe0a8 });
                 }
                 if (r === 'silq') {
-                    return mk('Gates of Thangorodrim (Cold Northern Bastion)', 0x101829, 0x627494, 0.24, 0x101829, 0.0048, 1.04, 0xffc878, 2.3, [0.68, 0.70, 0.76], [0.42, 0.44, 0.48], [0.62, 0.64, 0.70], 0.84, 0.88, { sunLight: true, sunEnergy: 2.15, sunColor: 0xffcca0, fixtureArchetype: 'abyssal_brazier' });
+                    return mk('Gates of Thangorodrim (Cold Northern Bastion)', 0x101829, 0x627494, 0.22, 0x101829, 0.0048, 0.94, 0xffc878, 2.3, [0.68, 0.70, 0.76], [0.42, 0.44, 0.48], [0.62, 0.64, 0.70], 0.88, 0.90, { sunLight: true, sunEnergy: 1.08, sunColor: 0xffcca0, fixtureArchetype: 'abyssal_brazier' });
                 }
                 if (r === 'nethack') {
-                    return mk('Dungeons of Doom Threshold', 0x141a2b, 0x6e7894, 0.25, 0x141a2b, 0.0038, 1.02, 0xffd28a, 2.2, [0.72, 0.70, 0.66], [0.42, 0.41, 0.38], [0.68, 0.68, 0.72], 0.86, 0.88, { sunLight: true, sunEnergy: 2.25, sunColor: 0xffd6a5 });
+                    return mk('Dungeons of Doom Threshold', 0x141a2b, 0x6e7894, 0.24, 0x141a2b, 0.0038, 0.92, 0xffd28a, 2.2, [0.72, 0.70, 0.66], [0.42, 0.41, 0.38], [0.68, 0.68, 0.72], 0.90, 0.90, { sunLight: true, sunEnergy: 1.12, sunColor: 0xffd6a5 });
                 }
                 if (r === 'dcss') {
-                    return mk('Dungeon Approach (Orb Expedition Camp)', 0x12192a, 0x6a7692, 0.25, 0x12192a, 0.0038, 1.02, 0xffcf88, 2.2, [0.71, 0.71, 0.73], [0.42, 0.42, 0.43], [0.68, 0.70, 0.74], 0.86, 0.88, { sunLight: true, sunEnergy: 2.25, sunColor: 0xffd6a5 });
+                    return mk('Dungeon Approach (Orb Expedition Camp)', 0x12192a, 0x6a7692, 0.24, 0x12192a, 0.0038, 0.92, 0xffcf88, 2.2, [0.71, 0.71, 0.73], [0.42, 0.42, 0.43], [0.68, 0.70, 0.74], 0.90, 0.90, { sunLight: true, sunEnergy: 1.12, sunColor: 0xffd6a5 });
                 }
                 if (r === 'brogue') {
-                    return mk('Cavern Mouth (Sunlit Fern Glade)', 0x0e1c26, 0x607e84, 0.26, 0x0e1c26, 0.0042, 1.02, 0x7ef2c8, 2.1, [0.68, 0.74, 0.70], [0.40, 0.46, 0.42], [0.64, 0.70, 0.68], 0.86, 0.88, { sunLight: true, sunEnergy: 2.20, sunColor: 0xffe4b8, fixtureArchetype: 'bio_crystal' });
+                    return mk('Cavern Mouth (Sunlit Fern Glade)', 0x0e1c26, 0x607e84, 0.24, 0x0e1c26, 0.0042, 0.92, 0x7ef2c8, 2.1, [0.68, 0.74, 0.70], [0.40, 0.46, 0.42], [0.64, 0.70, 0.68], 0.90, 0.90, { sunLight: true, sunEnergy: 1.10, sunColor: 0xffe4b8, fixtureArchetype: 'bio_crystal' });
                 }
                 if (r === 'rogue') {
-                    return mk('Citadel of Doom Gatehouse', 0x161926, 0x70748e, 0.24, 0x161926, 0.0040, 1.02, 0xffc470, 2.3, [0.72, 0.68, 0.62], [0.41, 0.40, 0.37], [0.66, 0.64, 0.62], 0.86, 0.88, { sunLight: true, sunEnergy: 2.25, sunColor: 0xffcfa0 });
+                    return mk('Citadel of Doom Gatehouse', 0x161926, 0x70748e, 0.23, 0x161926, 0.0040, 0.92, 0xffc470, 2.3, [0.72, 0.68, 0.62], [0.41, 0.40, 0.37], [0.66, 0.64, 0.62], 0.90, 0.90, { sunLight: true, sunEnergy: 1.12, sunColor: 0xffcfa0 });
                 }
                 if (r === 'ryod') {
-                    return mk('Sovereign Realm Overworld', 0x14192c, 0x6c7896, 0.25, 0x14192c, 0.0036, 1.02, 0xffd894, 2.2, [0.72, 0.71, 0.74], [0.42, 0.41, 0.43], [0.68, 0.68, 0.74], 0.86, 0.88, { sunLight: true, sunEnergy: 2.28, sunColor: 0xffd0a0 });
+                    return mk('Sovereign Realm Overworld', 0x14192c, 0x6c7896, 0.24, 0x14192c, 0.0036, 0.92, 0xffd894, 2.2, [0.72, 0.71, 0.74], [0.42, 0.41, 0.43], [0.68, 0.68, 0.74], 0.90, 0.90, { sunLight: true, sunEnergy: 1.14, sunColor: 0xffd0a0 });
                 }
                 const towns = [
                     { n: 'Town (Hobbiton Shire)', bg: 0x151d2e, amb: 0x6c7898, fog: 0x151d2e, wc: [0.72, 0.69, 0.66], fc: [0.41, 0.39, 0.37] },
@@ -2775,7 +2794,7 @@
                     { n: 'Town (Gondor Outpost)', bg: 0x121b2c, amb: 0x687696, fog: 0x121b2c, wc: [0.74, 0.74, 0.76], fc: [0.42, 0.43, 0.45] },
                     { n: 'Town (Rivendell Sanctuary)', bg: 0x102026, amb: 0x648080, fog: 0x102026, wc: [0.70, 0.74, 0.71], fc: [0.41, 0.43, 0.42] }
                 ][sub];
-                return mk(towns.n, towns.bg, towns.amb, 0.25, towns.fog, 0.0038, 1.02, 0xffdc99, 1.8, towns.wc, towns.fc, [0.70, 0.70, 0.72], 0.88, 0.90, { sunLight: true, sunEnergy: 2.30, sunColor: 0xffdba4 });
+                return mk(towns.n, towns.bg, towns.amb, 0.24, towns.fog, 0.0038, 0.92, 0xffdc99, 1.8, towns.wc, towns.fc, [0.70, 0.70, 0.72], 0.92, 0.92, { sunLight: true, sunEnergy: 1.14, sunColor: 0xffdba4 });
             }
 
             // Subterranean 9-Realm & Multi-Branch Profiles (Moody Chiaroscuro: ambientEnergy 0.16..0.19)
@@ -3219,7 +3238,7 @@
                         if (bevBuf[td.cA] > 0.001 || bevBuf[td.cB] > 0.001) continue;
                         const tnx = x + td.dx, tny = y + td.dy;
                         if (tnx < 0 || tnx >= w || tny < 0 || tny >= h) continue;
-                        const { feat: nf } = this._getEffectiveFeatAndGlyph(d3d, map, w, h, tnx, tny, false);
+                        const { feat: nf, inView: floorInView } = this._getEffectiveFeatAndGlyph(d3d, map, w, h, tnx, tny, false);
                         if (nf !== 1) continue;
                         const adjIsRoom = (d3d._levelRoomCeilCache && d3d._levelMemW === w)
                             ? (d3d._levelRoomCeilCache[tny * w + tnx] >= 4.1)
@@ -3256,7 +3275,7 @@
                             lightX: (x + td.dx * 0.62) * cs,
                             lightZ: (y + td.dy * 0.62) * cs,
                             yaw: td.yaw,
-                            inView,
+                            inView: Boolean(inView || floorInView),
                             pDistSq: dxP * dxP + dyP * dyP
                         });
                         break;
@@ -3818,6 +3837,8 @@
                 const geos = [];
                 let primaryMap = null;
                 let primaryNormal = null;
+                let primaryRoughness = null;
+                let primaryMetalness = null;
                 let primaryKey = 'flat';
                 scene.traverse((c) => {
                     if (c.material) {
@@ -3826,15 +3847,21 @@
                             if (!m) continue;
                             const dMap = dedupeTrimTexture(m.map);
                             const dNor = isV2 ? dedupeTrimTexture(m.normalMap) : null;
+                            const dRough = isV2 ? dedupeTrimTexture(m.roughnessMap) : null;
+                            const dMetal = isV2 ? dedupeTrimTexture(m.metalnessMap) : null;
                             if (!isV2 && m.normalMap && typeof m.normalMap.dispose === 'function') {
                                 try { m.normalMap.dispose(); } catch (_) {}
                             }
-                            if (m.roughnessMap && typeof m.roughnessMap.dispose === 'function') {
+                            if (!isV2 && m.roughnessMap && typeof m.roughnessMap.dispose === 'function') {
                                 try { m.roughnessMap.dispose(); } catch (_) {}
                             }
+                            if (dRough && window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(dRough, false);
+                            if (dMetal && window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(dMetal, false);
                             if (!primaryMap && dMap) {
                                 primaryMap = dMap;
                                 primaryNormal = dNor;
+                                primaryRoughness = dRough;
+                                primaryMetalness = dMetal;
                                 primaryKey = String((dMap.image && (dMap.image.currentSrc || dMap.image.src)) || dMap.name || 'tex').split('/').pop().split('?')[0];
                             }
                         }
@@ -3866,7 +3893,7 @@
                 merged.scale(s, s, s);
                 merged.computeBoundingBox();
                 merged.computeBoundingSphere();
-                return { geo: merged, trimKey: primaryKey, map: primaryMap, normalMap: primaryNormal };
+                return { geo: merged, trimKey: primaryKey, map: primaryMap, normalMap: primaryNormal, roughnessMap: primaryRoughness, metalnessMap: primaryMetalness };
             };
 
             Promise.all(specs.map((sp) => new Promise((resolve) => {
@@ -3888,10 +3915,15 @@
                             color: 0xffffff,
                             map: item.map || null,
                             normalMap: item.normalMap || null,
+                            roughnessMap: item.roughnessMap || null,
+                            metalnessMap: item.metalnessMap || null,
                             vertexColors: !item.map,
-                            roughness: 0.78,
-                            metalness: item.trimKey.includes('Metal') ? 0.42 : 0.14
+                            roughness: item.roughnessMap ? 1.0 : 0.78,
+                            metalness: item.metalnessMap ? 1.0 : (item.trimKey.includes('Metal') ? 0.42 : 0.14)
                         });
+                        if (root && root.Dungeon3DLights && typeof root.Dungeon3DLights.applyDynamicLightsHook === 'function') {
+                            root.Dungeon3DLights.applyDynamicLightsHook(d3d, mat);
+                        }
                         mat._sharedMaterial = true;
                         matByKey.set(item.trimKey, mat);
                     }
@@ -3909,6 +3941,8 @@
                         const batch = new THREE.BatchedMesh(maxInst, totV, Math.max(64, totV * 2), bk.mat);
                         batch.name = `DungeonSetDressingBatch_${bKey}`;
                         batch.frustumCulled = false;
+                        batch.receiveShadow = true;
+                        batch.castShadow = Boolean(d3d._enableDynamicShadows);
                         const geoIds = bk.entries.map((e) => {
                             const gid = batch.addGeometry(e.geo);
                             slotMap[e.kindIdx] = { bucketIdx: batchBuckets.length, gid };
@@ -3935,6 +3969,8 @@
                         im.name = `DungeonSetDressing_${gi}`;
                         im.count = 0;
                         im.frustumCulled = false;
+                        im.receiveShadow = true;
+                        im.castShadow = Boolean(d3d._enableDynamicShadows);
                         d3d.scene.add(im);
                         return im;
                     });
@@ -4075,35 +4111,35 @@
                 return;
             }
             if (!d3d._corridorArchMesh && !d3d._corridorArchPromise) {
-                const loader = (typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
                 const Kits = (typeof root !== 'undefined' && root.Dungeon3DRealmKits) || null;
-                if (loader && typeof loader.load === 'function' && Kits && typeof Kits.extractMergedGeometry === 'function' && typeof THREE !== 'undefined') {
-                    d3d._corridorArchPromise = new Promise((resolve) => {
-                        const u = (typeof window !== 'undefined' && typeof window.__assetUrl === 'function')
-                            ? window.__assetUrl('/assets/models/kits/iron_gothic/corridor_arch.glb')
-                            : '/assets/models/kits/iron_gothic/corridor_arch.glb';
-                        loader.load(u, (gltf) => {
-                            const geo = Kits.extractMergedGeometry(gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0])));
-                            if (!geo || !d3d.scene) { resolve(null); return; }
-                            if (typeof d3d._safeWallAttrs === 'function') d3d._safeWallAttrs(geo);
-                            geo._sharedGeometry = true;
-                            const inst = new THREE.InstancedMesh(geo, d3d.wallMaterial, 48);
-                            inst.name = 'DungeonCorridorArches';
-                            inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-                            inst.frustumCulled = false;
-                            inst.count = 0;
-                            inst.visible = false;
-                            d3d.scene.add(inst);
-                            d3d._corridorArchMesh = inst;
-                            if (d3d.lastFrame && d3d.lastFrame.map && d3d.lastDepth > 0) {
-                                const mw = d3d.lastFrame.map.width || 66;
-                                const mh = d3d.lastFrame.map.height || 44;
-                                const gx = d3d.playerGridX || 0, gy = d3d.playerGridY || 0;
-                                this.syncCorridorArches(d3d, d3d.lastFrame.map, mw, mh, Math.max(0, gx - 24), Math.min(mw - 1, gx + 24), Math.max(0, gy - 24), Math.min(mh - 1, gy + 24), gx, gy, d3d.lastDepth, false);
-                            }
-                            if (d3d.renderGovernor && typeof d3d.renderGovernor.wake === 'function') d3d.renderGovernor.wake(180);
-                            resolve(inst);
-                        }, undefined, () => resolve(null));
+                if (Kits && typeof Kits.loadKitPbrAsset === 'function' && typeof THREE !== 'undefined') {
+                    const u = (typeof window !== 'undefined' && typeof window.__assetUrl === 'function')
+                        ? window.__assetUrl('/assets/models/kits/iron_gothic/corridor_arch.glb')
+                        : '/assets/models/kits/iron_gothic/corridor_arch.glb';
+                    d3d._corridorArchPromise = Kits.loadKitPbrAsset(d3d, u).then((asset) => {
+                        const geo = asset && asset.geo;
+                        if (!geo || !d3d.scene) return null;
+                        if (typeof d3d._safeWallAttrs === 'function') d3d._safeWallAttrs(geo);
+                        geo._sharedGeometry = true;
+                        const archMat = (asset && asset.mat) ? asset.mat : d3d.wallMaterial;
+                        const inst = new THREE.InstancedMesh(geo, archMat, 48);
+                        inst.name = 'DungeonCorridorArches';
+                        inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+                        inst.frustumCulled = false;
+                        inst.castShadow = Boolean(d3d._enableDynamicShadows);
+                        inst.receiveShadow = true;
+                        inst.count = 0;
+                        inst.visible = false;
+                        d3d.scene.add(inst);
+                        d3d._corridorArchMesh = inst;
+                        if (d3d.lastFrame && d3d.lastFrame.map && d3d.lastDepth > 0) {
+                            const mw = d3d.lastFrame.map.width || 66;
+                            const mh = d3d.lastFrame.map.height || 44;
+                            const gx = d3d.playerGridX || 0, gy = d3d.playerGridY || 0;
+                            this.syncCorridorArches(d3d, d3d.lastFrame.map, mw, mh, Math.max(0, gx - 24), Math.min(mw - 1, gx + 24), Math.max(0, gy - 24), Math.min(mh - 1, gy + 24), gx, gy, d3d.lastDepth, false);
+                        }
+                        if (d3d.renderGovernor && typeof d3d.renderGovernor.wake === 'function') d3d.renderGovernor.wake(180);
+                        return inst;
                     });
                 }
             }
@@ -4135,9 +4171,12 @@
                     d3d.dummy.scale.set(1.04, 1.0, 1.04);
                     d3d.dummy.updateMatrix();
                     archMesh.setMatrixAt(count, d3d.dummy.matrix);
-                    if (typeof archMesh.setColorAt === 'function' && d3d.tempColor) {
-                        d3d.tempColor.setRGB(0.86, 0.85, 0.82);
-                        archMesh.setColorAt(count, d3d.tempColor);
+                    if (typeof archMesh.setColorAt === 'function') {
+                        const tintC = d3d._archTintColor || (d3d._archTintColor = new THREE.Color());
+                        const tileInView = (d3d.getFlagAt(map, x, y) & 0x2) !== 0;
+                        const s = tileInView ? 0.94 : 0.44;
+                        tintC.setRGB(s, s * 0.99, s * 0.96);
+                        archMesh.setColorAt(count, tintC);
                     }
                     count++;
                 }

@@ -35,7 +35,15 @@
 
     function matchTermField(text, regex) {
         const m = text.match(regex);
-        return m && m[1] ? m[1].trim().replace(/\s+/g, ' ') : '';
+        if (!m) return '';
+        for (let i = 1; i < m.length; i++) {
+            if (m[i]) return m[i].trim().replace(/\s+/g, ' ');
+        }
+        return '';
+    }
+
+    function statNum(v) {
+        return (v && typeof v === 'object') ? Number(v.cur ?? v.val ?? v.base ?? 0) : Number(v || 0);
     }
 
     function formatBirthStat(val, realmKey) {
@@ -73,33 +81,34 @@
             const identity = [name || 'Hero', [race, cls].filter(Boolean).join(' ')].filter(Boolean).join(' — ');
             parts.push(identity);
         }
+        const pStr = statNum(p.str), pInt = statNum(p.int), pWis = statNum(p.wis), pDex = statNum(p.dex), pCon = statNum(p.con), pChr = statNum(p.chr);
         if (realmKey === 'silq') {
-            if (typeof p.str === 'number' && p.str > 0) {
-                parts.push(`STR ${p.str} DEX ${p.dex ?? p.str} CON ${p.con ?? p.str} GRA ${p.gra ?? p.wis ?? 0}`);
+            if (pStr > 0) {
+                parts.push(`STR ${pStr} DEX ${pDex || pStr} CON ${pCon || pStr} GRA ${statNum(p.gra ?? p.wis)}`);
             }
             if (hp > 0) parts.push(`HP ${hp}`);
             if (p.evn !== undefined || p.pr_min !== undefined) parts.push(`Evn ${p.evn ?? p.ac ?? 0} Prot ${p.pr_min ?? 0}-${p.pr_max ?? 0}`);
             if (typeof p.sp_max === 'number' && p.sp_max > 0) parts.push(`Voice ${p.sp ?? p.sp_max}/${p.sp_max}`);
         } else if (realmKey === 'dcss') {
-            if (typeof p.str === 'number' && p.str > 0) parts.push(`STR ${p.str} INT ${p.int ?? 10} DEX ${p.dex ?? p.str}`);
+            if (pStr > 0) parts.push(`STR ${pStr} INT ${pInt || 10} DEX ${pDex || pStr}`);
             if (hp > 0) parts.push(`HP ${hp}`);
             if (typeof p.ac === 'number') parts.push(`AC ${p.ac} EV ${p.ev ?? 10} SH ${p.sh ?? 0}`);
             if (p.deity || p.god) parts.push(`God: ${p.deity || p.god}`);
         } else if (realmKey === 'brogue') {
-            if (typeof p.str === 'number' && p.str > 0) parts.push(`STR ${p.str}`);
+            if (pStr > 0) parts.push(`STR ${pStr}`);
             if (hp > 0) parts.push(`HP ${hp}`);
-            if (typeof p.ac === 'number') parts.push(`Armor ${p.ac}`);
+            if (typeof (p.ac ?? p.arm) === 'number') parts.push(`Armor ${p.ac ?? p.arm}`);
         } else if (realmKey === 'rogue') {
-            if (typeof p.str === 'number' && p.str > 0) parts.push(`STR ${p.str}`);
+            if (pStr > 0) parts.push(`STR ${pStr}`);
             if (hp > 0) parts.push(`HP ${hp}`);
-            if (typeof p.ac === 'number') parts.push(`Arm ${p.ac}`);
+            if (typeof (p.ac ?? p.arm) === 'number') parts.push(`Arm ${p.ac ?? p.arm}`);
         } else {
-            if (typeof p.str === 'number' && p.str > 0) {
-                const stats = [`STR ${formatBirthStat(p.str, realmKey)}`];
-                if (typeof p.int === 'number') stats.push(`INT ${formatBirthStat(p.int, realmKey)}`);
-                if (typeof p.wis === 'number') stats.push(`WIS ${formatBirthStat(p.wis, realmKey)}`);
-                stats.push(`DEX ${formatBirthStat(p.dex || p.str, realmKey)}`, `CON ${formatBirthStat(p.con || p.str, realmKey)}`);
-                if (typeof p.chr === 'number') stats.push(`CHR ${formatBirthStat(p.chr, realmKey)}`);
+            if (pStr > 0) {
+                const stats = [`STR ${formatBirthStat(pStr, realmKey)}`];
+                if (pInt > 0 || typeof p.int === 'number') stats.push(`INT ${formatBirthStat(pInt, realmKey)}`);
+                if (pWis > 0 || typeof p.wis === 'number') stats.push(`WIS ${formatBirthStat(pWis, realmKey)}`);
+                stats.push(`DEX ${formatBirthStat(pDex || pStr, realmKey)}`, `CON ${formatBirthStat(pCon || pStr, realmKey)}`);
+                if (pChr > 0 || typeof p.chr === 'number') stats.push(`CHR ${formatBirthStat(pChr, realmKey)}`);
                 parts.push(stats.join(' '));
             }
             if (hp > 0) parts.push(`HP ${hp}`);

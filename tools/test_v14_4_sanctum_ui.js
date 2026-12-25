@@ -312,6 +312,32 @@ check('SanctumMerchant parses store/home terminal frames & routes actions', () =
         termLines: ['General Store (Barnabas)', 'Purse: 180 Au', 'a) Brass Lantern 1.5 lb 35']
     });
     assert.strictEqual(SanctumMerchant.isOpen(), true);
+
+    // Regression: store_examine overlay (ui.overlay=3) with stale ware rows m..r below '(Press any key to continue.)'
+    const examineParsed = SanctumMerchant.parseStoreFrame({
+        ui: { overlay: 3 },
+        player: { au: 124 },
+        termLines: [
+            '40 Potions of Cure Light Wounds {unseen}',
+            'Can be destroyed by cold, sound, shards, ice, force.',
+            'It can be quaffed.',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '(Press any key to continue.)',
+            'm) 40 Scrolls of Remove Curse {unseen} 0.5 lb 100',
+            'n) 2 Scrolls of Remove Hunger {unseen} 0.5 lb 10',
+            'r) 30 Scrolls of Holy Chant {unseen} 0.5 lb 40'
+        ]
+    });
+    assert.strictEqual(examineParsed.wares.length, 0, 'store_examine must ignore stale rows below Press any key');
+    assert.strictEqual(examineParsed.subPrompt, 'more');
+    assert.strictEqual(examineParsed.storeName, 'General Store', 'store_examine must preserve cached store name');
+    assert.strictEqual(examineParsed.inspectLines[0], '40 Potions of Cure Light Wounds {unseen}');
+    assert.strictEqual(examineParsed.inspectLines[1], 'Can be destroyed by cold, sound, shards, ice, force.');
+
     SanctumMerchant.handleKeyDown({ key: 'Escape', preventDefault() {} });
     assert.strictEqual(sent[0], 'escape');
     SanctumMerchant.handleKeyDown({ key: 'Tab', preventDefault() {} });

@@ -29,6 +29,13 @@ function walk(dir, out = []) {
         } else if (entry.isFile()) {
             const ext = path.extname(entry.name).toLowerCase();
             if (entry.name.endsWith('.ktx2.glb') || ext === '.ktx2') continue;
+            if (ext === '.glb' && fs.existsSync(full.slice(0, -4) + '.ktx2.glb')) {
+                const staleBr = full + '.br';
+                const staleGz = full + '.gz';
+                if (fs.existsSync(staleBr)) { try { fs.unlinkSync(staleBr); } catch (_) {} }
+                if (fs.existsSync(staleGz)) { try { fs.unlinkSync(staleGz); } catch (_) {} }
+                continue;
+            }
             if (COMPRESSIBLE_EXTS.has(ext) && !entry.name.endsWith('.br') && !entry.name.endsWith('.gz')) {
                 out.push(full);
             }

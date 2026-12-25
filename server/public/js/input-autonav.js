@@ -254,7 +254,9 @@
             btn.classList.toggle('is-running', Boolean(active));
             btn.classList.toggle('action-suggested', Boolean(active));
             btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-            btn.innerHTML = active ? '🧭 Exploring <kbd>Alt+E</kbd>' : '🧭 Explore <kbd>Alt+E</kbd>';
+            const lbl = document.getElementById('action-explore-text');
+            if (lbl) lbl.textContent = active ? 'Exploring' : 'Explore';
+            else btn.textContent = active ? 'Exploring' : 'Explore';
         };
 
         InputProto._isTileUnexplored = function _isTileUnexplored(map, x, y, outdoors = false) {
@@ -479,14 +481,14 @@
             const blockedTiles = new Set();
             const nextGoal = this.findNextAutoExploreGoal(frame, visitedGoals, { blockedTiles, ignoredItems });
             if (!nextGoal) {
-                if (hud && typeof hud.showToast === 'function') hud.showToast('🧭 Floor is already fully explored!');
+                if (hud && typeof hud.showToast === 'function') hud.showToast('Floor is already fully explored!');
                 return false;
             }
             const started = this.startMinimapAutoNav(nextGoal.x, nextGoal.y, frame, {
                 isExplore: true, visitedGoals, blockedTiles, ignoredItems,
                 precomputedPath: nextGoal.path, goalReason: nextGoal.reason
             });
-            if (started && hud && typeof hud.showToast === 'function') hud.showToast('🧭 Auto-Explore engaged [Alt+E or any key to stop]');
+            if (started && hud && typeof hud.showToast === 'function') hud.showToast('Auto-Explore engaged [Alt+E or any key to stop]');
             return started;
         };
 
@@ -572,7 +574,7 @@
             const term = this.terminal || (this.app && this.app.terminal) || (winApp && winApp.terminal);
             if (term && typeof term.render === 'function' && frame && frame.term) term.render(frame.term);
             if (reason && reason !== 'Reached destination' && reason !== 'Cancelled' && hud && typeof hud.showToast === 'function') {
-                hud.showToast(`${wasExplore ? '🧭 Auto-Explore' : 'Auto-travel'} stopped: ${reason}`);
+                hud.showToast(`${wasExplore ? 'Auto-Explore' : 'Auto-travel'} stopped: ${reason}`);
             }
         };
 

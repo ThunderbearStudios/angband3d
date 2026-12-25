@@ -111,7 +111,7 @@ async function main() {
                     isSetKTX2SRGBTransferFunc: false,
                     qualityLevel: 192,
                     compressionLevel: 2,
-                    imageDecoder: dec1024
+                    imageDecoder: dec512
                 };
             } else {
                 opts = {

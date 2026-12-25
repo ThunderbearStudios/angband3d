@@ -121,7 +121,7 @@
     }
 
     function syncMaterialUniforms(mat, d3d) {
-        const u = mat && mat.userData && mat.userData.ws81Uniforms;
+        const u = mat && mat.userData && (mat.userData.yasdDynLightUniforms || mat.userData.ws81Uniforms);
         if (!u || !u.uYasdLightCount) return;
         const st = ensureState(d3d);
         if (!st || !isEnabled()) {
@@ -164,9 +164,9 @@
             for (let i = 0; i < sconces.length; i++) {
                 const s = sconces[i];
                 if (!s) continue;
-                const lx = Number.isFinite(s.mountX) ? s.mountX : s.x;
-                const ly = Number.isFinite(s.mountY) ? s.mountY : (Number.isFinite(s.y) ? s.y : 2.05);
-                const lz = Number.isFinite(s.mountZ) ? s.mountZ : s.z;
+                const lx = Number.isFinite(s.lightX) ? s.lightX : (Number.isFinite(s.mountX) ? s.mountX : s.x);
+                const ly = Number.isFinite(s.lightY) ? s.lightY : (Number.isFinite(s.mountY) ? s.mountY : (Number.isFinite(s.y) ? s.y : 1.96));
+                const lz = Number.isFinite(s.lightZ) ? s.lightZ : (Number.isFinite(s.mountZ) ? s.mountZ : s.z);
                 if (!Number.isFinite(lx) || !Number.isFinite(lz)) continue;
                 const distSq = (lx - refX) * (lx - refX) + (lz - refZ) * (lz - refZ);
                 cands.push({ x: lx, y: ly, z: lz, invR2: 1.0 / 34.0, r: sconceRgb[0], g: sconceRgb[1], b: sconceRgb[2], distSq });
@@ -203,6 +203,11 @@
                 syncMaterialUniforms(d3d._ws81PbrMaterials[i], d3d);
             }
         }
+        if (Array.isArray(d3d._dynLightHookedMaterials)) {
+            for (let i = 0; i < d3d._dynLightHookedMaterials.length; i++) {
+                syncMaterialUniforms(d3d._dynLightHookedMaterials[i], d3d);
+            }
+        }
         return count;
     }
 
@@ -212,6 +217,11 @@
         const hasProjs = Array.isArray(projs) && projs.length > 0;
         const sceneExtras = Array.isArray(d3d._sceneExtraLights) ? d3d._sceneExtraLights : [];
         if (!hasProjs && sceneExtras.length === 0 && !d3d._hadVfxLightsLastFrame) return 0;
+        const refP = (d3d.lastFrame && d3d.lastFrame.player) || { x: d3d.playerGridX || 0, y: d3d.playerGridY || 0 };
+        const dynSig = `${refP.x},${refP.y},${sceneExtras.length},${d3d._lastSconcesRef ? d3d._lastSconcesRef.length : 0}`;
+        if (!hasProjs && !d3d._hadVfxLightsLastFrame && !d3d._sceneExtraLightsDirty && d3d._lastDynLightSig === dynSig) return 0;
+        d3d._lastDynLightSig = dynSig;
+        d3d._sceneExtraLightsDirty = false;
         const extras = sceneExtras.slice(0, 14);
         if (hasProjs) {
             for (let i = 0; i < projs.length && extras.length < 20; i++) {
@@ -231,12 +241,15 @@
             }
         }
         d3d._hadVfxLightsLastFrame = hasProjs;
-        const refP = (d3d.lastFrame && d3d.lastFrame.player) || { x: d3d.playerGridX || 0, y: d3d.playerGridY || 0 };
         return syncFromScene(d3d, refP, d3d._lastSconcesRef || [], extras);
     }
 
     function getFragHeaderGlsl() {
         return [
+            `#ifndef YASD_DL_SAFE_NORM`,
+            `#define YASD_DL_SAFE_NORM`,
+            `vec3 yasdDlSafeNorm(vec3 v, vec3 fb) { float l2 = dot(v, v); return l2 > 1e-8 ? v * inversesqrt(l2) : fb; }`,
+            `#endif`,
             `uniform int uYasdLightCount;`,
             `uniform vec4 uYasdLightPos[${MAX_LIGHTS}];`,
             `uniform vec3 uYasdLightCol[${MAX_LIGHTS}];`
@@ -249,33 +262,102 @@
             'if (uYasdLightCount > 0) {',
             '    vec3 yasdDynSum = vec3(0.0);',
             '    vec3 yasdSpecSum = vec3(0.0);',
-            '    vec3 yasdViewDir = normalize(cameraPosition - vWorldPos);',
+            '    vec3 yasdViewDir = yasdDlSafeNorm(cameraPosition - vWorldPos, vec3(0.0, 0.0, 1.0));',
             '    float yasdRough = clamp(roughnessFactor, 0.08, 1.0);',
-            '    float yasdSpecPow = mix(96.0, 6.0, yasdRough);',
-            '    float yasdSpecGain = 0.14 + 0.52 * (1.0 - yasdRough);',
+            '    // GGX NDF uses yasdA2 (replaces Blinn-Phong yasdSpecPow)',
+            '    float yasdA = yasdRough * yasdRough;',
+            '    float yasdA2 = yasdA * yasdA;',
+            '    float yasdNdv = max(0.05, dot(yasdN, yasdViewDir));',
             '    vec3 yasdF0 = mix(vec3(0.04), diffuseColor.rgb, clamp(metalnessFactor, 0.0, 1.0));',
-            '    float yasdLightFow = clamp(max(yasdInstShade.r, max(yasdInstShade.g, yasdInstShade.b)) * 1.15, 0.12, 1.0);',
+            '    float yasdLightFow = smoothstep(0.06, 0.34, max(yasdInstShade.r, max(yasdInstShade.g, yasdInstShade.b)));',
             `    for (int li = 0; li < ${MAX_LIGHTS}; li++) {`,
             '        if (li >= uYasdLightCount) break;',
             '        vec4 lp = uYasdLightPos[li];',
             '        vec3 toL = lp.xyz - vWorldPos;',
             '        float d2 = dot(toL, toL);',
             '        float att = clamp(1.0 - d2 * lp.w, 0.0, 1.0);',
-            '        att *= att;',
+            '        att = (att * att) / (1.0 + d2 * 0.28);',
             '        if (att > 0.002) {',
             '            vec3 ld = toL * inversesqrt(max(0.001, d2));',
-            '            float ndl = max(0.06, dot(yasdN, ld));',
-            '            yasdDynSum += uYasdLightCol[li] * (att * ndl * 0.42);',
-            '            vec3 halfV = normalize(ld + yasdViewDir);',
-            '            float ndh = max(0.0, dot(yasdN, halfV));',
-            '            float specTerm = pow(ndh, yasdSpecPow) * yasdSpecGain;',
-            '            yasdSpecSum += uYasdLightCol[li] * (att * specTerm * 0.58);',
+            '            float ndl = max(0.0, dot(yasdN, ld));',
+            '            if (ndl > 0.0005) {',
+            '                yasdDynSum += uYasdLightCol[li] * (att * ndl * 0.38);',
+            '                vec3 halfV = yasdDlSafeNorm(ld + yasdViewDir, yasdN);',
+            '                float ndh = max(0.0, dot(yasdN, halfV));',
+            '                float vdh = clamp(dot(yasdViewDir, halfV), 0.0, 1.0);',
+            '                float denom = (ndh * ndh) * (yasdA2 - 1.0) + 1.0;',
+            '                float dGgx = yasdA2 / max(0.001, 3.14159265 * denom * denom);',
+            '                vec3 fSchlick = yasdF0 + (vec3(1.0) - yasdF0) * pow(max(1e-4, 1.0 - vdh), 5.0);',
+            '                float specVis = 0.25 / max(0.08, ndl * yasdNdv + 0.18);',
+            '                yasdSpecSum += uYasdLightCol[li] * fSchlick * (att * ndl * min(1.6, dGgx * specVis) * 0.36);',
+            '            }',
             '        }',
             '    }',
-            '    reflectedLight.directDiffuse += diffuseColor.rgb * yasdDynSum * yasdLightFow;',
-            '    reflectedLight.directSpecular += yasdF0 * yasdSpecSum * yasdLightFow;',
+            '    reflectedLight.directDiffuse += diffuseColor.rgb * min(yasdDynSum, vec3(12.0)) * yasdLightFow;',
+            '    reflectedLight.directSpecular += min(yasdSpecSum, vec3(12.0)) * yasdLightFow;',
             '}'
         ].join('\n');
+    }
+
+    /** Idempotent native-UV 16-light GGX shader hook for sculpted GLBs (never overrides vMapUv). */
+    function applyDynamicLightsHook(d3d, mat) {
+        if (!d3d || !mat || mat._yasdDynLightHooked || mat._ws81PbrApplied) return false;
+        mat._yasdDynLightHooked = true;
+        const uniforms = createUniforms(d3d);
+        if (!mat.userData) mat.userData = {};
+        mat.userData.yasdDynLightUniforms = uniforms;
+        if (!Array.isArray(d3d._dynLightHookedMaterials)) d3d._dynLightHookedMaterials = [];
+        if (!d3d._dynLightHookedMaterials.includes(mat)) d3d._dynLightHookedMaterials.push(mat);
+
+        const prevCacheKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey.bind(mat) : null;
+        mat.customProgramCacheKey = () => (prevCacheKey ? `${prevCacheKey()}|yasd_dl16_v1` : 'yasd_dl16_v1');
+
+        const prevCompile = typeof mat.onBeforeCompile === 'function' ? mat.onBeforeCompile : null;
+        mat.onBeforeCompile = (shader, renderer) => {
+            if (prevCompile) prevCompile(shader, renderer);
+            Object.assign(shader.uniforms, uniforms);
+            if (!shader.vertexShader.includes('vYasdDlWp')) {
+                shader.vertexShader = shader.vertexShader
+                    .replace('#include <common>', '#include <common>\n#ifndef YASD_DL_SAFE_NORM\n#define YASD_DL_SAFE_NORM\nvec3 yasdDlSafeNorm(vec3 v, vec3 fb) { float l2 = dot(v, v); return l2 > 1e-8 ? v * inversesqrt(l2) : fb; }\n#endif\nvarying vec3 vYasdDlWp;\nvarying vec3 vYasdDlWn;')
+                    .replace('#include <project_vertex>', [
+                        '#include <project_vertex>',
+                        'vec4 yDlPos = vec4(transformed, 1.0);',
+                        'vec3 yDlNorm = objectNormal;',
+                        '#ifdef USE_BATCHING',
+                        '    yDlPos = batchingMatrix * yDlPos;',
+                        '    mat3 yDlBm = mat3(batchingMatrix);',
+                        '    yDlNorm = mat3(cross(yDlBm[1], yDlBm[2]), cross(yDlBm[2], yDlBm[0]), cross(yDlBm[0], yDlBm[1])) * yDlNorm;',
+                        '#endif',
+                        '#ifdef USE_INSTANCING',
+                        '    yDlPos = instanceMatrix * yDlPos;',
+                        '    mat3 yDlIm = mat3(instanceMatrix);',
+                        '    yDlNorm = mat3(cross(yDlIm[1], yDlIm[2]), cross(yDlIm[2], yDlIm[0]), cross(yDlIm[0], yDlIm[1])) * yDlNorm;',
+                        '#endif',
+                        'yDlPos = modelMatrix * yDlPos;',
+                        'vYasdDlWp = yDlPos.xyz;',
+                        'vYasdDlWn = yasdDlSafeNorm(mat3(modelMatrix) * yDlNorm, vec3(0.0, 1.0, 0.0));'
+                    ].join('\n'));
+            }
+            if (!shader.fragmentShader.includes('uYasdLightCount')) {
+                const glslBody = getLightsAccumGlsl()
+                    .replace(/vWorldPos/g, 'vYasdDlWp')
+                    .replace(/\byasdN\b/g, 'yDlN')
+                    .replace(/\byasdInstShade\b/g, 'yDlShade');
+                const glslInject = [
+                    'vec3 yDlN = yasdDlSafeNorm(vYasdDlWn, vec3(0.0, 1.0, 0.0));',
+                    'vec3 yDlShade = vec3(1.0);',
+                    '#if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)',
+                    '    yDlShade = vColor.rgb;',
+                    '#endif',
+                    glslBody
+                ].join('\n');
+                shader.fragmentShader = shader.fragmentShader
+                    .replace('#include <common>', `#include <common>\nvarying vec3 vYasdDlWp;\nvarying vec3 vYasdDlWn;\n${getFragHeaderGlsl()}`)
+                    .replace('#include <lights_fragment_end>', glslInject);
+            }
+        };
+        mat.needsUpdate = true;
+        return true;
     }
 
     return {
@@ -288,6 +370,7 @@
         syncMaterialUniforms,
         syncFromScene,
         updateDynamicVfxLights,
+        applyDynamicLightsHook,
         getFragHeaderGlsl,
         getLightsAccumGlsl
     };

@@ -319,7 +319,7 @@ class DeviceProfile {
      */
     static vibrate(pattern = 12) {
         try {
-            if (this._hasTouch && typeof navigator.vibrate === 'function') {
+            if (this._hasTouch && typeof navigator.vibrate === 'function' && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
                 navigator.vibrate(pattern);
             }
         } catch (_) {}

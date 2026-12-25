@@ -876,7 +876,9 @@
                 this.volumeSliderEl.value = Math.round((this.isMuted ? 0 : this.volume) * 100);
             }
             if (this.btnMuteEl) {
-                this.btnMuteEl.textContent = this.isMuted ? '🔇' : (this.volume > 0.5 ? '🔊' : '🔉');
+                const useEl = this.btnMuteEl.querySelector('use');
+                if (useEl) useEl.setAttribute('href', this.isMuted ? '#ico-mute' : '#ico-audio');
+                else this.btnMuteEl.textContent = this.isMuted ? 'Mute' : 'Audio';
                 this.btnMuteEl.title = this.isMuted ? 'Unmute (M)' : 'Mute (M)';
             }
         }
@@ -964,7 +966,8 @@
             }
             this.isFullscreen = false;
             if (this.btnFullscreenEl) {
-                this.btnFullscreenEl.textContent = '⛶';
+                if (!this.btnFullscreenEl.querySelector('svg')) this.btnFullscreenEl.textContent = 'Fullscreen';
+                this.btnFullscreenEl.setAttribute('aria-pressed', 'false');
                 this.btnFullscreenEl.title = 'Toggle Fullscreen (F)';
             }
             if (this.btnCloseEl) {
@@ -988,7 +991,8 @@
                 }
             }
             if (this.btnFullscreenEl) {
-                this.btnFullscreenEl.textContent = isFs ? '⤓' : '⛶';
+                if (!this.btnFullscreenEl.querySelector('svg')) this.btnFullscreenEl.textContent = isFs ? 'Exit Fullscreen' : 'Fullscreen';
+                this.btnFullscreenEl.setAttribute('aria-pressed', isFs ? 'true' : 'false');
                 this.btnFullscreenEl.title = isFs ? 'Exit Fullscreen (F / Esc)' : 'Toggle Fullscreen (F)';
             }
             if (this.btnCloseEl) {
@@ -1052,7 +1056,9 @@
                 }
             }
             if (this.btnPlayEl) {
-                this.btnPlayEl.textContent = this.isPlaying ? '⏸' : '▶';
+                const useEl = this.btnPlayEl.querySelector('use');
+                if (!useEl) this.btnPlayEl.textContent = this.isPlaying ? 'Pause' : 'Play';
+                this.btnPlayEl.title = this.isPlaying ? 'Pause (Space)' : 'Play (Space)';
             }
         }
 

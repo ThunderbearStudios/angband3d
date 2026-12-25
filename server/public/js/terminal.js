@@ -834,8 +834,13 @@ class WebTerminal {
         if (isHeng && langMode === 'en' && typeof window !== 'undefined' && window.HengTranslate && typeof window.HengTranslate.translateScreen === 'function') {
             termRows = window.HengTranslate.translateScreen(termData.rows, langMode);
         }
-
-        for (let r = 0; r < termRows.length && r < this.rows; r++) {
+        let maxRenderRow = this.rows;
+        if (effFrame && effFrame.phase === 'play' && ((effFrame.ui?.overlay || 0) > 0 || effFrame.ui?.more || effFrame.ui?.awaiting_command === false) && !(app?.isForceTerminal?.()) && mode !== 'store' && mode !== 'targeting' && !termRows.slice(0, 4).some(rw => /name\s*:|race\s*:|class\s*:/i.test(rw?.g || ''))) {
+            for (let mr = 1; mr < Math.min(termRows.length, this.rows - 1); mr++) {
+                if (/\(press any key to continue\.\)|\[press any key\]|press any key to continue|何かキーを押して/i.test(String(termRows[mr]?.g || ''))) { maxRenderRow = mr + 1; break; }
+            }
+        }
+        for (let r = 0; r < termRows.length && r < maxRenderRow; r++) {
             const rowObj = termRows[r];
             let text = rowObj.g || '';
             let attrs = rowObj.a || '';

@@ -546,7 +546,7 @@
         if (/\b(gnarled staff|branch|druid staff|wooden staff)\b/i.test(lower)) {
             return { floorKey: 'item_staff_branch', heldKey: 'item_staff_branch', category: 'magical', subType: 'staff_branch' };
         }
-        if (/\b(quarterstaff|staff|staves|mage staff|wizard's staff|bo staff)\b/i.test(lower)) {
+        if (/\b(quarterstaff|wizardstaff|staff|staves|mage staff|wizard's staff|bo staff)\b/i.test(lower)) {
             return { floorKey: 'item_staff', heldKey: 'item_staff', category: 'magical', subType: 'staff' };
         }
         if (/\b(wand)\b/i.test(lower)) {

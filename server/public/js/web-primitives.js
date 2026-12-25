@@ -219,7 +219,7 @@
         grid.className = 'action-more-grid';
         const btns = Array.from(actionBar.querySelectorAll('.action-btn'));
         for (const btn of btns) {
-            if (!btn.id || btn.id === 'btn-action-more') continue;
+            if (!btn.id || btn.id === 'btn-action-more' || btn.id === 'btn-command-palette') continue;
             if (btn.dataset.realmHidden === '1' || btn.dataset.contextHidden === '1') continue;
             if (btn.id === 'btn-stair' && !btn.classList.contains('stair-active')) continue;
             if (btn.classList.contains('context-tile-btn') && btn.classList.contains('hidden')) continue;
@@ -256,7 +256,12 @@
         paletteBtn.type = 'button';
         paletteBtn.className = 'action-more-item action-more-compendium';
         paletteBtn.setAttribute('data-open-cmd-modal', '1');
-        paletteBtn.innerHTML = '<span>All Commands</span><kbd>Ctrl+K</kbd>';
+        const palLbl = document.createElement('span');
+        palLbl.textContent = 'All Commands';
+        const palKbd = document.createElement('kbd');
+        palKbd.textContent = 'Ctrl+K';
+        paletteBtn.appendChild(palLbl);
+        paletteBtn.appendChild(palKbd);
         paletteBtn.addEventListener('click', () => {
             closePop();
             window.CommandPalette?.show?.(window.__app?.getAppState?.() || 'game');

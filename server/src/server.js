@@ -947,10 +947,13 @@ function resolveRealmEngine(realmId = 'angband', lang = 'en') {
     if (realmId === 'hengband') {
         const enBin = IS_WIN ? 'variants/hengband/bin/hengband-en.exe' : 'variants/hengband/bin/hengband-en';
         const jpBin = IS_WIN ? 'variants/hengband/bin/hengband.exe' : 'variants/hengband/bin/hengband';
-        if (fs.existsSync(path.resolve(__dirname, '../../', jpBin))) {
-            binRelPath = jpBin;
-        } else if (fs.existsSync(path.resolve(__dirname, '../../', enBin))) {
-            binRelPath = enBin;
+        const wantJp = String(lang || 'en').toLowerCase() === 'jp';
+        const firstBin = wantJp ? jpBin : enBin;
+        const fallbackBin = wantJp ? enBin : jpBin;
+        if (fs.existsSync(path.resolve(__dirname, '../../', firstBin))) {
+            binRelPath = firstBin;
+        } else if (fs.existsSync(path.resolve(__dirname, '../../', fallbackBin))) {
+            binRelPath = fallbackBin;
         }
     }
 
@@ -1087,6 +1090,8 @@ const {
     isReservedFilename,
     sanitizeFilename,
     getOwnerTokenPath,
+    parseOwnerTokens,
+    extractVaultId,
     verifyOwnerTokenAsync,
     createOwnerToken,
     createOwnerTokenAsync,
@@ -1136,8 +1141,18 @@ EXTRA_ALLOWED_ORIGINS.some = function(fn) {
     return false;
 };
 const ALLOWED_RUN_APP_RE = /^angband3d(?:-[a-z0-9-]+)?\.run\.app$/i;
-function isAllowedForwardedHost(firstFwdHost) {
-    return EXTRA_ALLOWED_ORIGINS.some(o => o.endsWith('://' + firstFwdHost)) || ALLOWED_RUN_APP_RE.test(firstFwdHost);
+const CANONICAL_HOSTNAMES = new Set(['yasd3d.com', 'www.yasd3d.com', 'angband3d.com', 'www.angband3d.com', ...Array.from(EXTRA_ALLOWED_ORIGINS).map(o => { try { return new URL(o).hostname.toLowerCase(); } catch (_) { return ''; } }).filter(Boolean)]);
+function parseValidatedHost(raw) {
+    if (!raw || typeof raw !== 'string' || /[\s@/\\]/.test(raw)) return null;
+    const first = raw.split(',')[0].trim();
+    if (!first || first.length > 253 || /[\s@/\\]/.test(first)) return null;
+    try { const u = new URL(`http://${first}`); return u.hostname ? { host: u.host.toLowerCase(), hostname: u.hostname.toLowerCase() } : null; } catch (_) { return null; }
+}
+function isAllowedForwardedHost(rawFwd) {
+    const p = parseValidatedHost(rawFwd);
+    if (!p) return false;
+    if (process.env.TRUST_PROXY === '1' && (p.hostname === 'localhost' || p.hostname === '127.0.0.1')) return false;
+    return CANONICAL_HOSTNAMES.has(p.hostname) || ALLOWED_RUN_APP_RE.test(p.hostname);
 }
 function extractWsOwnerToken(request, urlObj) {
     return saveVault.extractRequestOwnerTokens(request, urlObj);
@@ -1163,18 +1178,10 @@ function isAllowedOrigin(origin, host, req) {
         const originHost = new URL(origin).host;
         if (host && (originHost === host || originHost === host.split(':')[0])) return true;
         if (req && req.headers) {
-            if (process.env.TRUST_PROXY === '1') {
-                const fwdHost = req.headers['x-forwarded-host'];
-                if (fwdHost) {
-                    const firstFwd = fwdHost.split(',')[0].trim();
-                    const firstFwdHost = firstFwd.split(':')[0].toLowerCase();
-                    if (isAllowedForwardedHost(firstFwdHost)) {
-                        if (originHost === firstFwd || originHost === firstFwdHost) return true;
-                    }
-                }
-            }
-            const reqHost = req.headers.host;
-            if (reqHost && (originHost === reqHost || originHost === reqHost.split(':')[0])) return true;
+            const pFwd = process.env.TRUST_PROXY === '1' ? parseValidatedHost(req.headers['x-forwarded-host']) : null;
+            if (pFwd && isAllowedForwardedHost(pFwd.host) && (originHost === pFwd.host || originHost === pFwd.hostname)) return true;
+            const pReq = parseValidatedHost(req.headers.host);
+            if (pReq && (originHost === pReq.host || originHost === pReq.hostname)) return true;
         }
     } catch (_) {
         return false;
@@ -1184,15 +1191,8 @@ function isAllowedOrigin(origin, host, req) {
 function verifyBrowserOrigin(req) {
     const origin = req.headers && req.headers.origin;
     if (!origin) return true;
-    let fwdHost = '';
-    if (process.env.TRUST_PROXY === '1' && req.headers && req.headers['x-forwarded-host']) {
-        const firstFwd = req.headers['x-forwarded-host'].split(',')[0].trim();
-        const firstFwdHost = firstFwd.split(':')[0].toLowerCase();
-        if (isAllowedForwardedHost(firstFwdHost)) {
-            fwdHost = firstFwd;
-        }
-    }
-    const host = fwdHost || (req.headers && req.headers.host) || '';
+    const pFwd = process.env.TRUST_PROXY === '1' ? parseValidatedHost(req.headers && req.headers['x-forwarded-host']) : null;
+    const host = (pFwd && isAllowedForwardedHost(pFwd.host)) ? pFwd.host : ((req.headers && req.headers.host) || '');
     return isAllowedOrigin(origin, host, req);
 }
 // Loopback check for dev-only endpoints (D17). Ignores X-Forwarded-For on purpose.
@@ -1202,26 +1202,19 @@ function isLoopbackRequest(req) {
 }
 
 const server = http.createServer((req, res) => {
-    const safeReqHost = (req.headers.host && /^[a-zA-Z0-9.:_-]+$/.test(req.headers.host)) ? req.headers.host : 'localhost';
-    const urlObj = new URL(req.url, `http://${safeReqHost}`);
+    const pReqHost = parseValidatedHost(req.headers.host || 'localhost');
+    if (!pReqHost) { res.writeHead(400); res.end('Bad Request'); return; }
+    let urlObj;
+    try { urlObj = new URL(req.url || '/', `http://${pReqHost.host}`); } catch (_) { res.writeHead(400); res.end('Bad Request'); return; }
     const pathname = urlObj.pathname;
-
-    // HTTPS Redirection behind SSL Proxies (Cloud Run / Load Balancers)
-    const proto = req.headers['x-forwarded-proto'];
-    let fwdHost = '';
-    if (process.env.TRUST_PROXY === '1' && req.headers['x-forwarded-host']) {
-        const firstFwd = req.headers['x-forwarded-host'].split(',')[0].trim();
-        const firstFwdHost = firstFwd.split(':')[0].toLowerCase();
-        if (isAllowedForwardedHost(firstFwdHost)) {
-            fwdHost = firstFwd;
-        }
-    }
-    const host = fwdHost || req.headers.host || '';
-    if (proto === 'http' && host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
-        res.writeHead(301, {
-            'Location': `https://${host}${req.url}`,
-            'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload'
-        });
+    const proto = process.env.TRUST_PROXY === '1' ? req.headers['x-forwarded-proto'] : '';
+    const pFwd = process.env.TRUST_PROXY === '1' ? parseValidatedHost(req.headers['x-forwarded-host']) : null;
+    const host = (pFwd && isAllowedForwardedHost(pFwd.host)) ? pFwd.host : pReqHost.host;
+    const hostName = (pFwd && isAllowedForwardedHost(pFwd.host)) ? pFwd.hostname : pReqHost.hostname;
+    if (proto === 'http' && hostName !== 'localhost' && hostName !== '127.0.0.1' && isAllowedForwardedHost(host)) {
+        const rawPath = urlObj.pathname + urlObj.search;
+        const safePath = (rawPath.startsWith('/') && !rawPath.startsWith('//') && !rawPath.startsWith('/\\')) ? rawPath : '/';
+        res.writeHead(301, { 'Location': `https://${host}${safePath}` });
         res.end();
         return;
     }
@@ -2981,310 +2974,17 @@ function ryodBlueprintStore(op, key, bp) {
 }
 
 const STAGED_NATIVE_REALMS = new Set(['angband', 'frogcomposband', 'silq', 'hengband']);
-
-function isActiveSaveStagingEnabled(realm) {
-    return STAGED_NATIVE_REALMS.has(realm) && Boolean(process.env.K_SERVICE || process.env.STAGE_ACTIVE_SAVES === '1');
-}
-
-async function copyFileIfPresentAsync(src, dest) {
-    try {
-        const st = await fs.promises.stat(src);
-        if (st.isFile() && st.size > 0) {
-            await fs.promises.copyFile(src, dest);
-            return true;
-        }
-    } catch (_) {}
-    return false;
-}
-
-async function hydrateSlotToDirAsync(slotName, sourceDirs, destDir, opts = null) {
-    if (!slotName || !destDir || !Array.isArray(sourceDirs)) return;
-    await fs.promises.mkdir(destDir, { recursive: true }).catch(() => {});
-    const realm = opts && opts.realm ? String(opts.realm).toLowerCase() : '';
-    const ensureUidCopy = Boolean(opts && opts.ensureUidCopy && !IS_WIN && (realm === 'frogcomposband' || realm === 'silq'));
-    const uidPrefix = ensureUidCopy ? `${typeof process.getuid === 'function' ? process.getuid() : 0}.` : '';
-    const resolvedDest = path.resolve(destDir);
-    const stem = stripUnixUidPrefix(slotName).replace(/\.sav$/i, '');
-    const candidates = Array.from(new Set([slotName, stem, `${stem}.sav`, `0.${stem}`, `0.${stem}.sav`]));
-
-    for (const sDir of sourceDirs) {
-        if (!sDir) continue;
-        const resolvedSrc = path.resolve(sDir);
-        if (resolvedSrc === resolvedDest) continue;
-        let matchedFile = null;
-        for (const cand of candidates) {
-            try {
-                const st = await fs.promises.stat(path.join(resolvedSrc, cand));
-                if (st.isFile() && st.size > 0) {
-                    matchedFile = cand;
-                    break;
-                }
-            } catch (_) {}
-        }
-        if (!matchedFile) continue;
-
-        const cleanMatchName = stripUnixUidPrefix(matchedFile);
-        const destTargets = [cleanMatchName];
-        if (ensureUidCopy && !/^\d+\./.test(cleanMatchName)) {
-            destTargets.push(`${uidPrefix}${cleanMatchName}`);
-        }
-        for (const targetName of destTargets) {
-            const destSlotPath = path.join(resolvedDest, targetName);
-            let shouldCopyMain = true;
-            try {
-                const dstStat = await fs.promises.stat(destSlotPath);
-                const srcStat = await fs.promises.stat(path.join(resolvedSrc, matchedFile));
-                if (dstStat.isFile() && dstStat.size > 0 && dstStat.mtimeMs >= srcStat.mtimeMs) {
-                    shouldCopyMain = false;
-                }
-            } catch (_) {}
-            if (shouldCopyMain) {
-                await copyFileIfPresentAsync(path.join(resolvedSrc, matchedFile), destSlotPath);
-            }
-        }
-        const sidecarSrcBase = path.join(resolvedSrc, matchedFile);
-        const altSidecarBase = path.join(resolvedSrc, cleanMatchName);
-        const sidecarDstBase = path.join(resolvedDest, cleanMatchName);
-        const sidecarSuffixes = ['.owner.json', '.realm.json', '.living.sav', '.living.sav.realm.json', '.ironman', '.ryod.json'];
-        for (const sfx of sidecarSuffixes) {
-            const dstSidecar = sidecarDstBase + sfx;
-            try {
-                await fs.promises.access(dstSidecar);
-            } catch (_) {
-                const ok = await copyFileIfPresentAsync(sidecarSrcBase + sfx, dstSidecar);
-                if (!ok && altSidecarBase !== sidecarSrcBase) {
-                    await copyFileIfPresentAsync(altSidecarBase + sfx, dstSidecar);
-                }
-            }
-        }
-        if (cleanMatchName !== stem) {
-            const stemRyodDst = path.join(resolvedDest, `${stem}.ryod.json`);
-            try {
-                await fs.promises.access(stemRyodDst);
-            } catch (_) {
-                await copyFileIfPresentAsync(path.join(resolvedSrc, `${stem}.ryod.json`), stemRyodDst);
-            }
-        }
-        if (hasFloorSidecarsForRealm(realm)) {
-            const floorFiles = await listFloorSidecarsAsync(resolvedSrc, matchedFile);
-            for (const f of floorFiles) {
-                const cleanFloor = stripUnixUidPrefix(f);
-                await copyFileIfPresentAsync(path.join(resolvedSrc, f), path.join(resolvedDest, cleanFloor));
-                if (ensureUidCopy) {
-                    await copyFileIfPresentAsync(path.join(resolvedSrc, f), path.join(resolvedDest, `${uidPrefix}${cleanFloor}`));
-                }
-            }
-            const livingFloorFiles = await listFloorSidecarsAsync(resolvedSrc, matchedFile + '.living.sav');
-            for (const f of livingFloorFiles) {
-                const cleanFloor = stripUnixUidPrefix(f);
-                await copyFileIfPresentAsync(path.join(resolvedSrc, f), path.join(resolvedDest, cleanFloor));
-            }
-        }
-        break;
-    }
-}
-
-async function ensureRealmSidecarAsync(savePath, realm, isIronman) {
-    if (!savePath || !realm) return;
-    const sidecarPath = savePath + '.realm.json';
-    let existing = {};
-    try {
-        existing = JSON.parse(await fs.promises.readFile(sidecarPath, 'utf8')) || {};
-    } catch (_) {}
-    const next = {
-        ...existing,
-        realm,
-        stakes: isIronman ? 'ironman' : (existing.stakes || 'standard')
-    };
-    await fs.promises.writeFile(sidecarPath, JSON.stringify(next), 'utf8').catch(() => {});
-}
-
-function mirrorStagedSavesToPersistent(session, opts = null) {
-    if (!session || !session.stageDir || !session.persistentSaveDir) return Promise.resolve(false);
-    const cleanupStage = Boolean(opts && opts.cleanup);
-    const runMirror = async () => {
-        try {
-            let stageFiles = [];
-            try {
-                stageFiles = await fs.promises.readdir(session.stageDir);
-            } catch (_) {
-                return false;
-            }
-            await fs.promises.mkdir(session.persistentSaveDir, { recursive: true }).catch(() => {});
-            const slotCandidates = new Set([
-                session.save,
-                session.user,
-                session.engineSavefile ? path.basename(session.engineSavefile) : null
-            ].filter(Boolean));
-
-            let mirroredPrimaryPath = null;
-            for (const f of stageFiles) {
-                if (!f || f === 'panic' || f.startsWith('.')) continue;
-                const srcFile = path.join(session.stageDir, f);
-                let st = null;
-                try {
-                    st = await fs.promises.stat(srcFile);
-                } catch (_) {
-                    continue;
-                }
-                if (!st.isFile() || st.size <= 0) continue;
-                const unpref = stripUnixUidPrefix(f);
-                const isFloor = FLOOR_SIDECAR_RE.test(unpref);
-                const isMainSlot = slotCandidates.has(f) || slotCandidates.has(unpref) ||
-                    Array.from(slotCandidates).some(s => {
-                        const cs = stripUnixUidPrefix(s);
-                        return f === `${s}.sav` || f.startsWith(`${s}.`) || unpref === `${cs}.sav` || unpref.startsWith(`${cs}.`);
-                    });
-                if (!isFloor && !isMainSlot) continue;
-                const dstFile = path.join(session.persistentSaveDir, unpref);
-                await fs.promises.copyFile(srcFile, dstFile);
-                if (!isFloor && !unpref.endsWith('.json') && !unpref.endsWith('.sav.living') && !unpref.endsWith('.living.sav') && !mirroredPrimaryPath) {
-                    mirroredPrimaryPath = dstFile;
-                }
-            }
-
-            session.lastMirrorAt = Date.now();
-            const canonicalSavePath = mirroredPrimaryPath || session.persistentSavePath || session.savePath;
-            if (mirroredPrimaryPath) {
-                await ensureRealmSidecarAsync(canonicalSavePath, session.realm, session.ironman);
-                invalidateSavesCache(session.realm, path.basename(canonicalSavePath));
-                if (!session.isDead && !session.ironman) {
-                    await snapshotLivingSaveAsync(canonicalSavePath, { realm: session.realm });
-                }
-            }
-            return Boolean(mirroredPrimaryPath);
-        } catch (err) {
-            console.warn(`[StageMirror] Failed to mirror staged save for ${session.sessionId}: ${err.message}`);
-            return false;
-        } finally {
-            if (cleanupStage && session.stageDir) {
-                await fs.promises.rm(session.stageDir, { recursive: true, force: true }).catch(() => {});
-            }
-        }
-    };
-    session._mirrorChain = (session._mirrorChain || Promise.resolve()).then(runMirror, runMirror);
-    return session._mirrorChain;
-}
-
-function scheduleStagedMirror(session, delayMs = 2000, force = false) {
-    if (!session || !session.stageDir || session.isDead) return;
-    if (session.stageMirrorTimer) clearTimeout(session.stageMirrorTimer);
-    let effectiveDelay = delayMs;
-    if (!force && session.lastMirrorAt) {
-        const elapsed = Date.now() - session.lastMirrorAt;
-        if (elapsed < 15000) {
-            effectiveDelay = Math.max(delayMs, 15000 - elapsed);
-        }
-    }
-    session.stageMirrorTimer = setTimeout(() => {
-        session.stageMirrorTimer = null;
-        if (!session.isDead) {
-            mirrorStagedSavesToPersistent(session);
-        }
-    }, effectiveDelay);
-    if (session.stageMirrorTimer.unref) session.stageMirrorTimer.unref();
-}
-
-function stepQuickBirth(session, frameLine) {
-    if (!session || !session.quickBirthActive) return;
-    if (session.isDead || session.phase === 'play') {
-        session.quickBirthActive = false;
-        return;
-    }
-    if (!session.child || session.child.killed || session.child.exitCode !== null || !session.child.stdin || !session.child.stdin.writable) {
-        session.quickBirthActive = false;
-        return;
-    }
-    session.quickBirthSteps = (session.quickBirthSteps || 0) + 1;
-    if (session.quickBirthSteps > 64) {
-        session.quickBirthActive = false;
-        return;
-    }
-
-    let promptText = '';
-    let hasMore = false;
-    let sig = '';
-    if (frameLine && frameLine.startsWith('{"t":"frame"')) {
-        try {
-            const parsed = JSON.parse(frameLine);
-            const ui = parsed.ui || {};
-            const rawPrompt = typeof ui.prompt === 'string'
-                ? ui.prompt
-                : ((ui.prompt && typeof ui.prompt.text === 'string') ? ui.prompt.text : '');
-            hasMore = Boolean(ui.more || (ui.prompt && ui.prompt.kind === 'more'));
-            const rawRows = (parsed.term && (parsed.term.rows || parsed.term.lines)) || [];
-            const rowsText = Array.isArray(rawRows)
-                ? rawRows.map(r => (typeof r === 'string' ? r : ((r && r.g) || ''))).join(' ')
-                : '';
-            promptText = `${rawPrompt} ${rowsText}`;
-            sig = `${ui.context || ''}|${hasMore ? 1 : 0}|${promptText.replace(/\s+/g, ' ').trim().slice(0, 240)}`;
-        } catch (_) {}
-    }
-
-    if (sig && sig === session.quickBirthLastSig) {
-        session.quickBirthSameSigCount = (session.quickBirthSameSigCount || 0) + 1;
-    } else {
-        session.quickBirthLastSig = sig;
-        session.quickBirthSameSigCount = 0;
-    }
-
-    let nextCmd = 'key enter';
-    const stall = session.quickBirthSameSigCount || 0;
-    if (/ESC:終了|ESC:\s*exit/i.test(promptText)) {
-        nextCmd = 'key Escape';
-    } else if (stall > 0) {
-        const mod = stall % 5;
-        nextCmd = mod === 1 ? 'key space' : (mod === 2 ? 'key a' : (mod === 3 ? 'key y' : (mod === 4 ? 'key Escape' : 'key enter')));
-    } else if (hasMore || /(-more-|-続く-|\(more\)|\[初期化終了\]|\[Press Any Key\]|Hit any key|何かキーを押して)/i.test(promptText)) {
-        nextCmd = 'key space';
-    } else if (/(\[y\/n\]|\(y\/n\)|よろしいですか|クイック・スタート|前回のキャラ|quick[\s-]*start|previous character)/i.test(promptText)) {
-        nextCmd = 'key y';
-    }
-
-    setTimeout(() => {
-        if (!session.quickBirthActive || session.isDead || session.phase === 'play') return;
-        if (session.child && !session.child.killed && session.child.exitCode === null && session.child.stdin && session.child.stdin.writable) {
-            try {
-                session.child.stdin.write(nextCmd + '\n');
-            } catch (_) {
-                session.quickBirthActive = false;
-            }
-        }
-    }, 8).unref();
-}
-
-function startQuickBirth(session) {
-    if (!session || session.isDead) return;
-    if (session.phase === 'play') {
-        session.quickBirthActive = false;
-        if (session.child && session.child.stdin && session.child.stdin.writable) {
-            try { session.child.stdin.write('frame\n'); } catch (_) {}
-        }
-        return;
-    }
-    session.quickBirthActive = true;
-    session.quickBirthSteps = 0;
-    session.quickBirthLastSig = '';
-    session.quickBirthSameSigCount = 0;
-    if (session.lastFrame && session.lastFrame.startsWith('{"t":"frame"')) {
-        stepQuickBirth(session, session.lastFrame);
-    }
-}
-
-function cleanupUnstartedSaveArtifacts(session) {
-    if (!session || !session.isNew || session.hasSavedInitialPlay || session.hadSaveBeforeLaunch || !session.savePath) return;
-    if (session.phase === 'play') return;
-    const base = session.savePath;
-    const baseUid = path.join(path.dirname(base), '0.' + path.basename(base));
-    const candidates = [
-        base, `${base}.sav`, `${base}.owner.json`, `${base}.tok`, `${base}.realm.json`, `${base}.ironman`, `${base}.living.sav`, `${base}.ryod.json`,
-        baseUid, `${baseUid}.sav`, `${baseUid}.owner.json`, `${baseUid}.realm.json`
-    ];
-    for (const p of candidates) {
-        fs.promises.unlink(p).catch(() => {});
-    }
-    invalidateSavesCache(session.realm, session.save);
-}
+const { createSessionStaging } = require('./session-staging');
+const {
+    isActiveSaveStagingEnabled,
+    hydrateSlotToDirAsync,
+    ensureRealmSidecarAsync,
+    mirrorStagedSavesToPersistent,
+    scheduleStagedMirror,
+    stepQuickBirth,
+    startQuickBirth,
+    cleanupUnstartedSaveArtifacts
+} = createSessionStaging({ invalidateSavesCache, isWin: IS_WIN, stagedNativeRealms: STAGED_NATIVE_REALMS });
 
 function gracefulSessionSaveAndExit(sessionId, byeMessage = null, packetType = 'bye', opts = null) {
     const session = activeSessions.get(sessionId);
@@ -3764,36 +3464,45 @@ async function spawnGameSession(ws, request) {
     if (saveExists) {
         const ownerCheckPath = (existingDiskPath !== savePath && hasOwnerOnDisk) ? savePath : existingDiskPath;
         if (!(await verifyOwnerTokenAsync(ownerCheckPath, reqToken))) {
+            let slotAllocated = false;
             if (isNew && !rawSave) {
-                const maxBase = realm === 'hengband' ? 10 : 20;
+                const maxBase = realm === 'silq' ? 4 : (realm === 'hengband' ? 10 : 20);
                 const baseUser = (user || 'Adventurer').replace(/_[0-9a-z]+$/i, '').slice(0, maxBase) || 'Hero';
                 for (let i = 0; i < 20; i++) {
                     const candidate = `${baseUser}_${crypto.randomInt(100, 1000)}`;
                     const candPath = path.join(persistentSaveDir, candidate);
-                    try {
-                        await fs.promises.access(candPath);
-                    } catch (_) {
-                        user = candidate;
-                        targetSlot = candidate;
-                        savePath = candPath;
-                        hasOwnerOnDisk = false;
-                        break;
+                    const checks = [candPath, getOwnerTokenPath(candPath)];
+                    if (realm === 'silq' && candidate.length > 8) {
+                        const t8 = path.join(persistentSaveDir, candidate.slice(0, 8));
+                        checks.push(t8, getOwnerTokenPath(t8));
                     }
+                    let taken = false;
+                    for (const cp of checks) { try { await fs.promises.access(cp); taken = true; break; } catch (_) {} }
+                    if (!taken) { user = candidate; targetSlot = candidate; savePath = candPath; hasOwnerOnDisk = false; slotAllocated = true; break; }
                 }
-            } else {
-                ws.send(JSON.stringify({ t: 'error', message: 'Forbidden: invalid owner token for existing character' }));
-                ws.send(JSON.stringify({ t: 'bye', detail: 'Invalid owner token' }));
-                ws.close(4403, 'Invalid owner token');
+            }
+            if (!slotAllocated) {
+                const code = (isNew && !rawSave) ? 4409 : 4403;
+                const msg = code === 4409 ? 'Slot collision' : 'Invalid owner token';
+                ws.send(JSON.stringify({ t: 'error', message: `Forbidden: ${msg}` }));
+                ws.send(JSON.stringify({ t: 'bye', detail: msg }));
+                ws.close(code, msg);
                 return;
             }
         }
     }
 
     if (isNew || !hasOwnerOnDisk) {
-        ownerToken = await createOwnerTokenAsync(savePath, reqToken);
+        try {
+            const singleVaultId = extractVaultId(request) || parseOwnerTokens(reqToken)[0] || '';
+            ownerToken = await createOwnerTokenAsync(savePath, singleVaultId, { exclusive: !hasOwnerOnDisk });
+        } catch (err) {
+            if (err && err.code === 'EEXIST') { ws.close(4409, 'Slot collision'); return; }
+            throw err;
+        }
         if (realm === 'silq' && targetSlot.length > 8) {
             const trunc8Owner = getOwnerTokenPath(path.join(persistentSaveDir, targetSlot.slice(0, 8)));
-            await fs.promises.copyFile(getOwnerTokenPath(savePath), trunc8Owner).catch(() => {});
+            await fs.promises.copyFile(getOwnerTokenPath(savePath), trunc8Owner, fs.constants.COPYFILE_EXCL).catch(() => {});
         }
     }
 
@@ -3920,7 +3629,8 @@ async function spawnGameSession(ws, request) {
             } catch (_) {}
         }
     }
-    const isIronman = urlObj.searchParams.get('ironman') === '1';
+    const persistedIronman = Boolean(savePath && !isNew && fs.existsSync(savePath + '.ironman'));
+    const isIronman = urlObj.searchParams.get('ironman') === '1' || persistedIronman;
     if (savePath) {
         try {
             if (isIronman) {
@@ -4054,10 +3764,16 @@ async function spawnGameSession(ws, request) {
                         if (phaseMatch) session.phase = phaseMatch[1];
                         const turnMatch = headSlice.match(/"turn":(\d+)/);
                         if (turnMatch) session.currentTurn = parseInt(turnMatch[1], 10);
-                        const isDeathFrame =
-                            headSlice.includes('"context":"death"') ||
-                            line.slice(0, 1400).includes('"dead":true') ||
-                            /"hp":(?:0|-\d+),"(?:max_hp|hp_max)":[1-9]/.test(line.slice(0, 1400));
+                        const isCEng = session.realm === 'angband' || session.realm === 'silq' || session.realm === 'frogcomposband' || session.realm === 'hengband';
+                        let isDeathFrame = false;
+                        if (headSlice.includes('"context":"death"') || line.slice(0, 1400).includes('"dead":true') || line.includes('"phase":"death"') || /"hp"\s*:\s*(?:0|-)/.test(line)) {
+                            try {
+                                const pf = JSON.parse(line);
+                                const pl = pf && pf.player;
+                                const mx = pl ? Number(pl.hp_max ?? pl.max_hp ?? pl.maxHp ?? pl.mhp ?? 0) : 0;
+                                isDeathFrame = Boolean(pf.phase === 'death' || (pf.ui && pf.ui.context === 'death') || (pl && pl.dead === true) || (pl && typeof pl.hp === 'number' && mx > 0 && (isCEng ? pl.hp < 0 : pl.hp <= 0)));
+                            } catch (_) {}
+                        }
                         if (isDeathFrame) {
                             session.isDead = true;
                             session.quickBirthActive = false;

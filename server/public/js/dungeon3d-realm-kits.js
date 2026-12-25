@@ -162,6 +162,7 @@
                 fixturePromises: new Map(),
                 cache: new Map(),
                 origGeos: {},
+                origMats: {},
                 origFixtureGeos: {}
             };
         }
@@ -177,12 +178,135 @@
     function loadKitGlb(d3d, url) {
         const loader = (d3d && typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
         if (!loader || typeof loader.load !== 'function') return Promise.resolve(null);
-        return new Promise((resolve) => {
-            loader.load(url, (gltf) => {
+        const v2p = (root && root.Dungeon3DV2Pipeline) || (typeof Dungeon3DV2Pipeline !== 'undefined' ? Dungeon3DV2Pipeline : null);
+        const urlP = (v2p && typeof v2p.resolveGlbUrlAsync === 'function')
+            ? v2p.resolveGlbUrlAsync(d3d, url)
+            : Promise.resolve((typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(url) : url);
+        return urlP.then((resolvedUrl) => new Promise((resolve) => {
+            loader.load(resolvedUrl, (gltf) => {
                 const geo = extractMergedGeometry(gltf && gltf.scene);
                 resolve(geo);
             }, undefined, () => resolve(null));
+        })).catch(() => null);
+    }
+
+    function preserveKitGlbMaterial(d3d, sceneRoot) {
+        const T = getThree();
+        if (!T || !sceneRoot || typeof sceneRoot.traverse !== 'function') return null;
+        let chosen = null;
+        sceneRoot.traverse((node) => {
+            if (chosen || !node || !node.isMesh || !node.material) return;
+            const mats = Array.isArray(node.material) ? node.material : [node.material];
+            for (const m of mats) {
+                if (m && (m.map || m.normalMap || m.roughnessMap || m.metalnessMap)) {
+                    chosen = m;
+                    break;
+                }
+            }
         });
+        if (!chosen) return null;
+        const mat = typeof chosen.clone === 'function' ? chosen.clone() : chosen;
+        mat.vertexColors = false;
+        mat._sharedMaterial = true;
+        mat._kitOwned = true;
+        for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
+            if (mat[tk]) {
+                mat[tk]._sharedTexture = true;
+                mat[tk]._kitOwned = true;
+            }
+        }
+        const v2p = (root && root.Dungeon3DV2Pipeline) || (typeof Dungeon3DV2Pipeline !== 'undefined' ? Dungeon3DV2Pipeline : null);
+        if (v2p && typeof v2p.preservePhysicalMaterial === 'function') v2p.preservePhysicalMaterial(mat);
+        const lights = (root && root.Dungeon3DLights) || (typeof Dungeon3DLights !== 'undefined' ? Dungeon3DLights : null);
+        if (lights && typeof lights.applyDynamicLightsHook === 'function') lights.applyDynamicLightsHook(d3d, mat);
+        return mat;
+    }
+
+    function loadKitPbrAsset(d3d, url) {
+        const loader = (d3d && typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
+        if (!loader || typeof loader.load !== 'function') return Promise.resolve(null);
+        const v2p = (root && root.Dungeon3DV2Pipeline) || (typeof Dungeon3DV2Pipeline !== 'undefined' ? Dungeon3DV2Pipeline : null);
+        const urlP = (v2p && typeof v2p.resolveGlbUrlAsync === 'function')
+            ? v2p.resolveGlbUrlAsync(d3d, url)
+            : Promise.resolve((typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(url) : url);
+        return urlP.then((resolvedUrl) => new Promise((resolve) => {
+            loader.load(resolvedUrl, (gltf) => {
+                const sc = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
+                if (!sc) { resolve(null); return; }
+                const geo = extractMergedGeometry(sc);
+                if (!geo) { resolve(null); return; }
+                const mat = preserveKitGlbMaterial(d3d, sc);
+                resolve({ geo, mat });
+            }, undefined, () => resolve(null));
+        })).catch(() => null);
+    }
+
+    function buildFittedFountainWaterGeo(T) {
+        const Three = T || getThree();
+        if (!Three || typeof Three.BufferGeometry !== 'function') return null;
+        const specs = [];
+        if (typeof Three.CircleGeometry === 'function') {
+            const disc = new Three.CircleGeometry(0.54, 28);
+            if (typeof disc.rotateX === 'function') disc.rotateX(-Math.PI / 2);
+            if (typeof disc.translate === 'function') disc.translate(0, 0.56, 0);
+            specs.push({ geo: disc, rgb: [0.45, 0.86, 1.0] });
+        }
+        if (typeof Three.CylinderGeometry === 'function') {
+            const jet = new Three.CylinderGeometry(0.032, 0.060, 0.28, 12);
+            if (typeof jet.translate === 'function') jet.translate(0, 0.70, 0);
+            specs.push({ geo: jet, rgb: [0.76, 0.96, 1.0] });
+        }
+        if (typeof Three.TorusGeometry === 'function') {
+            const ripple = new Three.TorusGeometry(0.24, 0.012, 8, 24);
+            if (typeof ripple.rotateX === 'function') ripple.rotateX(Math.PI / 2);
+            if (typeof ripple.translate === 'function') ripple.translate(0, 0.568, 0);
+            specs.push({ geo: ripple, rgb: [0.85, 0.98, 1.0] });
+        }
+        if (!specs.length) return null;
+        const parts = [];
+        let totalVerts = 0;
+        for (const sp of specs) {
+            const g = (sp.geo.index && typeof sp.geo.toNonIndexed === 'function') ? sp.geo.toNonIndexed() : sp.geo;
+            const cnt = g && g.attributes && g.attributes.position ? g.attributes.position.count : 0;
+            if (cnt > 0) {
+                parts.push({ geo: g, temp: g !== sp.geo, orig: sp.geo, rgb: sp.rgb, count: cnt });
+                totalVerts += cnt;
+            } else if (typeof sp.geo.dispose === 'function') {
+                sp.geo.dispose();
+            }
+        }
+        if (totalVerts <= 0) return null;
+        const posArr = new Float32Array(totalVerts * 3);
+        const normArr = new Float32Array(totalVerts * 3);
+        const uvArr = new Float32Array(totalVerts * 2);
+        const colArr = new Float32Array(totalVerts * 3);
+        let off = 0;
+        for (const pt of parts) {
+            const p = pt.geo.attributes.position;
+            const n = pt.geo.attributes.normal;
+            const u = pt.geo.attributes.uv;
+            for (let i = 0; i < pt.count; i++) {
+                const i3 = (off + i) * 3;
+                const i2 = (off + i) * 2;
+                posArr[i3] = p.array[i * 3]; posArr[i3 + 1] = p.array[i * 3 + 1]; posArr[i3 + 2] = p.array[i * 3 + 2];
+                normArr[i3] = n ? n.array[i * 3] : 0; normArr[i3 + 1] = n ? n.array[i * 3 + 1] : 1; normArr[i3 + 2] = n ? n.array[i * 3 + 2] : 0;
+                uvArr[i2] = u ? u.array[i * 2] : 0.5; uvArr[i2 + 1] = u ? u.array[i * 2 + 1] : 0.5;
+                colArr[i3] = pt.rgb[0]; colArr[i3 + 1] = pt.rgb[1]; colArr[i3 + 2] = pt.rgb[2];
+            }
+            off += pt.count;
+            if (pt.temp && typeof pt.geo.dispose === 'function') pt.geo.dispose();
+            if (typeof pt.orig.dispose === 'function') pt.orig.dispose();
+        }
+        const merged = new Three.BufferGeometry();
+        merged.setAttribute('position', new Three.BufferAttribute(posArr, 3));
+        merged.setAttribute('normal', new Three.BufferAttribute(normArr, 3));
+        merged.setAttribute('uv', new Three.BufferAttribute(uvArr, 2));
+        merged.setAttribute('color', new Three.BufferAttribute(colArr, 3));
+        if (typeof merged.computeBoundingBox === 'function') merged.computeBoundingBox();
+        if (typeof merged.computeBoundingSphere === 'function') merged.computeBoundingSphere();
+        merged._kitOwned = true;
+        merged._sharedGeometry = true;
+        return merged;
     }
 
     function applyFamilyGeos(d3d, st, family) {
@@ -290,27 +414,46 @@
         if (!d3d || !st || d3d._lastOutdoors) return null;
         const slots = [];
         if (d3d.altarMesh) slots.push({ key: 'sanctuary:stone_altar', url: '/assets/models/kits/shared/stone_altar.glb', meshProp: 'altarMesh', hideBrassProp: 'altarBrassMesh' });
-        if (d3d.fountainMesh) slots.push({ key: 'sanctuary:stone_fountain', url: '/assets/models/kits/shared/stone_fountain.glb', meshProp: 'fountainMesh', hideBrassProp: 'fountainBrassMesh' });
+        if (d3d.fountainMesh) slots.push({ key: 'sanctuary:stone_fountain', url: '/assets/models/kits/shared/stone_fountain.glb', meshProp: 'fountainMesh', hideBrassProp: 'fountainBrassMesh', isFountain: true });
         if (!slots.length) return null;
         const tasks = [];
         for (const sl of slots) {
-            const applyProp = (geo) => {
-                if (!geo || !d3d[sl.meshProp]) return;
-                stashOrigGeo(st, sl.meshProp, d3d[sl.meshProp]);
-                d3d[sl.meshProp].geometry = geo;
+            const applyProp = (asset) => {
+                if (!asset || !asset.geo || !d3d[sl.meshProp]) return;
+                const mesh = d3d[sl.meshProp];
+                stashOrigGeo(st, sl.meshProp, mesh);
+                if (!st.origMats) st.origMats = {};
+                if (mesh.material && !st.origMats[sl.meshProp]) st.origMats[sl.meshProp] = mesh.material;
+                mesh.geometry = asset.geo;
+                if (asset.mat) mesh.material = asset.mat;
+                mesh.castShadow = Boolean(d3d._enableDynamicShadows);
+                mesh.receiveShadow = true;
+                if (sl.isFountain && d3d.fountainWaterMesh) {
+                    let fittedWater = st.cache.get('sanctuary:fitted_fountain_water');
+                    if (!fittedWater) {
+                        fittedWater = buildFittedFountainWaterGeo(getThree());
+                        if (fittedWater) st.cache.set('sanctuary:fitted_fountain_water', fittedWater);
+                    }
+                    if (fittedWater) {
+                        stashOrigGeo(st, 'fountainWaterMesh', d3d.fountainWaterMesh);
+                        d3d.fountainWaterMesh.geometry = fittedWater;
+                    }
+                }
                 if (sl.hideBrassProp && d3d[sl.hideBrassProp]) d3d[sl.hideBrassProp].visible = false;
+                if (typeof d3d.markShadowsDirty === 'function') d3d.markShadowsDirty();
                 if (d3d.renderGovernor && typeof d3d.renderGovernor.wake === 'function') d3d.renderGovernor.wake(180);
             };
             if (st.cache.has(sl.key)) {
                 applyProp(st.cache.get(sl.key));
             } else {
                 if (!st.fixturePromises.has(sl.key)) {
-                    const p = loadKitGlb(d3d, sl.url).then((geo) => {
-                        if (geo) {
-                            st.cache.set(sl.key, geo);
-                            if (!d3d._lastOutdoors) applyProp(geo);
+                    const p = loadKitPbrAsset(d3d, sl.url).then((asset) => {
+                        if (d3d._realmKitState !== st) return false;
+                        if (asset && asset.geo) {
+                            st.cache.set(sl.key, asset);
+                            if (!d3d._lastOutdoors) applyProp(asset);
                         }
-                        return Boolean(geo);
+                        return Boolean(asset && asset.geo);
                     });
                     st.fixturePromises.set(sl.key, p);
                 }
@@ -351,6 +494,7 @@
         }
         if (!st.fixturePromises.has(key)) {
             const p = loadKitGlb(d3d, `/assets/models/kits/fixtures/${key}.glb`).then((geo) => {
+                if (d3d._realmKitState !== st) return false;
                 if (geo) {
                     st.cache.set(cKey, geo);
                     if (!d3d._lastOutdoors) applyFixtureGeo(d3d, st, key, geo);
@@ -383,6 +527,7 @@
                         return geo;
                     });
                 })).then(() => {
+                    if (d3d._realmKitState !== st) return false;
                     st.sharedLoaded = true;
                     applySharedGeos(d3d, st);
                     return true;
@@ -412,6 +557,7 @@
                     return geo;
                 });
             })).then(() => {
+                if (d3d._realmKitState !== st) return false;
                 const curFam = resolveFamilyForRealm(d3d.realm, ryodBiome);
                 if (curFam === family) {
                     st.activeFamily = family;
@@ -445,11 +591,36 @@
                 d3d._wallFixtureGeos[fKey] = origFGeo;
             }
         }
+        for (const [prop, origMat] of Object.entries(st.origMats || {})) {
+            if (origMat && d3d[prop]) d3d[prop].material = origMat;
+        }
         if (d3d.altarBrassMesh) d3d.altarBrassMesh.visible = true;
         if (d3d.fountainBrassMesh) d3d.fountainBrassMesh.visible = true;
-        for (const geo of st.cache.values()) {
+        const disposedTex = new Set();
+        for (const item of st.cache.values()) {
+            const geo = (item && item.geo) ? item.geo : item;
             if (geo && typeof geo.dispose === 'function') {
                 try { geo.dispose(); } catch (_) {}
+            }
+            if (item && item.mat) {
+                for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
+                    const tx = item.mat[tk];
+                    if (tx && tx._kitOwned && !disposedTex.has(tx) && typeof tx.dispose === 'function') {
+                        disposedTex.add(tx);
+                        try { tx.dispose(); } catch (_) {}
+                    }
+                }
+                if (d3d._dynLightHookedMaterials) {
+                    if (typeof d3d._dynLightHookedMaterials.delete === 'function') {
+                        d3d._dynLightHookedMaterials.delete(item.mat);
+                    } else if (Array.isArray(d3d._dynLightHookedMaterials)) {
+                        const idx = d3d._dynLightHookedMaterials.indexOf(item.mat);
+                        if (idx >= 0) d3d._dynLightHookedMaterials.splice(idx, 1);
+                    }
+                }
+                if (typeof item.mat.dispose === 'function') {
+                    try { item.mat.dispose(); } catch (_) {}
+                }
             }
         }
         st.cache.clear();
@@ -516,6 +687,8 @@
         FIXTURE_SLOTS,
         resolveFamilyForRealm,
         extractMergedGeometry,
+        loadKitPbrAsset,
+        buildFittedFountainWaterGeo,
         syncWallFixture,
         syncForRealm,
         ensureCageMesh,

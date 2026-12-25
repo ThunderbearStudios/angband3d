@@ -66,6 +66,7 @@ const JS_BUNDLES = {
     ],
     'game.min.js': [
         'js/realm-cartridge.js',
+        'js/realm-frame-normalizer.js',
         'js/screen-modal-coordinator.js',
         'js/screen-context.js',
         'js/menu-router.js',

@@ -71,23 +71,23 @@
         // # ROOT-CAUSE: Exclude light sources (Phial of Galadriel, lanterns, torches) and oil flasks from potion classification
         const isLightOrFuel = tval === 39 || tval === 40 || tval === 77 || (isVanilla && tval === 19) || /\b(phial|feanor|galadriel|star of|aril|torch|lantern|lamp|flasks?\s+of\s+oil|oil\s+flask)\b/.test(lower) || /(松明|ランタン|ランプ|油つぼ|ガラドリエル)/.test(name);
         if (!isLightOrFuel && (/\b(potion|draught|elixir)\b/.test(lower) || /(の薬|水薬|霊薬|丸薬|薬$)/.test(name) || (isVanilla ? tval === 26 : (tval === 75 || tval === 71)))) {
-            return { category: 'potion', isHeal: /\b(heal|cure|curing|life|restore|aid)\b/.test(lower) || /(治療|治癒|回復|傷|体力|生命)/.test(name), icon: '🧪' };
+            return { category: 'potion', isHeal: /\b(heal|cure|curing|life|restore|aid)\b/.test(lower) || /(治療|治癒|回復|傷|体力|生命)/.test(name), icon: '!' };
         }
         if (/\b(scroll|parchment|card|trump)\b/.test(lower) || /(の巻物|巻物|カード)/.test(name) || (isVanilla ? tval === 25 : (tval === 70 || tval === 50))) {
-            return { category: 'scroll', isEscape: /\b(phase|teleport|recall|banish|destruction|sanctuary)\b/.test(lower) || /(ショート・テレポート|テレポート|帰還|破壊|聖域)/.test(name), icon: '📜' };
+            return { category: 'scroll', isEscape: /\b(phase|teleport|recall|banish|destruction|sanctuary)\b/.test(lower) || /(ショート・テレポート|テレポート|帰還|破壊|聖域)/.test(name), icon: '?' };
         }
-        if (/\b(wand|rod|staff)\b/.test(lower) || /(魔法棒|ロッド|スタッフ|の杖)/.test(name) || (isVanilla ? (tval >= 22 && tval <= 24) : (tval === 55 || tval === 65 || tval === 66))) return { category: 'device', icon: '🪄' };
-        if (/\b(book|tome|grimoire|manual|hymnal|songbook)\b/.test(lower) || /(魔法書|仙術書|経典|教本|『[^』]+』|\[[^\]]+の魔法書\])/.test(name) || (isVanilla ? (tval >= 30 && tval <= 34) : (tval >= 90 && tval <= 115))) return { category: 'tome', icon: '📖' };
-        if (/\b(bow|longbow|shortbow|crossbow|sling|arrow|bolt|shot|pebble|seeker|sheaf)\b/.test(lower) || /(ボウ|スリング|弓|矢|弾|丸石)/.test(name) || (isVanilla ? (tval >= 2 && tval <= 5) : (tval >= 16 && tval <= 19))) return { category: 'ranged', icon: '🏹' };
-        if (/\b(ration|food|bread|waybread|lembas|jerky|mushroom|slime mold)\b/.test(lower) || /(食料|レーション|パン|キノコ)/.test(name) || (isVanilla ? (tval === 28 || tval === 29) : tval === 80)) return { category: 'food', icon: '🍞' };
-        return { category: 'other', icon: '⚔️' };
+        if (/\b(wand|rod|staff)\b/.test(lower) || /(魔法棒|ロッド|スタッフ|の杖)/.test(name) || (isVanilla ? (tval >= 22 && tval <= 24) : (tval === 55 || tval === 65 || tval === 66))) return { category: 'device', icon: '/' };
+        if (/\b(book|tome|grimoire|manual|hymnal|songbook)\b/.test(lower) || /(魔法書|仙術書|経典|教本|『[^』]+』|\[[^\]]+の魔法書\])/.test(name) || (isVanilla ? (tval >= 30 && tval <= 34) : (tval >= 90 && tval <= 115))) return { category: 'tome', icon: '+' };
+        if (/\b(bow|longbow|shortbow|crossbow|sling|arrow|bolt|shot|pebble|seeker|sheaf)\b/.test(lower) || /(ボウ|スリング|弓|矢|弾|丸石)/.test(name) || (isVanilla ? (tval >= 2 && tval <= 5) : (tval >= 16 && tval <= 19))) return { category: 'ranged', icon: ')' };
+        if (/\b(ration|food|bread|waybread|lembas|jerky|mushroom|slime mold)\b/.test(lower) || /(食料|レーション|パン|キノコ)/.test(name) || (isVanilla ? (tval === 28 || tval === 29) : tval === 80)) return { category: 'food', icon: ':' };
+        return { category: 'other', icon: '*' };
     }
 
     const getDefaultSlots = realm => [
-        { slotIndex: 0, type: 'fire_nearest', icon: '🏹', labelEn: 'Shoot', labelJp: '射撃', targetNearest: true },
-        { slotIndex: 1, type: 'auto_category', category: 'potion', preferSub: 'heal', icon: '🧪', labelEn: 'Heal', labelJp: '回復薬', targetNearest: false },
-        { slotIndex: 2, type: 'smart_magic', allowPowerFallback: true, icon: String(realm || '').toLowerCase() === 'silq' ? '🎵' : '✨', labelEn: String(realm || '').toLowerCase() === 'silq' ? 'Song' : 'Spell/Pwr', labelJp: '呪文/能力', targetNearest: true },
-        { slotIndex: 3, type: 'auto_category', category: 'scroll', preferSub: 'escape', icon: '📜', labelEn: 'Escape', labelJp: '脱出巻', targetNearest: false }
+        { slotIndex: 0, type: 'fire_nearest', icon: ')', labelEn: 'Shoot', labelJp: '射撃', targetNearest: true },
+        { slotIndex: 1, type: 'auto_category', category: 'potion', preferSub: 'heal', icon: '!', labelEn: 'Heal', labelJp: '回復薬', targetNearest: false },
+        { slotIndex: 2, type: 'smart_magic', allowPowerFallback: true, icon: String(realm || '').toLowerCase() === 'silq' ? '♪' : '✦', labelEn: String(realm || '').toLowerCase() === 'silq' ? 'Song' : 'Spell/Pwr', labelJp: '呪文/能力', targetNearest: true },
+        { slotIndex: 3, type: 'auto_category', category: 'scroll', preferSub: 'escape', icon: '?', labelEn: 'Escape', labelJp: '脱出巻', targetNearest: false }
     ];
 
     class QuickActionController {
@@ -272,7 +272,7 @@
                 else if (slotDef.key === 's' && slotDef.label === 'Search') seq = (r === 'frogcomposband' || r === 'hengband') ? ['S'] : [];
                 else seq = slotDef.targetNearest ? [(slotDef.key || (r === 'silq' ? '%' : 'R')), 't'] : [slotDef.key || (r === 'silq' ? '%' : 'R')];
             }
-            return { available: seq.length > 0, icon: slotDef.icon || '⚡', label: isJp ? (slotDef.labelJp || slotDef.label || '行動') : (slotDef.label || 'Action'), qtyText: '', sequence: seq, tooltip: `${slotDef.label || 'Command'} [${seq.join(' → ')}]` };
+            return { available: seq.length > 0, icon: slotDef.icon || '✦', label: isJp ? (slotDef.labelJp || slotDef.label || '行動') : (slotDef.label || 'Action'), qtyText: '', sequence: seq, tooltip: `${slotDef.label || 'Command'} [${seq.join(' → ')}]` };
         }
 
         executeSlot(slotIdx, frame, realm, sendKeyFn, toastFn) {
@@ -341,16 +341,16 @@
             let slotDef;
             if (payload.verb === '__bind_spell__') {
                 const isOffSpell = payload.isOffensiveSpell !== undefined ? Boolean(payload.isOffensiveSpell) : (payload.targetNearest !== undefined ? Boolean(payload.targetNearest) : true);
-                slotDef = { type: 'smart_magic', verb: resolveVerbKey('cast', r) || 'm', book: payload.book || 'a', spellKey: key, spellName: name, icon: payload.icon || '✨', isOffensiveSpell: isOffSpell, targetNearest: isOffSpell };
+                slotDef = { type: 'smart_magic', verb: resolveVerbKey('cast', r) || 'm', book: payload.book || 'a', spellKey: key, spellName: name, icon: payload.icon || '✦', isOffensiveSpell: isOffSpell, targetNearest: isOffSpell };
             } else {
                 let verb = payload.verb;
                 if ((!verb || verb === 'u' || verb === 'a') && payload.category === 'device' && invItem) verb = getDeviceVerb(invItem, r);
-                slotDef = { type: 'item', verb: verb || (r === 'silq' ? 'u' : 'q'), name, normalizedName: normName, tval: invItem ? Number(invItem.tval) || 0 : 0, sval: invItem ? Number(invItem.sval) : null, fallbackKey: key, icon: payload.icon || '⚡', category: payload.category || 'misc', targetNearest: isOff };
+                slotDef = { type: 'item', verb: verb || (r === 'silq' ? 'u' : 'q'), name, normalizedName: normName, tval: invItem ? Number(invItem.tval) || 0 : 0, sval: invItem ? Number(invItem.sval) : null, fallbackKey: key, icon: payload.icon || '✦', category: payload.category || 'misc', targetNearest: isOff };
             }
             this.setSlot(r, slotIdx, slotDef);
             this.activeBindSlot = (slotIdx + 1) % 4;
             this.renderBar(frame, r, (typeof window !== 'undefined' && window.__langMode) || 'en');
-            if (typeof toastFn === 'function') toastFn(`⚡ Bound "${shortItemLabel(name, 18)}" to Quick Slot ${slotIdx + 1} (Alt+${slotIdx + 1})`);
+            if (typeof toastFn === 'function') toastFn(`Bound "${shortItemLabel(name, 18)}" to Quick Slot ${slotIdx + 1} (Alt+${slotIdx + 1})`);
             return { slotIdx, slotDef };
         }
 
@@ -369,13 +369,13 @@
             }).join('');
             const restKey = resolveVerbKey('rest', r) || (r === 'silq' ? '%' : 'R');
             const candidates = [
-                { label: isJp ? '🏹 最寄りの敵を射撃' : '🏹 Shoot Nearest Enemy (f → t)', def: { type: 'fire_nearest', icon: '🏹', labelEn: 'Shoot', labelJp: '射撃', targetNearest: true } },
-                { label: isJp ? '🧪 回復薬を自動で飲む' : '🧪 Quaff Best Healing Potion', def: { type: 'auto_category', category: 'potion', preferSub: 'heal', icon: '🧪', labelEn: 'Heal', labelJp: '回復薬' } },
-                { label: isJp ? '✨ 魔法書を開く / 詠唱' : '✨ Open Primary Spellbook', def: { type: 'smart_magic', icon: r === 'silq' ? '🎵' : '✨', labelEn: r === 'silq' ? 'Song' : 'Cast', labelJp: '呪文詠唱', targetNearest: false } },
-                { label: isJp ? '✨ 呪文 [a] で最寄りの敵を攻撃' : '✨ Cast Spell [a] at Nearest Enemy', def: { type: 'smart_magic', icon: '✨', spellKey: 'a', spellName: isJp ? '呪文[a]攻撃' : 'Spell [a]', isOffensiveSpell: true, targetNearest: true } },
-                { label: isJp ? '✨ 呪文 [a] を詠唱・補助' : '✨ Cast Spell [a] Self / Utility', def: { type: 'smart_magic', icon: '✨', spellKey: 'a', spellName: isJp ? '呪文[a]' : 'Spell [a]', isOffensiveSpell: false, targetNearest: false } },
-                { label: isJp ? '📜 脱出・テレポートの巻物' : '📜 Read Escape / Phase Door Scroll', def: { type: 'auto_category', category: 'scroll', preferSub: 'escape', icon: '📜', labelEn: 'Escape', labelJp: '脱出巻' } },
-                { label: isJp ? '⏳ 安全まで休憩' : '⏳ Rest Until Healed', def: { type: 'command', key: restKey, sequence: r === 'silq' ? ['%'] : ['R', 'enter'], icon: '⏳', label: 'Rest', labelJp: '休憩' } }
+                { label: isJp ? ') 最寄りの敵を射撃' : ') Shoot Nearest Enemy (f → t)', def: { type: 'fire_nearest', icon: ')', labelEn: 'Shoot', labelJp: '射撃', targetNearest: true } },
+                { label: isJp ? '! 回復薬を自動で飲む' : '! Quaff Best Healing Potion', def: { type: 'auto_category', category: 'potion', preferSub: 'heal', icon: '!', labelEn: 'Heal', labelJp: '回復薬' } },
+                { label: isJp ? '+ 魔法書を開く / 詠唱' : '+ Open Primary Spellbook', def: { type: 'smart_magic', icon: r === 'silq' ? '♪' : '✦', labelEn: r === 'silq' ? 'Song' : 'Cast', labelJp: '呪文詠唱', targetNearest: false } },
+                { label: isJp ? '✦ 呪文 [a] で最寄りの敵を攻撃' : '✦ Cast Spell [a] at Nearest Enemy', def: { type: 'smart_magic', icon: '✦', spellKey: 'a', spellName: isJp ? '呪文[a]攻撃' : 'Spell [a]', isOffensiveSpell: true, targetNearest: true } },
+                { label: isJp ? '✦ 呪文 [a] を詠唱・補助' : '✦ Cast Spell [a] Self / Utility', def: { type: 'smart_magic', icon: '✦', spellKey: 'a', spellName: isJp ? '呪文[a]' : 'Spell [a]', isOffensiveSpell: false, targetNearest: false } },
+                { label: isJp ? '? 脱出・テレポートの巻物' : '? Read Escape / Phase Door Scroll', def: { type: 'auto_category', category: 'scroll', preferSub: 'escape', icon: '?', labelEn: 'Escape', labelJp: '脱出巻' } },
+                { label: isJp ? '~ 安全まで休憩' : '~ Rest Until Healed', def: { type: 'command', key: restKey, sequence: r === 'silq' ? ['%'] : ['R', 'enter'], icon: '~', label: 'Rest', labelJp: '休憩' } }
             ];
             const catalog = (typeof ActionCatalog !== 'undefined' && ActionCatalog) || (typeof window !== 'undefined' && window.ActionCatalog) || null;
             if (catalog && typeof catalog.get === 'function') {
@@ -383,7 +383,7 @@
                     const cmd = catalog.get(cmdId);
                     if (cmd && cmd.keys && cmd.keys[r]) {
                         const lbl = isJp ? (cmd.labels?.jp || cmd.labels?.en) : cmd.labels?.en;
-                        candidates.push({ label: `${cmd.icon || '⚡'} ${lbl} [${cmd.keys[r]}]`, def: { type: 'command', key: cmd.keys[r], icon: cmd.icon || '⚡', label: cmd.labels?.en || cmdId, labelJp: cmd.labels?.jp } });
+                        candidates.push({ label: `${cmd.icon || '✦'} ${lbl} [${cmd.keys[r]}]`, def: { type: 'command', key: cmd.keys[r], icon: cmd.icon || '✦', label: cmd.labels?.en || cmdId, labelJp: cmd.labels?.jp } });
                     }
                 }
             }
@@ -395,7 +395,7 @@
             }
             popover._candidates = candidates;
             popover.innerHTML = `
-                <div class="qs-popover-header"><span>⚡ ${isJp ? 'クイックスロット設定 (Alt+1〜4)' : 'Bind Quick-Action Slots (Alt+1–4)'}</span><div style="display:flex;gap:6px;"><button type="button" class="grimoire-tab-btn" data-qs-action="reset">${isJp ? '初期化' : 'Reset'}</button><button type="button" class="grimoire-tab-btn" data-qs-action="close">✕</button></div></div>
+                <div class="qs-popover-header"><span>✦ ${isJp ? 'クイックスロット設定 (Alt+1〜4)' : 'Bind Quick-Action Slots (Alt+1–4)'}</span><div style="display:flex;gap:6px;"><button type="button" class="grimoire-tab-btn" data-qs-action="reset">${isJp ? '初期化' : 'Reset'}</button><button type="button" class="grimoire-tab-btn" data-qs-action="close">✕</button></div></div>
                 <div class="qs-popover-slots">${tabsHtml}</div>
                 <div class="qs-candidate-list">${candidates.map((c, cIdx) => `<button type="button" class="qs-candidate-item" data-qs-bind-idx="${cIdx}"><span>${escapeHtml(c.label)}</span><span style="color:#ffd268;font-weight:700;">${isJp ? '割当' : 'Bind'}</span></button>`).join('')}</div>
             `;

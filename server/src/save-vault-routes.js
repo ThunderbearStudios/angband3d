@@ -290,17 +290,15 @@ function createSaveVaultService({
         return token;
     }
 
-    async function createOwnerTokenAsync(savePath, vaultId = '') {
+    async function createOwnerTokenAsync(savePath, vaultId = '', opts = null) {
         const resolved = path.resolve(savePath);
         await fs.promises.mkdir(path.dirname(resolved), { recursive: true }).catch(() => {});
         const token = crypto.randomBytes(16).toString('hex');
-        const payload = {
-            hash: sha(token),
-            createdAt: Date.now()
-        };
+        const payload = { hash: sha(token), createdAt: Date.now() };
         if (vaultId) payload.vaultHash = sha(vaultId);
         const ownerPath = getOwnerTokenPath(resolved);
-        await fs.promises.writeFile(ownerPath, JSON.stringify(payload), 'utf8');
+        const writeOpts = (opts && opts.exclusive) ? { encoding: 'utf8', flag: 'wx' } : 'utf8';
+        await fs.promises.writeFile(ownerPath, JSON.stringify(payload), writeOpts);
         try {
             const st = await fs.promises.stat(ownerPath);
             setBoundedMap(ownerHashCache, MAX_OWNER_HASH_CACHE, resolved, buildOwnerRecordFromJson(payload, st.mtimeMs));
@@ -732,40 +730,90 @@ function createSaveVaultService({
             return;
         }
         const saveDirs = getSaveDirsForRealm(queryRealm);
-        const cleanChar = stripUnixUidPrefix(String(charName)).replace(/[^a-zA-Z0-9_.-]/g, '').replace(/\.sav$/i, '');
+        const cleanChar = sanitizeFilename(stripUnixUidPrefix(String(charName))).replace(/\.sav$/i, '');
+        if (!cleanChar || isReservedFilename(cleanChar)) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, error: 'Invalid character name' }));
+            return;
+        }
         const reqToken = extractRequestOwnerTokens(req, urlObj);
 
+        const resolvedTargets = [];
         for (const sDir of saveDirs) {
-            for (const cand of [path.join(sDir, cleanChar), path.join(sDir, cleanChar + '.sav'), path.join(sDir, '0.' + cleanChar), path.join(sDir, '0.' + cleanChar + '.sav')]) {
-                try {
-                    await fs.promises.access(cand + '.ironman');
-                    res.writeHead(403, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: false, error: 'Ironman permadeath active: checkpoints disabled' }));
-                    return;
-                } catch (_) {}
-                try {
-                    const rawSidecar = await fs.promises.readFile(cand + '.realm.json', 'utf8');
-                    const parsed = JSON.parse(rawSidecar);
-                    if (parsed && parsed.stakes === 'ironman') {
+            let files = [];
+            try {
+                files = await fs.promises.readdir(sDir);
+            } catch (_) {
+                continue;
+            }
+            const fileSet = new Set(files);
+            const matchedBases = new Set();
+            for (const candName of [cleanChar, cleanChar + '.sav', '0.' + cleanChar, '0.' + cleanChar + '.sav']) {
+                if (fileSet.has(candName) || fileSet.has(candName + '.living.sav') || fileSet.has(candName + '.ironman') || fileSet.has(candName + '.owner.json') || fileSet.has(candName + '.realm.json')) {
+                    matchedBases.add(candName);
+                }
+            }
+            for (const f of files) {
+                const base = f
+                    .replace(/\.living\.sav\.realm\.json$/i, '')
+                    .replace(/\.living\.sav$/i, '')
+                    .replace(/\.owner\.json$/i, '')
+                    .replace(/\.realm\.json$/i, '')
+                    .replace(/\.ironman$/i, '');
+                const baseNoExt = stripUnixUidPrefix(base).replace(/\.sav$/i, '');
+                if (baseNoExt.toLowerCase() === cleanChar.toLowerCase()) {
+                    matchedBases.add(base);
+                }
+            }
+            for (const base of matchedBases) {
+                const cand = path.join(sDir, base);
+                resolvedTargets.push({ dir: sDir, base, cand });
+                for (const ironPath of [cand + '.ironman', cand + '.living.sav.ironman']) {
+                    try {
+                        await fs.promises.access(ironPath);
                         res.writeHead(403, { 'Content-Type': 'application/json' });
                         res.end(JSON.stringify({ ok: false, error: 'Ironman permadeath active: checkpoints disabled' }));
                         return;
+                    } catch (_) {}
+                }
+                for (const scPath of [cand + '.realm.json', cand + '.living.sav.realm.json']) {
+                    try {
+                        const rawSidecar = await fs.promises.readFile(scPath, 'utf8');
+                        const parsed = JSON.parse(rawSidecar);
+                        if (parsed && parsed.stakes === 'ironman') {
+                            res.writeHead(403, { 'Content-Type': 'application/json' });
+                            res.end(JSON.stringify({ ok: false, error: 'Ironman permadeath active: checkpoints disabled' }));
+                            return;
+                        }
+                    } catch (_) {}
+                }
+                let hasMainOrLiving = false;
+                for (const checkPath of [cand, cand + '.living.sav']) {
+                    try {
+                        const st = await fs.promises.stat(checkPath);
+                        if (st.isFile()) { hasMainOrLiving = true; break; }
+                    } catch (_) {}
+                }
+                const ownerRec = await getOwnerRecordAsync(cand);
+                const livingOwnerRec = await getOwnerRecordAsync(cand + '.living.sav');
+                if (hasMainOrLiving || ownerRec.hasOwnerFile || livingOwnerRec.hasOwnerFile) {
+                    const okMain = ownerRec.hasOwnerFile ? (await verifyOwnerTokenAsync(cand, reqToken)) : null;
+                    const okLiving = livingOwnerRec.hasOwnerFile ? (await verifyOwnerTokenAsync(cand + '.living.sav', reqToken)) : null;
+                    const authorized = (okMain === null && okLiving === null)
+                        ? !isProdEnv()
+                        : ((okMain !== false) && (okLiving !== false));
+                    if (!authorized) {
+                        res.writeHead(403, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ ok: false, error: 'Forbidden: invalid owner token for existing character' }));
+                        return;
                     }
-                } catch (_) {}
-                let existsCand = false;
-                try {
-                    const st = await fs.promises.stat(cand);
-                    existsCand = st.isFile();
-                } catch (_) {}
-                if (existsCand && !(await verifyOwnerTokenAsync(cand, reqToken))) {
-                    res.writeHead(403, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: false, error: 'Forbidden: invalid owner token for existing character' }));
-                    return;
                 }
             }
         }
 
-        const restored = await restoreLivingCheckpointAsync(saveDirs, charName);
+        const restoreDirs = resolvedTargets.length > 0 ? Array.from(new Set(resolvedTargets.map(t => t.dir))) : saveDirs;
+        const restoreChar = resolvedTargets.length > 0 ? stripUnixUidPrefix(resolvedTargets[0].base).replace(/\.sav$/i, '') : cleanChar;
+        const restored = await restoreLivingCheckpointAsync(restoreDirs, restoreChar);
         if (restored && restored.path) {
             clearSaveDead(restored.path);
             try {
@@ -1136,8 +1184,9 @@ function createSaveVaultService({
                         const st = await fs.promises.stat(destPath);
                         destExists = st.isFile();
                     } catch (_) {}
+                    let existingOwnerRec = await getOwnerRecordAsync(destPath);
 
-                    if (destExists && !(await verifyOwnerTokenAsync(destPath, reqToken))) {
+                    if ((destExists || existingOwnerRec.hasOwnerFile) && !(await verifyOwnerTokenAsync(destPath, reqToken))) {
                         if (isSyncEndpoint) {
                             res.writeHead(403, { 'Content-Type': 'application/json' });
                             res.end(JSON.stringify({ error: 'Forbidden: slot belongs to another vault' }));
@@ -1145,6 +1194,7 @@ function createSaveVaultService({
                         }
                         const ext = finalName.toLowerCase().endsWith('.sav') ? '.sav' : '';
                         const stem = finalName.replace(/\.sav$/i, '');
+                        let allocated = false;
                         for (let n = 1; n < 1000; n++) {
                             const candName = `${stem}_${n}${ext}`;
                             const candPath = path.join(targetDir, candName);
@@ -1153,12 +1203,38 @@ function createSaveVaultService({
                                 await fs.promises.access(candPath);
                                 existsCand = true;
                             } catch (_) {}
-                            if (!existsCand) {
+                            const candOwner = existsCand ? null : await getOwnerRecordAsync(candPath);
+                            if (!existsCand && !candOwner.hasOwnerFile) {
                                 finalName = candName;
                                 destPath = candPath;
+                                destExists = false;
+                                existingOwnerRec = candOwner;
+                                allocated = true;
                                 break;
                             }
                         }
+                        if (!allocated) {
+                            res.writeHead(409, { 'Content-Type': 'application/json' });
+                            res.end(JSON.stringify({ error: 'Conflict: could not allocate free save slot' }));
+                            return;
+                        }
+                    }
+
+                    let existingSidecar = {};
+                    try {
+                        existingSidecar = JSON.parse(await fs.promises.readFile(destPath + '.realm.json', 'utf8')) || {};
+                    } catch (_) {}
+                    let hasIronmanMarker = false;
+                    try { await fs.promises.access(destPath + '.ironman'); hasIronmanMarker = true; } catch (_) {}
+                    let hasDeadMarker = false;
+                    try { await fs.promises.access(destPath + '.dead'); hasDeadMarker = true; } catch (_) {}
+                    const isDeadUpload = isSaveBufferDead(saveBuf);
+                    const stakesFinal = (reqStakes === 'ironman' || hasIronmanMarker || existingSidecar.stakes === 'ironman') ? 'ironman' : 'standard';
+                    const existingIsDead = hasDeadMarker || Boolean(existingSidecar.isDead || existingSidecar.dead) || deadSavePaths.has(path.resolve(destPath));
+                    if (stakesFinal === 'ironman' && existingIsDead && !isDeadUpload) {
+                        res.writeHead(403, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ error: 'Ironman permadeath active: cannot resurrect dead save' }));
+                        return;
                     }
 
                     // Close stale setup-phase or disconnected session holding this slot before replacing on disk
@@ -1175,10 +1251,24 @@ function createSaveVaultService({
                         }
                     }
 
-                    const isDeadUpload = isSaveBufferDead(saveBuf);
                     const tmpSuffix = `${process.pid}.${crypto.randomBytes(6).toString('hex')}`;
                     const destTmp = `${destPath}.tmp.${tmpSuffix}`;
                     await fs.promises.writeFile(destTmp, saveBuf);
+
+                    let newOwnerToken = undefined;
+                    if (!existingOwnerRec.hasOwnerFile) {
+                        try {
+                            newOwnerToken = await createOwnerTokenAsync(destPath, vaultId, { exclusive: true });
+                        } catch (err) {
+                            await fs.promises.unlink(destTmp).catch(() => {});
+                            if (err && err.code === 'EEXIST') {
+                                res.writeHead(409, { 'Content-Type': 'application/json' });
+                                res.end(JSON.stringify({ error: 'Conflict: save slot was just claimed' }));
+                                return;
+                            }
+                            throw err;
+                        }
+                    }
                     await fs.promises.rename(destTmp, destPath);
 
                     // Optional Hengband floor sidecars bundled in sync envelope
@@ -1192,11 +1282,6 @@ function createSaveVaultService({
                         }
                     }
 
-                    let existingSidecar = {};
-                    try {
-                        existingSidecar = JSON.parse(await fs.promises.readFile(destPath + '.realm.json', 'utf8')) || {};
-                    } catch (_) {}
-                    const stakesFinal = (reqStakes === 'ironman' || existingSidecar.stakes === 'ironman') ? 'ironman' : 'standard';
                     const sidecarOut = {
                         ...existingSidecar,
                         realm: detectedRealm,
@@ -1214,12 +1299,6 @@ function createSaveVaultService({
                     const scPath = destPath + '.realm.json';
                     const scTmp = `${scPath}.tmp.${tmpSuffix}`;
                     await fs.promises.writeFile(scTmp, JSON.stringify(sidecarOut), 'utf8').then(() => fs.promises.rename(scTmp, scPath)).catch(() => {});
-
-                    let newOwnerToken = undefined;
-                    const existingOwnerRec = await getOwnerRecordAsync(destPath);
-                    if (!existingOwnerRec.hasOwnerFile) {
-                        newOwnerToken = await createOwnerTokenAsync(destPath, vaultId);
-                    }
 
                     if (!isDeadUpload && stakesFinal !== 'ironman') {
                         await snapshotLivingSaveAsync(destPath, {

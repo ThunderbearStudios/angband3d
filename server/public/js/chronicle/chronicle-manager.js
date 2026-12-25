@@ -123,6 +123,15 @@ class ChronicleManager {
         // Real-Time Unvoiced Action Ledger & Catch-Up Engine
         this.unvoicedEventLedger = [];
         this.voicingHeroSnapshot = null;
+        this.activeMythicVow = null;
+        this.lastTriggeredEvent = null;
+        this.inspectedEntity = null;
+        this._lastPerilPreWarmTime = 0;
+        this._lastScenePreWarmTime = 0;
+        this._lastPreWarmedDepth = -1;
+        this._lastPrewarmPos = null;
+        this._lastRenderedChapterSig = '';
+        if (this._prewarmedCreatureKeys && typeof this._prewarmedCreatureKeys.clear === 'function') this._prewarmedCreatureKeys.clear();
         this.liveHero = null;
         this._lastCatchUpTriggerTurn = 0;
         this._lastStagingTime = 0;
@@ -823,18 +832,7 @@ class ChronicleManager {
             this.btnMic.addEventListener('click', () => this.toggleMicrophone());
         }
 
-        // Quick Topic Chips
-        if (this.quickChips) {
-            this.quickChips.forEach(chip => {
-                chip.addEventListener('click', () => {
-                    const query = chip.getAttribute('data-query');
-                    if (query) {
-                        if (this.inputQuery) this.inputQuery.value = query;
-                        this.submitUserQuery({ instantChip: true });
-                    }
-                });
-            });
-        }
+        // Quick Topic Chips handled by single delegated listener on this.windowEl (lines 494-505) to prevent double submits.
 
         // Clear Target Action
         if (this.btnClearTarget) {
@@ -893,12 +891,12 @@ class ChronicleManager {
 
     updateAudioControlsUI() {
         if (this.btnMute) {
-            this.btnMute.textContent = this.audio.enabled ? '🔊 Audio' : '🔇 Muted';
+            this.btnMute.textContent = this.audio.enabled ? 'Audio' : 'Muted';
             this.btnMute.classList.toggle('active', this.audio.enabled);
             this.btnMute.title = this.audio.enabled ? 'Click to Mute Voice Narration' : 'Click to Enable Voice Narration';
         }
         if (this.btnSpeed) {
-            this.btnSpeed.textContent = `⚡ ${this.audio.speed.toFixed(2).replace(/\.00$/, '')}x`;
+            this.btnSpeed.textContent = `${this.audio.speed.toFixed(2).replace(/\.00$/, '')}x`;
             this.btnSpeed.title = `Voice Speed: ${this.audio.speed}x (Click to cycle 0.75x, 0.85x, 1.0x, 1.25x, 1.5x)`;
         }
         if (this.selectSpeed && this.audio) {
@@ -977,23 +975,23 @@ class ChronicleManager {
                 : `Ask ${this.getLorekeeperName()} of survival, gear, or lore...`;
         }
         if (this.btnStoryPromptTome) {
-            this.btnStoryPromptTome.textContent = isJp ? '🔮 物語' : '🔮 Tale';
+            this.btnStoryPromptTome.textContent = isJp ? '物語' : 'Tale';
         }
         if (this.quickChips && this.quickChips.length > 0) {
             const activeRealm = this.getActiveRealm();
             const jpChips = [
-                { label: '🧪 薬と回復', query: '薬と回復について教えてくれ' },
-                { label: '🏕️ 休息の心得', query: '安全な休息の方法は？' },
-                { label: '⚔️ 通路の兵法', query: '通路での戦い方を教えてくれ' },
-                { label: '🏯 城下町の店', query: '城下町の店について教えてくれ' }
+                { label: '薬と回復', query: '薬と回復について教えてくれ' },
+                { label: '休息の心得', query: '安全な休息の方法は？' },
+                { label: '通路の兵法', query: '通路での戦い方を教えてくれ' },
+                { label: '城下町の店', query: '城下町の店について教えてくれ' }
             ];
             const enChips = (this.REALM_CHRONICLE_CHIPS && this.REALM_CHRONICLE_CHIPS[activeRealm])
                 || (this.REALM_CHRONICLE_CHIPS && this.REALM_CHRONICLE_CHIPS.angband)
                 || [
-                    { label: '🧪 Potions', query: 'How do I quaff potions and heal?' },
-                    { label: '🏕️ Resting', query: 'How do I rest safely to recover HP and mana?' },
-                    { label: '⚔️ Tactics', query: 'What is corridor funneling combat tactics?' },
-                    { label: '🏪 Town Shops', query: 'What do the town shops sell?' }
+                    { label: 'Potions', query: 'How do I quaff potions and heal?' },
+                    { label: 'Resting', query: 'How do I rest safely to recover HP and mana?' },
+                    { label: 'Tactics', query: 'What is corridor funneling combat tactics?' },
+                    { label: 'Town Shops', query: 'What do the town shops sell?' }
                 ];
             this.quickChips.forEach((chip, idx) => {
                 const cfg = isJp ? jpChips[idx % jpChips.length] : enChips[idx % enChips.length];
@@ -1024,10 +1022,12 @@ class ChronicleManager {
     }
 
     // # ROOT-CAUSE: Synchronize .is-panel-open and aria-pressed on #btn-toggle-chronicle whenever the Living Chronicle Tome opens or closes.
-    showWindow() {
+    showWindow(opts = null) {
         if (this.windowEl) {
             this.windowEl.classList.add('active');
             this.windowEl.classList.remove('minimized');
+            if (opts && opts.fromDeathModal) this.windowEl.classList.add('chronicle-over-death');
+            else this.windowEl.classList.remove('chronicle-over-death');
             if (this.btnExpand) { this.btnExpand.textContent = '−'; this.btnExpand.title = 'Minimize / Shade Tome'; }
             this.visible = true;
             if (this.navBtn) {
@@ -1049,7 +1049,7 @@ class ChronicleManager {
             try { this.inputQuery.blur(); } catch (_) {}
         }
         if (this.windowEl) {
-            this.windowEl.classList.remove('active');
+            this.windowEl.classList.remove('active', 'chronicle-over-death');
             this.visible = false;
             if (this.navBtn) {
                 this.navBtn.classList.remove('active', 'is-panel-open');
@@ -1108,6 +1108,15 @@ class ChronicleManager {
         this.lastSeenMessages = [];
         this.unvoicedEventLedger = [];
         this.voicingHeroSnapshot = null;
+        this.activeMythicVow = null;
+        this.lastTriggeredEvent = null;
+        this.inspectedEntity = null;
+        this._lastPerilPreWarmTime = 0;
+        this._lastScenePreWarmTime = 0;
+        this._lastPreWarmedDepth = -1;
+        this._lastPrewarmPos = null;
+        this._lastRenderedChapterSig = '';
+        if (this._prewarmedCreatureKeys && typeof this._prewarmedCreatureKeys.clear === 'function') this._prewarmedCreatureKeys.clear();
         this.liveHero = hero;
         this._lastCatchUpTriggerTurn = 0;
         this._lastStagingTime = 0;
@@ -1164,7 +1173,7 @@ class ChronicleManager {
 
         // 7. Attune tradition to active realm and hero race best fit
         if (this.grounder) {
-            const activeR = (window.__app && typeof window.__app.getActiveRealm === 'function') ? window.__app.getActiveRealm() : 'angband';
+            const activeR = (typeof window !== 'undefined' && window.__app && typeof window.__app.getActiveRealm === 'function') ? window.__app.getActiveRealm() : 'angband';
             this.tradition = this.grounder.getTraditionForRealm(activeR, hero?.race || '');
             if (this.audio) this.audio.setTradition(this.tradition);
             this.updateTraditionBadge();
@@ -1216,15 +1225,13 @@ class ChronicleManager {
         const msgs = frame.messages || [];
         const lastMsgObj = msgs.length > 0 ? msgs[msgs.length - 1] : null;
         const lastMsgTxt = lastMsgObj ? (lastMsgObj.text || String(lastMsgObj)) : '';
-        const frameSig = `${frame.phase}|${frame.player.name || ''}|${frame.player.turn ?? frame.turn ?? 0}|${frame.player.depth ?? frame.depth ?? 0}|${frame.player.hp ?? 0}|${msgs.length}|${lastMsgTxt}`;
+        const frameSig = `${frame.phase}|${(frame.ui && frame.ui.context) || ''}|${frame.player.name || ''}|${frame.player.dead ? 1 : 0}|${frame.player.winner || frame.victory ? 1 : 0}|${frame.player.turn ?? frame.turn ?? 0}|${frame.player.depth ?? frame.depth ?? 0}|${frame.player.hp ?? 0}|${msgs.length}|${lastMsgTxt}`;
         if (!this.characterDied && this.activeChronicle && this._lastChronicleFrameSig === frameSig) {
             return;
         }
-        this._lastChronicleFrameSig = frameSig;
-
         this.lastFrame = frame;
-
         if (this._isProcessingFrame) return;
+        this._lastChronicleFrameSig = frameSig;
         this._isProcessingFrame = true;
 
         try {
@@ -1999,28 +2006,30 @@ class ChronicleManager {
 
     renderAllChapters() {
         if (!this.listEl) return;
+        const chapters = (this.activeChronicle && Array.isArray(this.activeChronicle.chapters)) ? this.activeChronicle.chapters : [];
+        const sig = chapters.map(ch => `${ch.chapter_num || ''}:${ch.isDeath ? 1 : 0}:${(ch.paragraphs && ch.paragraphs.length) || 1}:${(ch.prose || (ch.paragraphs && ch.paragraphs[0] && ch.paragraphs[0].prose) || '').length}`).join('|');
+        if (this._lastRenderedChapterSig === sig && this.listEl.children && this.listEl.children.length > 0) return;
+        this._lastRenderedChapterSig = sig;
         this.listEl.replaceChildren();
         this.storyPlaylist = [];
-        if (!this.activeChronicle || !this.activeChronicle.chapters) return;
+        if (!chapters.length) return;
 
-        for (const ch of this.activeChronicle.chapters) {
+        for (const ch of chapters) {
             if (ch.paragraphs && ch.paragraphs.length > 0) {
                 ch.paragraphs.forEach((p, pIdx) => {
                     this.renderStoryEntry({
-                        prose: p.prose,
-                        dialogue: p.dialogue,
-                        insight: p.insight,
-                        depth: ch.depth,
+                        ...ch,
+                        ...p,
+                        isDeath: Boolean(ch.isDeath || p.isDeath || ch.type === 'HERO_DEATH'),
+                        type: p.type || ch.type,
+                        title: p.title || ch.title,
+                        depth: p.depth !== undefined ? p.depth : ch.depth,
                         chapter_num: ch.chapter_num,
-                        pIndex: pIdx,
-                        isLorekeeper: p.isLorekeeper
+                        pIndex: pIdx
                     }, false);
                 });
             } else if (ch.prose) {
-                this.renderStoryEntry({
-                    ...ch,
-                    pIndex: 0
-                }, false);
+                this.renderStoryEntry({ ...ch, pIndex: 0 }, false);
             }
         }
 
@@ -2043,6 +2052,7 @@ class ChronicleManager {
         const chNum = entry.chapter_num || (playlistIndex + 1);
         const pIdx = (entry.pIndex !== undefined && entry.pIndex !== null) ? entry.pIndex : 0;
         const beatId = entry.beatId || `chronicle-beat-${chNum}-${pIdx}`;
+        const safeBeatId = this.escapeHtml(beatId);
 
         const isDeath = Boolean(entry.isDeath || entry.type === 'HERO_DEATH' || (entry.title && entry.title.includes('Epitaph')));
         const block = document.createElement('div');
@@ -2065,24 +2075,24 @@ class ChronicleManager {
         } else if (this.grounder && typeof this.grounder.getStoryArchitecture === 'function') {
             const arch = this.grounder.getStoryArchitecture(this.getActiveRealm(), depth);
             if (arch && arch.currentDivision) {
-                headerBadge = `${arch.currentDivision} • ${headerBadge}`;
+                headerBadge = `${this.escapeHtml(arch.currentDivision)} • ${headerBadge}`;
             }
         }
         if (this.activeMythicVow && this.activeMythicVow.epithet && !isDeath) {
             headerBadge += ` • 🕯️ ${this.escapeHtml(this.activeMythicVow.epithet)}`;
         }
         if (entry.isStoryPrompt) {
-            headerBadge = `🔮 ${headerBadge} • Tale`;
+            headerBadge = `${headerBadge} • Tale`;
         } else if (entry.isCatchUp && entry.actionBreakdown && entry.actionBreakdown.total >= 3 && entry.actionBreakdown.summaryText) {
-            headerBadge = `⚡ ${headerBadge} • (+${this.escapeHtml(entry.actionBreakdown.summaryText)})`;
+            headerBadge = `${headerBadge} • (+${this.escapeHtml(entry.actionBreakdown.summaryText)})`;
         }
 
         let html = `
             <div class="flowing-paragraph-header ${isDeath ? 'death-header' : ''}">
                 <span class="entry-meta-depth ${isDeath ? 'death-badge' : ''}">${headerBadge}</span>
                 <div class="flowing-paragraph-actions">
-                    <button type="button" class="flow-sketch-btn" data-beat-id="${beatId}" data-beat-index="${playlistIndex}" title="Sketch the humor or horror of this scene">🎨</button>
-                    <button type="button" class="flow-play-btn" data-beat-id="${beatId}" data-beat-index="${playlistIndex}" title="${isDeath ? 'Hear the Requiem' : 'Play story from here'}">▶</button>
+                    <button type="button" class="flow-sketch-btn" data-beat-id="${safeBeatId}" data-beat-index="${playlistIndex}" title="Sketch the humor or horror of this scene"><svg class="menu-svg" aria-hidden="true"><use href="#ico-sketch"/></svg></button>
+                    <button type="button" class="flow-play-btn" data-beat-id="${safeBeatId}" data-beat-index="${playlistIndex}" title="${isDeath ? 'Hear the Requiem' : 'Play story from here'}">▶</button>
                 </div>
             </div>
         `;
@@ -2119,7 +2129,7 @@ class ChronicleManager {
         if (entry.insight) {
             html += `
                 <div class="lorekeeper-insight ${isDeath ? 'death-insight' : ''}">
-                    <span class="lorekeeper-insight-icon">${isDeath ? '🕯️' : '💡'}</span>
+                    <span class="lorekeeper-insight-icon"><svg class="menu-svg" aria-hidden="true"><use href="#ico-${isDeath ? 'skull' : 'tome'}"/></svg></span>
                     <span><strong>${isDeath ? 'Epitaph:' : 'Lorekeeper:'}</strong> ${this.escapeHtml(entry.insight || '')}</span>
                 </div>
             `;
@@ -3989,7 +3999,7 @@ class ChronicleManager {
         // Sovereign Protector Budget Invariant (WS70):
         // Never fire unclicked background /api/chronicle/sketch requests; pre-bake the 0ms local Doré canvas engraving only while Chronicle is open.
         const hostEl = this.windowEl || this.drawerEl;
-        if (hostEl && hostEl.classList && (hostEl.classList.contains('hidden') || hostEl.classList.contains('collapsed'))) return null;
+        if (hostEl && hostEl.classList && (hostEl.classList.contains('hidden') || hostEl.classList.contains('collapsed') || hostEl.classList.contains('minimized') || !hostEl.classList.contains('active'))) return null;
         const activeFrame = frame || this.lastFrame;
         if (!activeFrame || !activeFrame.player) return null;
         const ctxData = this.buildHeroSketchContext(beat, { mode: 'action', frame: activeFrame });
@@ -4111,7 +4121,7 @@ class ChronicleManager {
             }
 
             const headers = { 'Content-Type': 'application/json' };
-            const byok = (this.llm && this.llm.apiKey) || ((this.llmBridge && typeof this.llmBridge.getApiKey === 'function') ? this.llmBridge.getApiKey('gemini') : '');
+            const byok = (this.llm && this.llm.apiKey) || ((this.llm && typeof this.llm.getApiKey === 'function') ? this.llm.getApiKey('gemini') : '');
             if (byok) headers['x-goog-api-key'] = byok;
             const res = await fetch('/api/chronicle/sketch', {
                 method: 'POST',
@@ -4358,7 +4368,7 @@ class ChronicleManager {
         const abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         this._sketchAbortController = abortCtrl;
         const reqHeaders = { 'Content-Type': 'application/json' };
-        const byok = (this.llm && this.llm.apiKey) || ((this.llmBridge && typeof this.llmBridge.getApiKey === 'function') ? this.llmBridge.getApiKey('gemini') : '');
+        const byok = (this.llm && this.llm.apiKey) || ((this.llm && typeof this.llm.getApiKey === 'function') ? this.llm.getApiKey('gemini') : '');
         if (byok) reqHeaders['x-goog-api-key'] = byok;
 
         (async () => {
@@ -4556,7 +4566,7 @@ class ChronicleManager {
         if (this.btnPin) {
             this.btnPin.classList.toggle('is-pinned', Boolean(this.isPinned));
             this.btnPin.setAttribute('aria-pressed', this.isPinned ? 'true' : 'false');
-            this.btnPin.textContent = this.isPinned ? '📌 Pinned' : '📌 Pin';
+            this.btnPin.textContent = this.isPinned ? 'Pinned' : 'Pin';
             this.btnPin.title = this.isPinned
                 ? 'Tome Pinned Open (Click to unpin and allow auto-minimizing)'
                 : 'Pin Tome Open (Prevent auto-minimizing or closing during gameplay)';
@@ -5621,11 +5631,14 @@ class ChronicleManager {
                 }
             }
 
+            if (reply && typeof reply === 'object') {
+                reply = reply.appraisal || reply.text || reply.prose || '';
+            }
             if (!reply) {
                 reply = `The Lorekeeper ponders ${item.name || 'the relic'}, yet its deepest purpose remains veiled in dungeon dust.`;
             }
 
-            this.weaveObjectCounsel(item, text, reply, this.currentHero);
+            this.weaveObjectCounsel(item, text, String(reply), this.currentHero);
         } else {
             // Player asking Lorekeeper for survival / mechanics counsel
             const realm = this.getActiveRealm();
@@ -5818,13 +5831,15 @@ class ChronicleManager {
 
     handleFileImport(event) {
         const file = event.target.files && event.target.files[0];
-        if (!file) return;
+        if (!file || file.size > 5 * 1024 * 1024) { if (file) alert('Chronicle file exceeds 5 MB limit.'); return; }
 
         const reader = new FileReader();
         reader.onload = (e) => {
             try {
-                const imported = JSON.parse(e.target.result);
-                if (!imported || !imported.chapters) {
+                const rawImported = JSON.parse(e.target.result);
+                const imported = (this.store && typeof this.store.constructor.sanitizeImportedJson === 'function')
+                    ? this.store.constructor.sanitizeImportedJson(rawImported) : rawImported;
+                if (!imported || typeof imported !== 'object' || !Array.isArray(imported.chapters) || imported.chapters.length > 500) {
                     alert('Invalid chronicle file format.');
                     return;
                 }
@@ -5859,6 +5874,49 @@ class ChronicleManager {
     }
 
     // --- Settings Modal ---
+
+    setActiveRealm(realmKey) {
+        const rk = String(realmKey || 'angband').toLowerCase();
+        if (this.audio && typeof this.audio.setRealm === 'function') this.audio.setRealm(rk);
+        if (this.grounder && typeof this.grounder.getTraditionForRealm === 'function') {
+            this.tradition = this.grounder.getTraditionForRealm(rk);
+            if (this.audio && typeof this.audio.setTradition === 'function') this.audio.setTradition(this.tradition);
+        }
+        this._lastRenderedChapterSig = '';
+        this._lastChronicleFrameSig = null;
+        if (typeof this.updateTraditionBadge === 'function') this.updateTraditionBadge();
+    }
+
+    getDeathRequiemSummary() {
+        const chapters = (this.activeChronicle && Array.isArray(this.activeChronicle.chapters)) ? this.activeChronicle.chapters : [];
+        for (let i = chapters.length - 1; i >= 0; i--) {
+            const c = chapters[i];
+            if (!c) continue;
+            if (c.isDeath || c.type === 'HERO_DEATH' || (c.title && /epitaph|requiem|墓碑銘/i.test(c.title))) {
+                const p0 = (Array.isArray(c.paragraphs) && c.paragraphs[0]) || c;
+                return { title: c.title || 'Final Requiem', prose: p0.prose || '', insight: p0.insight || '' };
+            }
+        }
+        if (chapters.length > 0) {
+            const last = chapters[chapters.length - 1];
+            const p0 = (Array.isArray(last.paragraphs) && last.paragraphs[0]) || last;
+            return { title: last.title || 'Final Entry', prose: p0.prose || '', insight: p0.insight || '' };
+        }
+        return null;
+    }
+
+    exportCurrentStoryHtml() {
+        if (!this.activeChronicle || !this.store || typeof this.store.constructor.exportAsStandaloneHtml !== 'function') return false;
+        const html = this.store.constructor.exportAsStandaloneHtml(this.activeChronicle);
+        const safeName = String(this.activeChronicle.title || 'yasd-chronicle').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 48) || 'yasd-chronicle';
+        if (typeof this.downloadFile === 'function') { this.downloadFile(html, safeName, 'html', 'text/html'); return true; }
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `${safeName}.html`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+        return true;
+    }
 
     openSettings() {
         if (!this.settingsModal) return;

@@ -39,9 +39,7 @@
       for (let i = 0; i < arr.length; i++) hex += arr[i].toString(16).padStart(2, '0');
       return hex;
     }
-    let fallback = '';
-    for (let i = 0; i < bytesLen * 2; i++) fallback += ((Math.random() * 16) | 0).toString(16);
-    return fallback;
+    throw new Error('CSPRNG unavailable');
   }
 
   function getVaultId() {
@@ -262,7 +260,11 @@
             const keyName = cs && (cs.filename || cs.name);
             if (!keyName) continue;
             if (cs.ownerToken) setOwnerToken(rk, keyName, cs.ownerToken);
-            const cloudMtime = Number(cs.lastModified || cs.mtime || cs.updatedAt || 0);
+            const rawCloudTs = cs.mtime ?? cs.updatedAt ?? cs.lastModified ?? 0;
+            const parsedCloudTs = (typeof rawCloudTs === 'number')
+              ? rawCloudTs
+              : (/^\d+$/.test(String(rawCloudTs)) ? Number(rawCloudTs) : (Date.parse(String(rawCloudTs)) || 0));
+            const cloudMtime = (parsedCloudTs > 0 && parsedCloudTs < 1e12) ? parsedCloudTs * 1000 : parsedCloudTs;
             const prev = byName.get(keyName);
             if (prev) {
               prev.hasCloud = true;
@@ -388,7 +390,8 @@
 
     const hash = computeQuickHash(u8);
     const now = Date.now();
-    if (!options.force && hash === _lastSyncHash && (now - _lastSyncAt) < SYNC_INTERVAL_MS) {
+    const hashKey = `${rk}:${saveName}:${hash}`;
+    if (!options.force && hashKey === _lastSyncHash && (now - _lastSyncAt) < SYNC_INTERVAL_MS) {
       return { synced: _vaultState === 'synced', cached: true };
     }
 
@@ -414,7 +417,7 @@
       if (res && res.status === 403) {
         const scopedExt = /\.sav$/i.test(saveName) ? '.sav' : '';
         const scopedStem = saveName.replace(/\.sav$/i, '').slice(0, 18);
-        syncSlotName = `${scopedStem}_${getVaultId().slice(0, 6)}${scopedExt}`;
+        syncSlotName = `${scopedStem}_${generateCsprngHex(3)}${scopedExt}`;
         res = await sendSync(syncSlotName);
       }
       if (res && res.ok) {
@@ -424,7 +427,7 @@
           setOwnerToken(rk, resolvedName, json.ownerToken);
           if (resolvedName !== saveName) setOwnerToken(rk, saveName, json.ownerToken);
         }
-        _lastSyncHash = hash;
+        _lastSyncHash = hashKey;
         _lastSyncAt = now;
         setHudVaultState('synced', `Backed Up • ${new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
         return { synced: true, filename: resolvedName };
@@ -442,7 +445,7 @@
         if (upRes && upRes.ok) {
           const upJson = await upRes.json().catch(() => ({}));
           if (upJson && upJson.ownerToken) setOwnerToken(rk, syncSlotName, upJson.ownerToken);
-          _lastSyncHash = hash;
+          _lastSyncHash = hashKey;
           _lastSyncAt = now;
           setHudVaultState('synced', 'Backed Up');
           return { synced: true };
@@ -486,22 +489,27 @@
     pill.title = tooltipText || 'Dual-Vault Character Backup (Click to download portable .sav backup)';
   }
 
+  let _hbBound = false;
+  let _hbCallback = null;
   function startHeartbeat(getSnapshotCallback) {
     if (_syncTimer) clearInterval(_syncTimer);
     if (typeof getSnapshotCallback !== 'function') return;
+    _hbCallback = getSnapshotCallback;
     _syncTimer = setInterval(() => {
-      try { getSnapshotCallback('heartbeat'); } catch (_) {}
+      try { if (_hbCallback) _hbCallback('heartbeat'); } catch (_) {}
     }, SYNC_INTERVAL_MS);
+    if (_hbBound) return;
+    _hbBound = true;
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
-          try { getSnapshotCallback('visibilitychange'); } catch (_) {}
+          try { if (_hbCallback) _hbCallback('visibilitychange'); } catch (_) {}
         }
       });
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('pagehide', () => {
-        try { getSnapshotCallback('pagehide'); } catch (_) {}
+        try { if (_hbCallback) _hbCallback('pagehide'); } catch (_) {}
       });
     }
   }

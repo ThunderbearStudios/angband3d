@@ -14,6 +14,11 @@
     const DEFAULT_CELL_SIZE = 2.0;
     const DEFAULT_WALL_HEIGHT = 3.0;
 
+    function safeUnitNormal(nx, ny, nz) {
+        const len = Math.hypot(nx, ny, nz);
+        return len > 1e-6 ? [nx / len, ny / len, nz / len] : [0, 1, 0];
+    }
+
     function isPerimeterWallCoord(x, y, w, h) {
         return x <= 1 || x >= w - 2 || y <= 1 || y >= h - 2;
     }
@@ -248,11 +253,7 @@
         const pushTri = (posArr, normArr, colArr, uvArr, a, b, c, rgb, uva, uvb, uvc) => {
             const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
             const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-            let nx = uy * vz - uz * vy;
-            let ny = uz * vx - ux * vz;
-            let nz = ux * vy - uy * vx;
-            const len = Math.hypot(nx, ny, nz) || 1;
-            nx /= len; ny /= len; nz /= len;
+            const [nx, ny, nz] = safeUnitNormal(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
             const pts = [a, b, c];
             const uvs = [uva, uvb, uvc];
             for (let i = 0; i < 3; i++) {
@@ -295,13 +296,17 @@
             const len = Math.hypot(dx, dy, dz) || 1;
             const out = 0.055 * dirSign;
             if (axis === 'X') {
-                const px = -dz / len * halfT, py = dy / len * halfT;
+                const py = dz / len * halfT, pz = -dy / len * halfT;
                 const nx = a[0] + out;
-                pushQuad(roofPos, roofNorm, roofCol, roofUv, [nx, a[1] - halfT, a[2] - px], [nx, b[1] - halfT, b[2] - px], [nx, b[1] + halfT, b[2] + px], [nx, a[1] + halfT, a[2] + px], timberCol, [0, 0], [1, 0], [1, 0.25], [0, 0.25]);
+                const p0 = [nx, a[1] - py, a[2] - pz], p1 = [nx, b[1] - py, b[2] - pz], p2 = [nx, b[1] + py, b[2] + pz], p3 = [nx, a[1] + py, a[2] + pz];
+                if (dirSign < 0) pushQuad(roofPos, roofNorm, roofCol, roofUv, p0, p3, p2, p1, timberCol, [0, 0], [0, 0.25], [1, 0.25], [1, 0]);
+                else pushQuad(roofPos, roofNorm, roofCol, roofUv, p0, p1, p2, p3, timberCol, [0, 0], [1, 0], [1, 0.25], [0, 0.25]);
             } else {
-                const pz = -dx / len * halfT, py = dy / len * halfT;
+                const px = -dy / len * halfT, py = dx / len * halfT;
                 const nz = a[2] + out;
-                pushQuad(roofPos, roofNorm, roofCol, roofUv, [a[0] - halfT, a[1] - py, nz], [b[0] - halfT, b[1] - py, nz], [b[0] + halfT, b[1] + py, nz], [a[0] + halfT, a[1] + py, nz], timberCol, [0, 0], [1, 0], [1, 0.25], [0, 0.25]);
+                const p0 = [a[0] - px, a[1] - py, nz], p1 = [b[0] - px, b[1] - py, nz], p2 = [b[0] + px, b[1] + py, nz], p3 = [a[0] + px, a[1] + py, nz];
+                if (dirSign < 0) pushQuad(roofPos, roofNorm, roofCol, roofUv, p0, p3, p2, p1, timberCol, [0, 0], [0, 0.25], [1, 0.25], [1, 0]);
+                else pushQuad(roofPos, roofNorm, roofCol, roofUv, p0, p1, p2, p3, timberCol, [0, 0], [1, 0], [1, 0.25], [0, 0.25]);
             }
         };
 
@@ -551,9 +556,7 @@
         const pushTri = (a, b, c, rgb, ua, ub, uc) => {
             const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
             const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-            let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            const len = Math.hypot(nx, ny, nz) || 1;
-            nx /= len; ny /= len; nz /= len;
+            const [nx, ny, nz] = safeUnitNormal(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
             for (const [p, uv] of [[a, ua], [b, ub], [c, uc]]) {
                 roofPos.push(p[0], p[1], p[2]);
                 roofNorm.push(nx, ny, nz);
@@ -609,9 +612,7 @@
         const pushTri = (pA, nA, cA, uA, a, b, c, rgb, ua, ub, uc) => {
             const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
             const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-            let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            const len = Math.hypot(nx, ny, nz) || 1;
-            nx /= len; ny /= len; nz /= len;
+            const [nx, ny, nz] = safeUnitNormal(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
             for (const [p, uv] of [[a, ua], [b, ub], [c, uc]]) {
                 pA.push(p[0], p[1], p[2]); nA.push(nx, ny, nz); cA.push(rgb[0], rgb[1], rgb[2]); uA.push(uv[0], uv[1]);
             }
@@ -620,18 +621,29 @@
             pushTri(pA, nA, cA, uA, p0, p1, p2, rgb, u0, u1, u2);
             pushTri(pA, nA, cA, uA, p0, p2, p3, rgb, u0, u2, u3);
         };
-        const uM = hw * 0.9, vL = 0.7, vU = 1.4;
-        // Steep lower gambrel slopes & gentler upper slopes
-        pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, 0, hd], [hw, 0, hd], [hw, kY, kZ], [-hw, kY, kZ], roofRGB, [0, vL], [uM, vL], [uM, 0], [0, 0]);
-        pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, kY, kZ], [hw, kY, kZ], [hw, ridgeH, 0], [-hw, ridgeH, 0], roofRGB, [0, vU], [uM, vU], [uM, vL], [0, vL]);
-        pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, 0, -hd], [-hw, 0, -hd], [-hw, kY, -kZ], [hw, kY, -kZ], roofRGB, [0, vL], [uM, vL], [uM, 0], [0, 0]);
-        pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, kY, -kZ], [-hw, kY, -kZ], [-hw, ridgeH, 0], [hw, ridgeH, 0], roofRGB, [0, vU], [uM, vU], [uM, vL], [0, vL]);
+        const uM = hw * 0.9, vL = 0.7, vU = 1.4, t = 0.20;
         const fasciaCol = [roofRGB[0] * 0.44, roofRGB[1] * 0.40, roofRGB[2] * 0.36];
         const darkSoffit = [roofRGB[0] * 0.35, roofRGB[1] * 0.32, roofRGB[2] * 0.29];
-        const fb = -0.13;
+        const ridgeCapCol = [Math.min(1, roofRGB[0] * 0.58), Math.min(1, roofRGB[1] * 0.58), Math.min(1, roofRGB[2] * 0.62)];
+        // Steep lower gambrel slopes, gentler upper slopes, sloped underside soffits & rake bargeboards (watertight)
+        const segs = [[hd, 0, kZ, kY, 0, vL], [kZ, kY, 0, ridgeH, vL, vU]];
+        for (const [z0, y0, z1, y1, va, vb] of segs) {
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, y0, z0], [hw, y0, z0], [hw, y1, z1], [-hw, y1, z1], roofRGB, [0, vb], [uM, vb], [uM, va], [0, va]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, y0, -z0], [-hw, y0, -z0], [-hw, y1, -z1], [hw, y1, -z1], roofRGB, [0, vb], [uM, vb], [uM, va], [0, va]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, y0 - t, z0], [-hw, y1 - t, z1], [hw, y1 - t, z1], [hw, y0 - t, z0], darkSoffit, [0, vb], [0, va], [uM, va], [uM, vb]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, y0 - t, -z0], [hw, y1 - t, -z1], [-hw, y1 - t, -z1], [-hw, y0 - t, -z0], darkSoffit, [0, vb], [0, va], [uM, va], [uM, vb]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, y0, z0], [hw, y0 - t, z0], [hw, y1 - t, z1], [hw, y1, z1], fasciaCol, [vb, 0.15], [vb, 0], [va, 0], [va, 0.15]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, y1, -z1], [hw, y1 - t, -z1], [hw, y0 - t, -z0], [hw, y0, -z0], fasciaCol, [va, 0.15], [va, 0], [vb, 0], [vb, 0.15]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, y1, z1], [-hw, y1 - t, z1], [-hw, y0 - t, z0], [-hw, y0, z0], fasciaCol, [va, 0.15], [va, 0], [vb, 0], [vb, 0.15]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, y0, -z0], [-hw, y0 - t, -z0], [-hw, y1 - t, -z1], [-hw, y1, -z1], fasciaCol, [vb, 0.15], [vb, 0], [va, 0], [va, 0.15]);
+        }
+        const fb = -0.15;
         pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, fb, hd], [hw, fb, hd], [hw, 0, hd], [-hw, 0, hd], fasciaCol, [0, 0], [uM, 0], [uM, 0.15], [0, 0.15]);
         pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, fb, -hd], [-hw, fb, -hd], [-hw, 0, -hd], [hw, 0, -hd], fasciaCol, [0, 0], [uM, 0], [uM, 0.15], [0, 0.15]);
+        pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, fb, -hd], [-hw, fb, hd], [-hw, 0, hd], [-hw, 0, -hd], fasciaCol, [0, 0], [uM, 0], [uM, 0.15], [0, 0.15]);
+        pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, fb, hd], [hw, fb, -hd], [hw, 0, -hd], [hw, 0, hd], fasciaCol, [0, 0], [uM, 0], [uM, 0.15], [0, 0.15]);
         pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, fb, hd], [-hw, fb, -hd], [hw, fb, -hd], [hw, fb, hd], darkSoffit, [0, 0], [0, 1], [1, 1], [1, 0]);
+        pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, ridgeH + 0.06, 0.05], [hw, ridgeH + 0.06, 0.05], [hw, ridgeH + 0.06, -0.05], [-hw, ridgeH + 0.06, -0.05], ridgeCapCol, [0, 0], [uM, 0], [uM, 0.2], [0, 0.2]);
         // Polygonal gambrel end gables
         for (const ds of [-1, 1]) {
             const x = gxW * ds;
@@ -670,9 +682,7 @@
                 const addT = (a, b, c, uA, uB, uC) => {
                     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
                     const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-                    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-                    const len = Math.hypot(nx, ny, nz) || 1;
-                    nx /= len; ny /= len; nz /= len;
+                    const [nx, ny, nz] = safeUnitNormal(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
                     for (const [pt, tUv] of [[a, uA], [b, uB], [c, uC]]) {
                         pos.push(pt[0], pt[1], pt[2]);
                         if (smooth) {
@@ -897,7 +907,7 @@
         };
         const pDiff = v2p.loadTexture(d3d, texLoader, `${base}/diff.jpg`, (t) => prep(t, false), true);
         const pNor = v2p.loadTexture(d3d, texLoader, `${base}/nor_gl.jpg`, (t) => prep(t, true), false);
-        const pArm = Promise.resolve(d3d._neutralRoughnessTex || null);
+        const pArm = v2p.loadTexture(d3d, texLoader, `${base}/arm.jpg`, (t) => prep(t, true), false);
         Promise.all([pDiff, pNor, pArm]).then(([diff, nor, arm]) => {
             if (!diff) { entry.loading = false; return; }
             entry.diff = diff;
@@ -1115,8 +1125,12 @@
                 continue;
             }
             if (!d3d._townAccentPromises.has(url)) {
-                const p = new Promise((resolve) => {
-                    loader.load(toUrl(url), (gltf) => {
+                const v2p = (typeof root !== 'undefined' && root.Dungeon3DV2Pipeline) || null;
+                const urlPromise = (v2p && typeof v2p.resolveGlbUrlAsync === 'function')
+                    ? v2p.resolveGlbUrlAsync(d3d, url)
+                    : Promise.resolve(toUrl(url));
+                const p = urlPromise.then((resolvedUrl) => new Promise((resolve) => {
+                    loader.load(resolvedUrl, (gltf) => {
                         const sc = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
                         if (!sc || typeof sc.traverse !== 'function') { resolve(null); return; }
                         const disposables = [];
@@ -1142,7 +1156,7 @@
                         d3d._townAccentCache.set(url, ent);
                         resolve(ent);
                     }, undefined, () => resolve(null));
-                });
+                })).catch(() => null);
                 d3d._townAccentPromises.set(url, p);
             }
             d3d._townAccentPromises.get(url).then((ent) => attachForUrl(url, ent));
@@ -1207,15 +1221,25 @@
                     texEntry.nor.wrapT = THREE.ClampToEdgeWrapping;
                     texEntry.nor.needsUpdate = true;
                 }
+                if (texEntry.arm && texEntry.arm !== d3d._neutralRoughnessTex) {
+                    texEntry.arm.wrapS = THREE.ClampToEdgeWrapping;
+                    texEntry.arm.wrapT = THREE.ClampToEdgeWrapping;
+                    texEntry.arm.needsUpdate = true;
+                }
             }
+            const hasRealArm = Boolean(texEntry.arm && texEntry.arm !== d3d._neutralRoughnessTex);
             const nVec = (typeof THREE.Vector2 === 'function') ? new THREE.Vector2(1.0, 1.0) : undefined;
             state.mat = new THREE.MeshStandardMaterial({
                 color: 0xffffff,
                 map: texEntry.diff,
                 normalMap: texEntry.nor || null,
                 normalScale: nVec,
-                roughness: 0.86,
-                metalness: 0.05,
+                roughnessMap: hasRealArm ? texEntry.arm : null,
+                aoMap: hasRealArm ? texEntry.arm : null,
+                aoMapIntensity: hasRealArm ? 0.65 : 0.0,
+                roughness: hasRealArm ? 1.0 : 0.92,
+                metalness: 0.03,
+                envMapIntensity: 0.36,
                 vertexColors: true
             });
             state.mat._sharedMaterial = true;
@@ -1421,6 +1445,9 @@
             if (isV2) {
                 loadArchPolyHavenSet(d3d, THREE, 'weathered_brown_planks', (phWood) => {
                     if (d3d.townTimberMaterial && d3d.townTimberMaterial._woodSetId !== 'weathered_brown_planks') {
+                        const prevMap = d3d.townTimberMaterial.map;
+                        const prevNor = d3d.townTimberMaterial.normalMap;
+                        const prevRough = d3d.townTimberMaterial.roughnessMap;
                         d3d.townTimberMaterial.map = phWood.diff;
                         d3d.townTimberMaterial.normalMap = phWood.nor;
                         if (phWood.arm) d3d.townTimberMaterial.roughnessMap = phWood.arm;
@@ -1430,6 +1457,11 @@
                         }
                         d3d.townTimberMaterial._woodSetId = 'weathered_brown_planks';
                         d3d.townTimberMaterial.needsUpdate = true;
+                        for (const oldTex of [prevMap, prevNor, prevRough]) {
+                            if (oldTex && oldTex !== phWood.diff && oldTex !== phWood.nor && oldTex !== phWood.arm && oldTex !== d3d._neutralRoughnessTex && (oldTex._isProcTownTex || !oldTex._sharedTexture) && typeof oldTex.dispose === 'function') {
+                                try { oldTex.dispose(); } catch (_) {}
+                            }
+                        }
                     }
                 });
             }
@@ -1470,7 +1502,8 @@
             normalScale: typeof THREE.Vector2 === 'function' ? new THREE.Vector2(0.85, 0.85) : undefined,
             roughness: 0.86,
             metalness: 0.04,
-            vertexColors: true
+            vertexColors: true,
+            side: THREE.DoubleSide
         });
         gableMat._sharedMaterial = true;
 
@@ -1650,9 +1683,7 @@
                         const addT = (a, b, c, ua, ub, uc) => {
                             const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
                             const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-                            let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-                            const l = Math.hypot(nx, ny, nz) || 1;
-                            pushTri(a, b, c, [nx / l, ny / l, nz / l], ua, ub, uc);
+                            pushTri(a, b, c, safeUnitNormal(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx), ua, ub, uc);
                         };
                         if (r0 > 0.002 || r1 > 0.002) {
                             addT(v00, v11, v10, [0, 0], [1, 1], [1, 0]);
@@ -1844,8 +1875,8 @@
                 if (nArr) {
                     const nx0 = nArr[vi * 3] * isx, ny0 = nArr[vi * 3 + 1] * isy, nz0 = nArr[vi * 3 + 2] * isz;
                     const rx = nx0 * cy + nz0 * siny, ry = ny0, rz = -nx0 * siny + nz0 * cy;
-                    const nl = Math.hypot(rx, ry, rz) || 1;
-                    norm.push(rx / nl, ry / nl, rz / nl);
+                    const sn = safeUnitNormal(rx, ry, rz);
+                    norm.push(sn[0], sn[1], sn[2]);
                 } else {
                     norm.push(0, 1, 0);
                 }
@@ -1873,8 +1904,8 @@
         if (!d3d) return;
         const signSource = d3d.terrainLabelsGroup || d3d.scene;
         if (signSource && typeof signSource.traverse === 'function') {
-            const signY = kitActive ? 3.24 : 2.65;
-            const signZ = kitActive ? 1.44 : 1.045;
+            const signY = kitActive ? 3.22 : 2.65;
+            const signZ = kitActive ? 1.46 : 1.045;
             signSource.traverse((obj) => {
                 if (obj && obj.name === 'StorefrontFasciaSign' && obj.position && typeof obj.position.set === 'function') {
                     obj.position.set(0, signY, signZ);
@@ -1886,6 +1917,8 @@
         if (d3d.townTimberPostMesh) d3d.townTimberPostMesh.visible = !hideUnderKit && (d3d.townTimberPostMesh.count || 0) > 0;
         if (d3d.shopAwningMesh) d3d.shopAwningMesh.visible = !hideUnderKit && (d3d.shopAwningMesh.count || 0) > 0;
         if (d3d.shopStoneMesh) d3d.shopStoneMesh.visible = !hideUnderKit && (d3d.shopStoneMesh.count || 0) > 0;
+        if (d3d.shopStoneOccupiedMesh) d3d.shopStoneOccupiedMesh.visible = !hideUnderKit && (d3d.shopStoneOccupiedMesh.count || 0) > 0;
+        if (d3d.shopFrameMesh) d3d.shopFrameMesh.visible = !hideUnderKit && (d3d.shopFrameMesh.count || 0) > 0;
     }
 
     function syncOutdoorProps(d3d, map, w, h, depth) {
@@ -1921,7 +1954,9 @@
 
         const curPx = Number.isFinite(d3d.playerGridX) ? d3d.playerGridX : px;
         const curPy = Number.isFinite(d3d.playerGridY) ? d3d.playerGridY : py;
-        const onStair = Boolean(kit && Number.isFinite(curPx) && Number.isFinite(curPy) && readRawFeat(d3d, map, curPx, curPy) === 6);
+        const curFeat = (Number.isFinite(curPx) && Number.isFinite(curPy)) ? readRawFeat(d3d, map, curPx, curPy) : 0;
+        const onStair = Boolean(kit && curFeat === 6);
+        const occStoreKey = isStoreFeat(curFeat) ? `${curPx},${curPy}` : '';
         const useKitRadius = Boolean(kit && Number.isFinite(curPx) && Number.isFinite(curPy) && (w > 70 || h > 40));
         const kitQpx = useKitRadius ? (Math.floor(curPx / 12) * 12 + 6) : curPx;
         const kitQpy = useKitRadius ? (Math.floor(curPy / 12) * 12 + 6) : curPy;
@@ -1934,7 +1969,7 @@
         const effMaxDist = hasCull ? (maxTileDist + 22) : Infinity;
         const maxDistSq = hasCull ? (effMaxDist * effMaxDist) : Infinity;
         const cullSig = hasCull ? `:${qpx},${qpy}@${Math.round(maxTileDist)}` : '';
-        const sig = `${staticKey}${cullSig}${kitRadiusSig}:${kit ? kit.family : 'proc'}:${onStair ? 'onStair' : 'offStair'}`;
+        const sig = `${staticKey}${cullSig}${kitRadiusSig}:${kit ? kit.family : 'proc'}:${onStair ? 'onStair' : 'offStair'}:${occStoreKey}`;
         if (d3d._townArchSig === sig && d3d._townArchGroup) {
             syncTownSharedMaterials(d3d, THREE, realm);
             syncTownKitVisibility(d3d, Boolean(kit));
@@ -2015,12 +2050,13 @@
         const upperStoryGeo = createUpperStoryGeometry(THREE, isEastern);
         const dormerGeo = createDormerGeometry(THREE, isEastern);
         const shopBackGeo = mergeBoxDescriptors(THREE, [
-            [0, wallH * 0.5, -0.49, 2.02, wallH, 0.98],
-            [-0.88, wallH * 0.5, 0.34, 0.28, wallH, 1.32],
-            [0.88, wallH * 0.5, 0.34, 0.28, wallH, 1.32],
-            [0, wallH - 0.24, 0.34, 2.02, 0.48, 1.32]
+            [0, wallH * 0.5, -0.34, 1.98, wallH, 1.32],
+            [-0.88, wallH * 0.5, 0.24, 0.22, wallH, 0.36],
+            [0.88, wallH * 0.5, 0.24, 0.22, wallH, 0.36],
+            [0, wallH - 0.24, 0.24, 1.98, 0.48, 0.36]
         ]);
         const shopBackTransforms = [];
+        const shopInteriorTransforms = [];
         const activeChimneyGeo = (kit && kit.geos.chimney) || mats.chimneyGeo;
         const activeDormerGeo = (kit && kit.geos.dormer) || dormerGeo;
         const eaveRafterGeo = (kit && kit.geos.eaveRafter) || null;
@@ -2346,6 +2382,12 @@
             for (let ti = 0; ti < cl.tiles.length; ti++) {
                 const t = cl.tiles[ti];
                 if (isStoreFeat(t.feat) && withinCullTile(t.x, t.y)) {
+                    if (curPx === t.x && curPy === t.y) {
+                        const occYaw = (typeof d3d.determineShopDoorOrientation === 'function')
+                            ? d3d.determineShopDoorOrientation(map, t.x, t.y, w, h)
+                            : 0;
+                        shopInteriorTransforms.push({ x: t.x * cs, y: 0, z: t.y * cs, yaw: occYaw });
+                    }
                     for (const [dx, dy, yaw] of [[0, 1, 0], [0, -1, Math.PI], [1, 0, Math.PI * 0.5], [-1, 0, -Math.PI * 0.5]]) {
                         if (isOpenStreet(t.x + dx, t.y + dy)) {
                             bladeSignTransforms.push({ x: t.x * cs + dx * 1.02 + dy * 0.78, y: 2.02, z: t.y * cs + dy * 1.02 - dx * 0.78, yaw: Math.atan2(-dy, dx) });
@@ -2382,15 +2424,15 @@
                     if (!withinKitRadius(t.x, t.y, 1156)) continue;
                     const wx = t.x * cs, wz = t.y * cs;
                     if (isStoreFeat(t.feat) && kit.geos.shop && kit.mat) {
-                        if (px === t.x && py === t.y) continue;
+                        if (curPx === t.x && curPy === t.y) continue;
                         const doorYaw = (typeof d3d.determineShopDoorOrientation === 'function')
                             ? d3d.determineShopDoorOrientation(map, t.x, t.y, w, h)
                             : 0;
                         meshyPlacements.push({
                             kind: 'shop',
-                            x: wx + Math.sin(doorYaw) * 0.30,
+                            x: wx + Math.sin(doorYaw) * 0.46,
                             y: 0,
-                            z: wz + Math.cos(doorYaw) * 0.30,
+                            z: wz + Math.cos(doorYaw) * 0.46,
                             yaw: doorYaw
                         });
                         shopBackTransforms.push({ x: wx, y: 0, z: wz, yaw: doorYaw });
@@ -2878,6 +2920,61 @@
             grp._ownedDisposables.push(logInst, cedarMat);
         }
 
+        // Warm Textured Timber Shop Interior Alcove & Counter when standing inside a store
+        if (shopInteriorTransforms.length > 0 && typeof THREE.BoxGeometry === 'function') {
+            const intMat = d3d.shopFrameMaterial || mats.windowFrameMat || d3d.townTimberMaterial;
+            if (intMat) {
+                const intParts = [];
+                const addAlcoveBox = (bx, by, bz, sx, sy, sz, rgb) => {
+                    const bg = new THREE.BoxGeometry(sx, sy, sz);
+                    bg.translate(bx, by, bz);
+                    const g = bg.index ? bg.toNonIndexed() : bg;
+                    if (g !== bg) bg.dispose();
+                    const vc = g.attributes.position.count;
+                    const cArr = new Float32Array(vc * 3);
+                    for (let vi = 0; vi < vc; vi++) {
+                        cArr[vi * 3] = rgb[0];
+                        cArr[vi * 3 + 1] = rgb[1];
+                        cArr[vi * 3 + 2] = rgb[2];
+                    }
+                    g.setAttribute('color', new THREE.BufferAttribute(cArr, 3));
+                    intParts.push(g);
+                };
+                // Warm oak plank floor, paneled walls, ceiling coffer, left merchant counter, right display shelf & far-edge street portal
+                addAlcoveBox(0, 0.015, 0, 1.92, 0.03, 1.92, [0.76, 0.60, 0.42]);
+                addAlcoveBox(-0.92, wallH * 0.5, -0.02, 0.14, wallH, 1.88, [0.84, 0.70, 0.52]);
+                addAlcoveBox(0.92, wallH * 0.5, -0.02, 0.14, wallH, 1.88, [0.84, 0.70, 0.52]);
+                addAlcoveBox(0, wallH * 0.5, -0.92, 1.96, wallH, 0.14, [0.78, 0.64, 0.46]);
+                addAlcoveBox(0, wallH - 0.14, 0, 1.96, 0.24, 1.94, [0.68, 0.54, 0.38]);
+                addAlcoveBox(-0.68, 0.45, -0.10, 0.32, 0.90, 1.18, [0.74, 0.56, 0.38]);
+                addAlcoveBox(-0.66, 0.93, -0.10, 0.38, 0.06, 1.24, [0.94, 0.80, 0.58]);
+                addAlcoveBox(0.72, 0.44, -0.10, 0.24, 0.88, 1.16, [0.76, 0.58, 0.40]);
+                addAlcoveBox(0.70, 0.90, -0.10, 0.28, 0.05, 1.20, [0.92, 0.78, 0.56]);
+                addAlcoveBox(-0.84, 1.32, 0.89, 0.24, 2.64, 0.20, [0.82, 0.66, 0.46]);
+                addAlcoveBox(0.84, 1.32, 0.89, 0.24, 2.64, 0.20, [0.82, 0.66, 0.46]);
+                addAlcoveBox(0, 2.58, 0.89, 1.92, 0.36, 0.22, [0.80, 0.64, 0.44]);
+                const alcoveGeo = typeof d3d._mergeBufferGeometries === 'function'
+                    ? d3d._mergeBufferGeometries(intParts)
+                    : intParts[0];
+                for (const g of intParts) { if (g !== alcoveGeo && typeof g.dispose === 'function') g.dispose(); }
+                if (alcoveGeo) {
+                    const alcoveItems = shopInteriorTransforms.map((st) => ({ geo: alcoveGeo, x: st.x, y: st.y, z: st.z, yaw: st.yaw, sx: 1, sy: 1, sz: 1 }));
+                    const mergedAlcoveGeo = mergeTransformedGeos(THREE, alcoveItems);
+                    if (typeof alcoveGeo.dispose === 'function') alcoveGeo.dispose();
+                    if (mergedAlcoveGeo) {
+                        const alcoveMesh = new THREE.Mesh(mergedAlcoveGeo, intMat);
+                        alcoveMesh.name = 'ShopInteriorAlcove';
+                        alcoveMesh.receiveShadow = true;
+                        grp.add(alcoveMesh);
+                        grp._ownedDisposables.push(mergedAlcoveGeo);
+                    }
+                }
+            }
+            for (const st of shopInteriorTransforms) {
+                d3d._townLanternSconces.push({ mountX: st.x, mountY: 2.15, mountZ: st.z, x: st.x, y: 2.15, z: st.z });
+            }
+        }
+
         // Single-Atlas Meshy Photoreal Town Architecture Batch (Angband Masonry & Frontier Log Cabins)
         if (kit && kit.mat && meshyPlacements.length > 0) {
             if (useBatch) {
@@ -2903,17 +3000,18 @@
                         const gid = gids[mp.kind];
                         if (gid === undefined) continue;
                         const iid = meshyBatch.addInstance(gid);
-                        const instSy = (mp.kind === 'buttress') ? 0.87 : 1.0;
+                        const instSx = (mp.kind === 'buttress') ? 0.76 : 1.0;
+                        const instSy = (mp.kind === 'buttress') ? 0.80 : 1.0;
                         dummy.position.set(mp.x, mp.y, mp.z);
                         dummy.rotation.set(0, mp.yaw, 0);
-                        dummy.scale.set(1, instSy, 1);
+                        dummy.scale.set(instSx, instSy, instSx);
                         dummy.updateMatrix();
                         meshyBatch.setMatrixAt(iid, dummy.matrix);
                         if (typeof meshyBatch.setColorAt === 'function') {
-                            if (mp.kind === 'buttress') instCol.setRGB(0.76, 0.74, 0.69);
-                            else if (mp.kind === 'shop') instCol.setRGB(0.95, 0.94, 0.91);
-                            else if (mp.kind === 'gatehouse') instCol.setRGB(0.90, 0.89, 0.85);
-                            else instCol.setRGB(1.0, 1.0, 1.0);
+                            if (mp.kind === 'buttress') instCol.setRGB(0.68, 0.66, 0.62);
+                            else if (mp.kind === 'shop') instCol.setRGB(0.88, 0.86, 0.82);
+                            else if (mp.kind === 'gatehouse') instCol.setRGB(0.84, 0.83, 0.79);
+                            else instCol.setRGB(0.88, 0.86, 0.83);
                             meshyBatch.setColorAt(iid, instCol);
                         }
                     }
@@ -2956,23 +3054,6 @@
             grp.add(smokeMesh);
             grp._ownedDisposables.push(smokeMesh, smokeGeo, smokeMat);
             d3d._townSmokeMesh = smokeMesh;
-
-            const birdCount = 7;
-            const birdGeo = mergeBoxDescriptors(THREE, [
-                [0, 0.01, 0, 0.08, 0.05, 0.34, 0, 0, 0],
-                [-0.18, 0.04, 0.02, 0.30, 0.025, 0.14, 0, 0.18, 0.28],
-                [0.18, 0.04, 0.02, 0.30, 0.025, 0.14, 0, -0.18, -0.28],
-                [-0.40, 0.09, -0.05, 0.24, 0.02, 0.08, 0, 0.38, 0.42],
-                [0.40, 0.09, -0.05, 0.24, 0.02, 0.08, 0, -0.38, -0.42]
-            ]);
-            const birdMat = new THREE.MeshBasicMaterial({ color: 0x262c38, side: THREE.DoubleSide });
-            const birdMesh = new THREE.InstancedMesh(birdGeo, birdMat, birdCount);
-            birdMesh.name = 'TownSkyBirds';
-            birdMesh.frustumCulled = false;
-            grp.add(birdMesh);
-            grp._ownedDisposables.push(birdMesh, birdGeo, birdMat);
-            d3d._skyBirdsMesh = birdMesh;
-            d3d._skyBirdCenter = { x: w * cs * 0.5, z: h * cs * 0.5 };
         }
 
         // Dispose temporary source geometries (BatchedMesh clones internally; !useBatch only keeps used gable roofCache entries).
@@ -3109,7 +3190,7 @@
             }
             sm.instanceMatrix.needsUpdate = true;
         }
-        if (d3d._skyBirdsMesh && d3d._skyBirdCenter) {
+        if (d3d._skyBirdsMesh && d3d._skyBirdsMesh.visible !== false && d3d._skyBirdCenter) {
             const bm = d3d._skyBirdsMesh;
             const ctr = d3d._skyBirdCenter;
             const cnt = bm.count;
@@ -3167,11 +3248,12 @@
             { pos: [0, 1.14, -0.52], size: [1.98, 2.28, 0.92], color: darkBack }
         ]);
         const shopStoneOccupiedGeo = createMergedBoxGeometry([
-            { pos: [0, 0.03, 0.56], size: [1.46, 0.06, 0.56], color: trimStone },
-            { pos: [0, 0.08, 0.32], size: [1.24, 0.07, 0.42], color: keyCol },
+            { pos: [0, 0.03, 0.88], size: [1.56, 0.06, 0.24], color: trimStone },
             { pos: [0, 0.04, -0.46], size: [1.62, 0.10, 0.88], color: stoneCol },
-            ...ped(-1), ...ped(1), ...voussoirs,
-            { pos: [0, 1.22, -0.95], size: [1.72, 2.44, 0.08], color: [0.48, 0.45, 0.42] }
+            { pos: [-0.86, 1.24, 0.88], size: [0.24, 2.48, 0.22], color: trimStone },
+            { pos: [0.86, 1.24, 0.88], size: [0.24, 2.48, 0.22], color: trimStone },
+            { pos: [0, 2.54, 0.88], size: [1.96, 0.34, 0.24], color: keyCol },
+            { pos: [0, 1.22, -0.95], size: [1.72, 2.44, 0.08], color: [0.76, 0.66, 0.54] }
         ]);
 
         // Recessed Dark-Oak Portal Reveal, Arched Spandrels, Cornice Frieze & Wrought-Iron Sconce Brackets
@@ -3461,7 +3543,7 @@
         if (d3d._storeSignAtlasCache) return d3d._storeSignAtlasCache;
         const canvas = document.createElement('canvas');
         canvas.width = 512;
-        canvas.height = 512;
+        canvas.height = 1024;
         const ctx = canvas.getContext('2d');
         const tex = new THREE.CanvasTexture(canvas);
         tex.generateMipmaps = true;
@@ -3482,14 +3564,14 @@
         faceGeo._sharedGeometry = true;
         const frameMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.38 });
         frameMat._sharedMaterial = true;
-        d3d._storeSignAtlasCache = { canvas, ctx, tex, frameGeo, faceGeo, frameMat, rows: new Array(8).fill('') };
+        d3d._storeSignAtlasCache = { canvas, ctx, tex, frameGeo, faceGeo, frameMat, rows: new Array(16).fill('') };
         return d3d._storeSignAtlasCache;
     }
 
     function createStorefrontSignGroup(d3d, THREE, text, pos, colorHex, storeIdx, subTitle, iconChar) {
         const atlas = ensureSignAtlas(d3d, THREE);
         if (!atlas || !atlas.ctx) return null;
-        const row = Math.abs(Number(storeIdx) || 0) % 8;
+        const row = Math.abs(Number(storeIdx) || 0) % 16;
         const rowKey = `${text}|${colorHex || ''}|${subTitle || ''}|${iconChar || ''}`;
         if (atlas.rows[row] !== rowKey) {
             atlas.rows[row] = rowKey;
@@ -3559,12 +3641,12 @@
             depthTest: true,
             depthWrite: true
         });
-        signFaceMat.customProgramCacheKey = () => 'yasd_store_sign_atlas_v1';
+        signFaceMat.customProgramCacheKey = () => 'yasd_store_sign_atlas_v2';
         signFaceMat.onBeforeCompile = (shader) => {
             shader.uniforms.uSignRow = { value: row };
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', '#include <common>\nuniform float uSignRow;\nvarying vec2 vSignAtlasUv;')
-                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSignAtlasUv = vec2(uv.x, ((7.0 - uSignRow) + uv.y) * 0.125);');
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSignAtlasUv = vec2(uv.x, ((15.0 - uSignRow) + uv.y) * 0.0625);');
             shader.fragmentShader = 'varying vec2 vSignAtlasUv;\n' + shader.fragmentShader
                 .replace('#include <map_fragment>', '#ifdef USE_MAP\ndiffuseColor *= texture2D(map, vSignAtlasUv);\n#endif')
                 .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\ntotalEmissiveRadiance *= texture2D(emissiveMap, vSignAtlasUv).rgb;\n#endif');
@@ -3573,7 +3655,7 @@
         signGroup._sharedAtlasTexture = true;
         const fasciaMount = new THREE.Group();
         fasciaMount.name = 'StorefrontFasciaSign';
-        fasciaMount.position.set(0, (d3d && d3d._townKitActive) ? 3.24 : 2.65, (d3d && d3d._townKitActive) ? 1.44 : 1.045);
+        fasciaMount.position.set(0, (d3d && d3d._townKitActive) ? 3.22 : 2.65, (d3d && d3d._townKitActive) ? 1.46 : 1.045);
         fasciaMount.rotation.x = 0.02;
         const frameMesh = new THREE.Mesh(atlas.frameGeo, atlas.frameMat);
         const faceMesh = new THREE.Mesh(atlas.faceGeo, signFaceMat);

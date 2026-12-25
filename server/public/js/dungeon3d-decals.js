@@ -54,11 +54,14 @@
         const pillarMat = new T.MeshStandardMaterial({
             map: d3d.wallTex || null,
             normalMap: d3d.wallNormal || null,
-            roughness: 0.78,
+            roughness: 0.76,
             metalness: 0.08,
-            vertexColors: false,
-            color: 0x6b7280
+            vertexColors: true,
+            color: 0xd8dce4
         });
+        if (root && root.Dungeon3DLights && typeof root.Dungeon3DLights.applyDynamicLightsHook === 'function') {
+            root.Dungeon3DLights.applyDynamicLightsHook(d3d, pillarMat);
+        }
         const pillarMesh = new T.InstancedMesh(pillarGeo, pillarMat, MAX_PILLARS);
         pillarMesh.name = 'DungeonVaultPillars';
         pillarMesh.count = 0;
@@ -105,10 +108,12 @@
                 decalTex = new T.CanvasTexture(decalCanvas);
             }
         }
-        const decalMat = new T.MeshBasicMaterial({
+        const decalMat = new T.MeshStandardMaterial({
             map: decalTex,
+            roughness: 0.84,
+            metalness: 0.04,
             transparent: true,
-            opacity: 0.62,
+            opacity: 0.68,
             depthWrite: false,
             polygonOffset: true,
             polygonOffsetFactor: -2,
@@ -118,6 +123,7 @@
         const decalMesh = new T.InstancedMesh(decalGeo, decalMat, MAX_DECALS);
         decalMesh.name = 'DungeonFloorDecals';
         decalMesh.count = 0;
+        decalMesh.receiveShadow = true;
         decalMesh.frustumCulled = false;
         decalMesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAX_DECALS * 3).fill(1), 3);
         decalMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);

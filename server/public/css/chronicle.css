@@ -38,9 +38,16 @@ body.is-standalone #chronicle-window {
     display: flex;
 }
 
-#chronicle-window.minimized {
+#chronicle-window.minimized,
+html.yasd-handheld #app-container #chronicle-window.minimized {
     height:auto;
     min-height:0;
+    bottom:auto;
+    max-height:48px;
+}
+
+#chronicle-window.chronicle-over-death {
+    z-index: 10050;
 }
 
 #chronicle-window.minimized #chronicle-scroll,
@@ -1697,9 +1704,16 @@ body.is-standalone #chronicle-window {
    v11.9.5: Living Chronicle Tome De-Clutter, Collapsible Drawers & Inspect Footer
    ========================================================================== */
 
-#chronicle-window.minimized {
+#chronicle-window.minimized,
+html.yasd-handheld #app-container #chronicle-window.minimized {
     height:auto;
     min-height:0;
+    bottom:auto;
+    max-height:48px;
+}
+
+#chronicle-window.chronicle-over-death {
+    z-index: 10050;
 }
 
 #chronicle-window.minimized #chronicle-scroll,
@@ -1902,6 +1916,14 @@ body.is-standalone #chronicle-window {
 
 .chronicle-folio-bar .chronicle-menu-tab .hud-svg {
     display: inline-block;
+}
+
+@container hud-chronicle (max-width: 360px) {
+    .chronicle-folio-bar {
+        flex-wrap: wrap;
+        max-height: none;
+        row-gap: 3px;
+    }
 }
 
 @container hud-chronicle (max-width: 440px) {

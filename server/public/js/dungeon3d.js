@@ -42,12 +42,17 @@ window.GRAPHICS_CONFIG = {
     creatureRenderer: 'billboard', // 'billboard' (Canonical Shockbolt illustrated creatures with normal mapping) | 'classic' (3D models)
     normalMapping: true,       // Real-time torchlight normal mapping on creature and item billboards
     contactShadows: true,      // Soft ground contact shadow discs anchoring creatures and items to floor
-    idleBreathing: true        // Organic volume-conserving breathing & hovering
+    idleBreathing: true,       // Organic volume-conserving breathing & hovering
+    postFx: true,              // HalfFloat EffectComposer + Bloom
+    gtao: false,               // Screen-space GTAO (enabled on Ultra preset / RTX tier)
+    dynamicShadows: true       // Oblique directional sun + indoor torch shadows
 };
 
 window.setGraphicsPreset = function(presetName) {
-    const isEnhanced = presetName === 'enhanced';
-    window.GRAPHICS_CONFIG.preset = isEnhanced ? 'enhanced' : 'classic';
+    const norm = String(presetName || 'enhanced').toLowerCase();
+    const isUltra = norm === 'ultra';
+    const isEnhanced = isUltra || norm === 'enhanced';
+    window.GRAPHICS_CONFIG.preset = isUltra ? 'ultra' : (isEnhanced ? 'enhanced' : 'classic');
     window.GRAPHICS_CONFIG.vertexAO = isEnhanced;
     window.GRAPHICS_CONFIG.torchDraft = isEnhanced;
     window.GRAPHICS_CONFIG.torchInertia = isEnhanced;
@@ -63,6 +68,9 @@ window.setGraphicsPreset = function(presetName) {
     window.GRAPHICS_CONFIG.normalMapping = isEnhanced;
     window.GRAPHICS_CONFIG.contactShadows = isEnhanced;
     window.GRAPHICS_CONFIG.idleBreathing = isEnhanced;
+    window.GRAPHICS_CONFIG.postFx = isEnhanced;
+    window.GRAPHICS_CONFIG.gtao = isUltra;
+    window.GRAPHICS_CONFIG.dynamicShadows = isEnhanced;
 
     if (window.__app && window.__app.dungeon) {
         window.__app.dungeon.applyGraphicsConfig();
@@ -379,7 +387,7 @@ if (typeof window !== 'undefined' && !window.DeviceProfile) {
             return 'desktop';
         },
         triggerHaptic(ms = 12) {
-            try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(ms); } catch (_) {}
+            try { if (navigator && typeof navigator.vibrate === 'function' && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (_) {}
         }
     };
 }
@@ -659,6 +667,9 @@ class Dungeon3D {
         if (window.Dungeon3DDecals && typeof window.Dungeon3DDecals.dispose === 'function') {
             window.Dungeon3DDecals.dispose(this);
         }
+        if (window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.dispose === 'function') {
+            window.Dungeon3DAtmosphere.dispose(this);
+        }
         if (window.Dungeon3DMechanisms && typeof window.Dungeon3DMechanisms.dispose === 'function') {
             window.Dungeon3DMechanisms.dispose(this);
         }
@@ -853,6 +864,7 @@ class Dungeon3D {
         const isRecording = typeof window !== 'undefined' && window.location.search && window.location.search.includes('record_walkthrough=1');
         this.renderer = new THREE.WebGLRenderer({
             canvas: this.canvas,
+            alpha: false,
             antialias: budget.antialias !== undefined ? Boolean(budget.antialias) : !isPhoneTier,
             powerPreference: 'high-performance',
             stencil: false,
@@ -939,16 +951,17 @@ class Dungeon3D {
         if (this.torchLight.layers) this.torchLight.layers.enable(1);
         this.camera.add(this.torchLight);
 
-        // Dirty-gated 512x512 forward SpotLight shadow caster on discrete/high tiers (0ms cost on idle frames)
+        // Dirty-gated 1024x1024 oblique forward SpotLight shadow caster on discrete/high tiers (0ms cost on idle frames)
         if (this._enableDynamicShadows && typeof THREE.SpotLight === 'function') {
-            this.torchSpotLight = new THREE.SpotLight(0xffdc99, compat ? compat.scaleIntensity('spot', 0.42) : 0.42, 14.5, Math.PI * 0.42, 0.65, 0.85);
-            this.torchSpotLight.position.set(0.0, 0.08, -0.18);
-            this.torchSpotLight.target.position.set(0.0, -0.45, -8.5);
+            this.torchSpotLight = new THREE.SpotLight(0xffdc99, compat ? compat.scaleIntensity('spot', 0.78) : 0.78, 16.0, Math.PI * 0.42, 0.65, 0.85);
+            this.torchSpotLight.position.set(-0.52, 0.36, -0.14);
+            this.torchSpotLight.target.position.set(0.35, -0.45, -8.5);
             this.torchSpotLight.castShadow = true;
-            this.torchSpotLight.shadow.mapSize.set(512, 512);
-            this.torchSpotLight.shadow.bias = -0.0006;
+            this.torchSpotLight.shadow.mapSize.set(1024, 1024);
+            this.torchSpotLight.shadow.bias = -0.0005;
+            this.torchSpotLight.shadow.normalBias = 0.03;
             this.torchSpotLight.shadow.camera.near = 0.35;
-            this.torchSpotLight.shadow.camera.far = 14.0;
+            this.torchSpotLight.shadow.camera.far = 16.0;
             if (this.torchSpotLight.layers) this.torchSpotLight.layers.enable(1);
             this.camera.add(this.torchSpotLight);
             this.camera.add(this.torchSpotLight.target);
@@ -1132,15 +1145,17 @@ class Dungeon3D {
         floorGeo.rotateX(-Math.PI / 2);
         applyFloorVertexAO(floorGeo, this.cellSize);
 
-        // Subdivided ceiling with subtle vaulted subterranean stone arch & perimeter shadow
-        const ceilingGeo = new THREE.PlaneGeometry(skirtSpan, skirtSpan, 2, 2);
+        // Subdivided groin-vault ceiling with smooth arched crown & perimeter contact shadow
+        const ceilingGeo = new THREE.PlaneGeometry(skirtSpan, skirtSpan, 4, 4);
         ceilingGeo.rotateX(Math.PI / 2);
         const ceilPos = ceilingGeo.attributes.position;
+        const halfSkirt = Math.max(0.1, skirtSpan * 0.5);
         for (let i = 0; i < ceilPos.count; i++) {
-            const x = ceilPos.getX(i);
-            const z = ceilPos.getZ(i);
-            if (Math.abs(x) < 0.05 && Math.abs(z) < 0.05) {
-                ceilPos.setY(i, 0.14);
+            const nx = Math.min(1, Math.abs(ceilPos.getX(i)) / halfSkirt);
+            const nz = Math.min(1, Math.abs(ceilPos.getZ(i)) / halfSkirt);
+            const archLift = 0.22 * (1 - nx * nx) * (1 - nz * nz);
+            if (archLift > 0.001) {
+                ceilPos.setY(i, archLift);
             }
         }
         ceilingGeo.computeVertexNormals();
@@ -1628,8 +1643,9 @@ class Dungeon3D {
 
         // Closed Dungeon Door (feat 2)
         if (this.doorMaterial) {
-            this.doorMaterial.roughness = 0.80;
-            this.doorMaterial.metalness = 0.12;
+            this.doorMaterial.roughness = 0.94;
+            this.doorMaterial.metalness = 0.02;
+            this.doorMaterial.envMapIntensity = 0.22;
             this.doorMaterial.vertexColors = true;
         }
         this.doorMesh = new THREE.InstancedMesh(doorClosedGeo, this.doorMaterial, 512);
@@ -1791,10 +1807,6 @@ class Dungeon3D {
         this.lavaCooledMesh.castShadow = false;
         this.lavaCooledMesh.receiveShadow = true;
         this.scene.add(this.lavaCooledMesh);
-
-        if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.upgradeLiquidShaders === 'function') {
-            window.Dungeon3DV2Pipeline.upgradeLiquidShaders(this);
-        }
 
         if (this.stairsMaterial) this.stairsMaterial.vertexColors = true;
         // Down Staircase (feat 6)
@@ -2207,6 +2219,9 @@ class Dungeon3D {
         this.fountainWaterMesh = new THREE.InstancedMesh(fountainWaterGeo, this.fountainWaterMaterial, 64);
         this.fountainWaterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.scene.add(this.fountainWaterMesh);
+        if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.upgradeLiquidShaders === 'function') {
+            window.Dungeon3DV2Pipeline.upgradeLiquidShaders(this);
+        }
 
         // FrogComposBand Bottomless Pit (feat 41: '#') - Chasm cliff-shaft & abyssal void
         this.chasmVoidMat = new THREE.MeshBasicMaterial({ color: 0x010103, fog: false });
@@ -2306,6 +2321,11 @@ class Dungeon3D {
             tac.applyWorldPbrShader(this, this.quartzMaterial, 'vein', 1);
             tac.applyWorldPbrShader(this, this.goldVeinMaterial, 'vein', 2);
             tac.applyWorldPbrShader(this, this.gemVeinMaterial, 'vein', 3);
+            if (window.Dungeon3DLights && typeof window.Dungeon3DLights.applyDynamicLightsHook === 'function') {
+                for (const dm of [this.doorMaterial, this.stairsMaterial, this.altarMaterial, this.fountainMaterial, this.forgeMaterial, this.rubbleMaterial]) {
+                    if (dm) window.Dungeon3DLights.applyDynamicLightsHook(this, dm);
+                }
+            }
             if (this._syncWorldPbrUniforms && this._lastContextualTexSet) {
                 this._syncWorldPbrUniforms(this._lastContextualTexSet);
             }
@@ -3130,8 +3150,9 @@ class Dungeon3D {
         };
 
         const whipObj = createWhipViewmodelMesh();
-        whipObj.position.set(0.03, -0.035, -0.02);
-        whipObj.rotation.set(12 * Math.PI / 180, -22 * Math.PI / 180, 10 * Math.PI / 180);
+        whipObj.position.set(-0.04, 0.085, -0.08);
+        whipObj.rotation.set(0.18, -0.52, 0.22);
+        whipObj.scale.setScalar(1.12);
         this.weaponCache.set('whip', whipObj);
         this._ensurePolyHavenFloorItem('item_gauntlets').then((gTmpl) => {
             if (!gTmpl) return;
@@ -5214,6 +5235,18 @@ class Dungeon3D {
             const isOutdoors = this.lastDepth === 0;
             this.starGroup.visible = isOutdoors && (cfg.starrySky !== false);
         }
+        const wantGtao = Boolean(cfg.gtao);
+        const wantPostFx = cfg.postFx !== false;
+        const hadPostFx = Boolean(this._postFx && this._postFx.enabled);
+        const hadGtao = Boolean(this._postFx && this._postFx.gtaoPass);
+        this._forceGtao = wantGtao;
+        if (this.renderer && window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.initPostFx === 'function' && (hadPostFx !== wantPostFx || hadGtao !== wantGtao)) {
+            window.Dungeon3DV2Pipeline.initPostFx(this);
+        }
+        if (this.renderer && this.renderer.shadowMap) {
+            this.renderer.shadowMap.enabled = Boolean(cfg.dynamicShadows !== false && (this._enableDynamicShadows || this._enableSunShadow));
+            this.renderer.shadowMap.needsUpdate = true;
+        }
         if (this.lastMap) {
             this.updateMap(this.lastMap);
         }
@@ -5225,6 +5258,11 @@ class Dungeon3D {
         h = Math.imul(h ^ (py & 0xffff), 16777619) >>> 0;
         h = Math.imul(h ^ (depth & 0xffff), 16777619) >>> 0;
         h = Math.imul(h ^ ((this._lastCamProxMask || 0) & 0xffff), 16777619) >>> 0;
+        const curPlayerRow = (map && map.rows && map.rows[this.playerGridY]);
+        const curPlayerFeat = (curPlayerRow && curPlayerRow.f && this.playerGridX >= 0) ? (parseInt(curPlayerRow.f.slice(this.playerGridX * 2, this.playerGridX * 2 + 2), 16) || 0) : 0;
+        if (this.isStoreKind(curPlayerFeat)) {
+            h = Math.imul(h ^ (((this.playerGridX & 0xff) | ((this.playerGridY & 0xff) << 8)) ^ 0x7a3d), 16777619) >>> 0;
+        }
         const blindBit = (this.isPlayerBlind && this.isPlayerBlind(this.lastFrame && this.lastFrame.player)) ? 0x9e37 : 0;
         h = Math.imul(h ^ blindBit, 16777619) >>> 0;
         // # ROOT-CAUSE: Hash active hazards (gas clouds/wildfire/miasma) into terrain sig so dynamic Brogue/DCSS hazards re-sync
@@ -5467,6 +5505,10 @@ class Dungeon3D {
         }
         const canSunShadow = Boolean(outdoors && (this._enableSunShadow || this._enableDynamicShadows));
         this.sunLight.castShadow = canSunShadow;
+        if (this.torchSpotLight) {
+            this.torchSpotLight.visible = !outdoors;
+            this.torchSpotLight.castShadow = Boolean(!outdoors && this._enableDynamicShadows && (!window.GRAPHICS_CONFIG || window.GRAPHICS_CONFIG.dynamicShadows !== false));
+        }
         if (this.sunLight.visible) {
             const townSkiesSun = window.Dungeon3DAtmosphere && window.Dungeon3DAtmosphere.REALM_TOWN_SKIES;
             const sp = (outdoors && isDaylight && townSkiesSun && townSkiesSun[this.realm] && townSkiesSun[this.realm].sunPos) || [-24, 18, 20];
@@ -5953,6 +5995,11 @@ class Dungeon3D {
         if (this._lastTerrainSig === sig && this._lastDoorStateSig === doorStateSig) {
             this.updateMonsters(frame.monsters || [], frame.player);
             this.updateItems(frame.objects || frame.items || [], frame.player);
+            const ecoSig = `${depth}:${px}:${py}:${outdoors ? 1 : 0}`;
+            if (this._lastEcoSig !== ecoSig && window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.syncAmbientEcology === 'function') {
+                this._lastEcoSig = ecoSig;
+                window.Dungeon3DAtmosphere.syncAmbientEcology(this, map, w, h, frame, outdoors);
+            }
             this.updateTerrainLabels(map, w, h, depth, px, py);
             return;
         }
@@ -6465,12 +6512,14 @@ class Dungeon3D {
                 if (feat >= 7 && feat <= 14 && outdoors) {
                     shopIdx = feat - 7;
                 } else if (feat >= 7 && feat <= 14 && !outdoors) {
-                    this.dummy.position.set(wx, -0.05, wz);
-                    this.dummy.rotation.set(0, floorRot, 0);
-                    this.dummy.updateMatrix();
-                    this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
-                    setCol(this.floorMesh, floorCount, floorShade);
-                    floorCount++;
+                    if (floorCount < floorCap) {
+                        this.dummy.position.set(wx, -0.05, wz);
+                        this.dummy.rotation.set(0, floorRot, 0);
+                        this.dummy.updateMatrix();
+                        this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
+                        setCol(this.floorMesh, floorCount, floorShade);
+                        floorCount++;
+                    }
                     if (this.runeMesh && runeCount < 128) {
                         this.dummy.position.set(wx, 0.020, wz);
                         this.dummy.rotation.set(0, floorRot, 0);
@@ -6504,12 +6553,14 @@ class Dungeon3D {
                         this.ensureShopDoorMaterials();
                     }
                     this._levelHasShops = true;
-                    this.dummy.position.set(wx, -0.05, wz);
-                    this.dummy.rotation.set(0, 0, 0);
-                    this.dummy.updateMatrix();
-                    this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
-                    setCol(this.floorMesh, floorCount, floorShade);
-                    floorCount++;
+                    if (floorCount < floorCap) {
+                        this.dummy.position.set(wx, -0.05, wz);
+                        this.dummy.rotation.set(0, 0, 0);
+                        this.dummy.updateMatrix();
+                        this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
+                        setCol(this.floorMesh, floorCount, floorShade);
+                        floorCount++;
+                    }
 
                     const doorYaw = this.determineShopDoorOrientation(map, x, y, w, h);
                     const backDx = -Math.round(Math.sin(doorYaw));
@@ -6525,15 +6576,13 @@ class Dungeon3D {
                         this.shopStoneOccupiedMesh.setMatrixAt(shopStoneOccCount, this.dummy.matrix);
                         setCol(this.shopStoneOccupiedMesh, shopStoneOccCount, wallShade);
                         shopStoneOccCount++;
-                    } else if (this.shopStoneMesh && shopStoneCount < 256) {
+                    } else if (this.shopStoneMesh && shopStoneCount < 64) {
                         this.shopStoneMesh.setMatrixAt(shopStoneCount, this.dummy.matrix);
                         setCol(this.shopStoneMesh, shopStoneCount, wallShade);
                         shopStoneCount++;
                     }
 
-                    this.shopFrameMesh.setMatrixAt(shopFrameCount, this.dummy.matrix);
-                    setCol(this.shopFrameMesh, shopFrameCount, wallShade);
-                    shopFrameCount++;
+                    if (shopFrameCount < 64) { this.shopFrameMesh.setMatrixAt(shopFrameCount, this.dummy.matrix); setCol(this.shopFrameMesh, shopFrameCount, wallShade); shopFrameCount++; }
 
                     if (this.shopAwningMesh && shopAwningCount < 256) {
                         const specialColors = {
@@ -6564,7 +6613,7 @@ class Dungeon3D {
                             this.specialShopDoorMesh.setMatrixAt(specialShopDoorCount, this.dummy.matrix);
                             setCol(this.specialShopDoorMesh, specialShopDoorCount, wallShade);
                             specialShopDoorCount++;
-                        } else {
+                        } else if (shopCounts[shopIdx] < 64) {
                             this.shopMeshes[shopIdx].setMatrixAt(shopCounts[shopIdx], this.dummy.matrix);
                             setCol(this.shopMeshes[shopIdx], shopCounts[shopIdx], wallShade);
                             shopCounts[shopIdx]++;
@@ -6586,23 +6635,16 @@ class Dungeon3D {
 
                 // Closed Dungeon Door (feat 2) with optional Locked/Jammed crossbar
                 if (feat === 2) {
-                    this.dummy.position.set(wx, -0.05, wz);
-                    this.dummy.rotation.set(0, 0, 0);
-                    this.dummy.updateMatrix();
-                    this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
-                    setCol(this.floorMesh, floorCount, floorShade);
-                    floorCount++;
+                    if (floorCount < floorCap) { this.dummy.position.set(wx, -0.05, wz); this.dummy.rotation.set(0, 0, 0); this.dummy.updateMatrix(); this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix); setCol(this.floorMesh, floorCount, floorShade); floorCount++; }
 
                     const doorYaw = this.determineDoorOrientation(map, x, y, w, h);
                     this.dummy.position.set(wx, 0, wz);
                     this.dummy.rotation.set(0, doorYaw, 0);
                     this.dummy.updateMatrix();
 
-                    this.doorFrameMesh.setMatrixAt(doorFrameCount, this.dummy.matrix);
-                    setCol(this.doorFrameMesh, doorFrameCount, wallShade);
-                    doorFrameCount++;
+                    if (doorFrameCount < 512) { this.doorFrameMesh.setMatrixAt(doorFrameCount, this.dummy.matrix); setCol(this.doorFrameMesh, doorFrameCount, wallShade); doorFrameCount++; }
 
-                    if (!window.Dungeon3DMechanisms || !window.Dungeon3DMechanisms.isDoorAnimating(this, x, y)) {
+                    if (doorCount < 512 && (!window.Dungeon3DMechanisms || !window.Dungeon3DMechanisms.isDoorAnimating(this, x, y))) {
                         this.doorMesh.setMatrixAt(doorCount, this.dummy.matrix);
                         setCol(this.doorMesh, doorCount, wallShade);
                         doorCount++;
@@ -6626,23 +6668,16 @@ class Dungeon3D {
 
                 // Open Dungeon Door (feat 3)
                 if (feat === 3) {
-                    this.dummy.position.set(wx, -0.05, wz);
-                    this.dummy.rotation.set(0, 0, 0);
-                    this.dummy.updateMatrix();
-                    this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
-                    setCol(this.floorMesh, floorCount, floorShade);
-                    floorCount++;
+                    if (floorCount < floorCap) { this.dummy.position.set(wx, -0.05, wz); this.dummy.rotation.set(0, 0, 0); this.dummy.updateMatrix(); this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix); setCol(this.floorMesh, floorCount, floorShade); floorCount++; }
 
                     const doorYaw = this.determineDoorOrientation(map, x, y, w, h);
                     this.dummy.position.set(wx, 0, wz);
                     this.dummy.rotation.set(0, doorYaw, 0);
                     this.dummy.updateMatrix();
 
-                    this.doorFrameMesh.setMatrixAt(doorFrameCount, this.dummy.matrix);
-                    setCol(this.doorFrameMesh, doorFrameCount, wallShade);
-                    doorFrameCount++;
+                    if (doorFrameCount < 512) { this.doorFrameMesh.setMatrixAt(doorFrameCount, this.dummy.matrix); setCol(this.doorFrameMesh, doorFrameCount, wallShade); doorFrameCount++; }
 
-                    if (!window.Dungeon3DMechanisms || !window.Dungeon3DMechanisms.isDoorAnimating(this, x, y)) {
+                    if (doorOpenCount < 256 && (!window.Dungeon3DMechanisms || !window.Dungeon3DMechanisms.isDoorAnimating(this, x, y))) {
                         this.doorOpenMesh.setMatrixAt(doorOpenCount, this.dummy.matrix);
                         setCol(this.doorOpenMesh, doorOpenCount, wallShade);
                         doorOpenCount++;
@@ -6654,12 +6689,7 @@ class Dungeon3D {
 
                 // Feat 4 Disambiguation: Brogue Foliage (bushMesh), Trap (trapMesh), or Broken Door (doorBrokenMesh)
                 if (feat === 4) {
-                    this.dummy.position.set(wx, -0.05, wz);
-                    this.dummy.rotation.set(0, floorRot, 0);
-                    this.dummy.updateMatrix();
-                    this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
-                    setCol(this.floorMesh, floorCount, floorShade);
-                    floorCount++;
+                    if (floorCount < floorCap) { this.dummy.position.set(wx, -0.05, wz); this.dummy.rotation.set(0, floorRot, 0); this.dummy.updateMatrix(); this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix); setCol(this.floorMesh, floorCount, floorShade); floorCount++; }
 
                     if (this.realm === 'brogue' && glyph !== "'" && glyph !== '+') {
                         const bushShade = this.computeTileShade(this._scratchTreeColor, this.getBaseColour(42, biome), inView, outdoors, lighting, x, y, isRoom, depth);
@@ -6723,13 +6753,8 @@ class Dungeon3D {
                         this.dummy.rotation.set(0, doorYaw, 0);
                         this.dummy.updateMatrix();
 
-                        this.doorFrameMesh.setMatrixAt(doorFrameCount, this.dummy.matrix);
-                        setCol(this.doorFrameMesh, doorFrameCount, wallShade);
-                        doorFrameCount++;
-
-                        this.doorBrokenMesh.setMatrixAt(doorBrokenCount, this.dummy.matrix);
-                        setCol(this.doorBrokenMesh, doorBrokenCount, wallShade);
-                        doorBrokenCount++;
+                        if (doorFrameCount < 512) { this.doorFrameMesh.setMatrixAt(doorFrameCount, this.dummy.matrix); setCol(this.doorFrameMesh, doorFrameCount, wallShade); doorFrameCount++; }
+                        if (doorBrokenCount < 256) { this.doorBrokenMesh.setMatrixAt(doorBrokenCount, this.dummy.matrix); setCol(this.doorBrokenMesh, doorBrokenCount, wallShade); doorBrokenCount++; }
                         emitIndoorCeiling(this.wallHeight);
                     }
                     continue;
@@ -6966,7 +6991,51 @@ class Dungeon3D {
                     }
 
                     if (!isSunlightTile) emitIndoorCeiling(tileCeilH);
-                    else if (!outdoors && tac && tac.emitUnexploredFrontierPortals) tac.emitUnexploredFrontierPortals(this, map, w, h, x, y, tileCeilH, floorShade, setCol, trimCounts);
+                    else {
+                        if (!outdoors) {
+                            const shaftTop = Math.max(tileCeilH, maxNeighborCeil) + 1.35;
+                            const shaftBot = tileCeilH - 0.04;
+                            const shaftSpan = shaftTop - shaftBot;
+                            const rims = [
+                                { ox: 0, oz: -0.81, sx: 1.02, sz: 0.21 },
+                                { ox: 0, oz: 0.81, sx: 1.02, sz: 0.21 },
+                                { ox: -0.81, oz: 0, sx: 0.21, sz: 1.02 },
+                                { ox: 0.81, oz: 0, sx: 0.21, sz: 1.02 }
+                            ];
+                            for (let ri = 0; ri < 4 && wallCount < wallCap; ri++) {
+                                const rm = rims[ri];
+                                this.dummy.position.set(wx + rm.ox, (shaftBot + shaftTop) * 0.5, wz + rm.oz);
+                                this.dummy.rotation.set(0, 0, 0);
+                                this.dummy.scale.set(rm.sx, shaftSpan / 3.05, rm.sz);
+                                this.dummy.updateMatrix();
+                                this.wallMesh.setMatrixAt(wallCount, this.dummy.matrix);
+                                if (tac) tac.setCornerBevelAt(this.wallMesh, wallCount, 0, 0, 0, 0);
+                                setCol(this.wallMesh, wallCount, wallShade);
+                                wallCount++;
+                                if (ceilingCount < ceilCap) {
+                                    this.dummy.position.set(wx + rm.ox, tileCeilH, wz + rm.oz);
+                                    this.dummy.rotation.set(0, 0, 0);
+                                    this.dummy.scale.set(rm.sx, 1, rm.sz);
+                                    this.dummy.updateMatrix();
+                                    this.ceilingMesh.setMatrixAt(ceilingCount, this.dummy.matrix);
+                                    setCol(this.ceilingMesh, ceilingCount, ceilingShade);
+                                    ceilingCount++;
+                                }
+                            }
+                            this.dummy.scale.set(1, 1, 1);
+                            if (ceilingCount < ceilCap) {
+                                this.dummy.position.set(wx, shaftTop - 0.04, wz);
+                                this.dummy.rotation.set(0, 0, 0);
+                                this.dummy.updateMatrix();
+                                const sunCap = this._scratchShaftCapCol || (this._scratchShaftCapCol = new THREE.Color());
+                                sunCap.setRGB(Math.min(1, ceilingShade.r * 0.85 + 0.55), Math.min(1, ceilingShade.g * 0.78 + 0.45), Math.min(1, ceilingShade.b * 0.45 + 0.18));
+                                this.ceilingMesh.setMatrixAt(ceilingCount, this.dummy.matrix);
+                                setCol(this.ceilingMesh, ceilingCount, sunCap);
+                                ceilingCount++;
+                            }
+                        }
+                        if (!outdoors && tac && tac.emitUnexploredFrontierPortals) tac.emitUnexploredFrontierPortals(this, map, w, h, x, y, tileCeilH, floorShade, setCol, trimCounts);
+                    }
                     continue;
                 }
 
@@ -7184,10 +7253,10 @@ class Dungeon3D {
                     this.dummy.position.set(wx, -0.13, wz);
                     this.dummy.rotation.set(0, floorRot, 0);
                     this.dummy.updateMatrix();
-                    if (inView && feat !== 83) {
+                    if (inView && feat !== 83 && lavaCount < 512) {
                         this.lavaMesh.setMatrixAt(lavaCount++, this.dummy.matrix);
                         if (distSq <= 576) hasNearbyLiquid = true;
-                    } else {
+                    } else if (lavaCooledCount < 512) {
                         this.lavaCooledMesh.setMatrixAt(lavaCooledCount++, this.dummy.matrix);
                     }
                     emitIndoorCeiling(tileCeilH);
@@ -7215,7 +7284,7 @@ class Dungeon3D {
                             this.stairsUpOccupiedMesh.setMatrixAt(stairsUpOccCount, this.dummy.matrix);
                             setCol(this.stairsUpOccupiedMesh, stairsUpOccCount, floorShade);
                             stairsUpOccCount++;
-                        } else {
+                        } else if (stairsUpCount < 128) {
                             this.stairsUpMesh.setMatrixAt(stairsUpCount, this.dummy.matrix);
                             setCol(this.stairsUpMesh, stairsUpCount, floorShade);
                             stairsUpCount++;
@@ -7290,9 +7359,7 @@ class Dungeon3D {
                         this.dummy.position.set(wx, 0, wz);
                         this.dummy.rotation.set(0, stairYaw, 0);
                         this.dummy.updateMatrix();
-                        this.stairsMesh.setMatrixAt(stairsCount, this.dummy.matrix);
-                        setCol(this.stairsMesh, stairsCount, floorShade);
-                        stairsCount++;
+                        if (stairsCount < 128) { this.stairsMesh.setMatrixAt(stairsCount, this.dummy.matrix); setCol(this.stairsMesh, stairsCount, floorShade); stairsCount++; }
                         emitIndoorCeiling(tileCeilH);
                     }
                     this._stairCompassPositions.push({ x, y, dir: feat === 5 ? 'up' : 'down' });
@@ -7313,20 +7380,13 @@ class Dungeon3D {
 
                 // Impassable Rubble Piles (feat 16)
                 if (feat === 16) {
-                    this.dummy.position.set(wx, -0.05, wz);
-                    this.dummy.rotation.set(0, 0, 0);
-                    this.dummy.updateMatrix();
-                    this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix);
-                    setCol(this.floorMesh, floorCount, floorShade);
-                    floorCount++;
+                    if (floorCount < floorCap) { this.dummy.position.set(wx, -0.05, wz); this.dummy.rotation.set(0, 0, 0); this.dummy.updateMatrix(); this.floorMesh.setMatrixAt(floorCount, this.dummy.matrix); setCol(this.floorMesh, floorCount, floorShade); floorCount++; }
 
                     this.dummy.position.set(wx, 0, wz);
                     const rubbleYaw = ((x * 37 + y * 59) % 4) * (Math.PI / 2);
                     this.dummy.rotation.set(0, rubbleYaw, 0);
                     this.dummy.updateMatrix();
-                    this.rubbleMesh.setMatrixAt(rubbleCount, this.dummy.matrix);
-                    setCol(this.rubbleMesh, rubbleCount, wallShade);
-                    rubbleCount++;
+                    if (rubbleCount < 256) { this.rubbleMesh.setMatrixAt(rubbleCount, this.dummy.matrix); setCol(this.rubbleMesh, rubbleCount, wallShade); rubbleCount++; }
 
                     emitIndoorCeiling(tileCeilH);
                     continue;
@@ -7447,6 +7507,7 @@ class Dungeon3D {
         if (this.wallPlinthMesh) updateMesh(this.wallPlinthMesh, trimCounts.plinth);
         if (this.wallCorniceMesh) updateMesh(this.wallCorniceMesh, trimCounts.cornice);
         if (this.darkPortalMesh) updateMesh(this.darkPortalMesh, trimCounts.portal);
+        if (this.darkPortalMaterial && this.darkPortalMaterial.uniforms && this.scene && this.scene.fog) { this.darkPortalMaterial.uniforms.uFogColor.value.copy(this.scene.fog.color); this.darkPortalMaterial.uniforms.uFogDensity.value = this.scene.fog.density || 0.032; }
         if (this.chasmVoidMesh) {
             const oldChasmVoid = this.chasmVoidMesh.count;
             this.chasmVoidMesh.count = chasmVoidIdx;
@@ -7538,9 +7599,12 @@ class Dungeon3D {
                     window.Dungeon3DAtmosphere.syncSconceHalos(this, this._townLanternSconces, true);
                 }
                 if (window.Dungeon3DLights && typeof window.Dungeon3DLights.syncFromScene === 'function') {
-                    window.Dungeon3DLights.syncFromScene(this, frame.player, this._townLanternSconces);
+                    window.Dungeon3DLights.syncFromScene(this, frame.player, this._townLanternSconces, this._sceneExtraLights);
                 }
             }
+        }
+        if (window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.syncAmbientEcology === 'function') {
+            window.Dungeon3DAtmosphere.syncAmbientEcology(this, map, w, h, frame, outdoors);
         }
         this.updateTerrainLabels(map, w, h, depth, px, py);
         if (!this._shadersPrewarmed && this.renderer && this.scene && this.camera) {
@@ -7794,7 +7858,7 @@ class Dungeon3D {
         const maxClusterDistSq = (this.cellSize * 2.2) * (this.cellSize * 2.2);
         for (const [feat, points] of storePositions.entries()) {
             const isSpecialBuilding = feat >= 32;
-            const storeIdx = isSpecialBuilding ? ((feat - 32) % 8) : (feat - 7);
+            const storeIdx = isSpecialBuilding ? (8 + ((feat - 32) % 8)) : (feat - 7);
             const storeNum = isSpecialBuilding ? (feat - 31) : (storeIdx + 1);
             const storeName = isSpecialBuilding ? (specialStoreNames[feat] || 'Guild Hall') : (storeNames[storeIdx] || `Store ${storeNum}`);
             const subOverride = isSpecialBuilding ? (specialStoreSubtitles[feat] || '') : '';
@@ -12754,7 +12818,8 @@ class Dungeon3D {
             if (hasActiveMotion) {
                 this.renderGovernor.wake(1500, tNow);
             }
-            this.renderGovernor.liquidIdleMs = (this._hasNearbyAnimatedLiquid && (!this.renderBudget || this.renderBudget.gpuTier !== 'mobile-saver')) ? 10 : null;
+            const ecoIdleMs = (this._hasNearbyAnimatedLiquid ? 10 : (this._hasActiveAmbientEcology ? 33 : null));
+            this.renderGovernor.liquidIdleMs = (ecoIdleMs !== null && (!this.renderBudget || this.renderBudget.gpuTier !== 'mobile-saver')) ? ecoIdleMs : null;
             if (!this.renderGovernor.shouldRenderFrame(tNow)) {
                 this._fpsGovFrames = 0;
                 this._fpsGovStart = 0;
@@ -13055,6 +13120,12 @@ class Dungeon3D {
                 actRotZ += strikePulse * 0.12;
                 leftCastX = -windupAmt * 0.03;
                 leftCastZ = windupAmt * 0.04;
+            } else if (fam === 'whip') {
+                // Crisp wrist snap forward into whip crack
+                actY += windupAmt * 0.06 - strikePulse * 0.04;
+                actZ -= strikePulse * 0.24 - windupAmt * 0.06;
+                actRotX += -windupAmt * 0.20 + strikePulse * 0.44;
+                actRotZ -= strikePulse * 0.18;
             } else if (fam === 'device') {
                 // Arcane forward extension (-Z) & tip elevation pulse
                 actZ -= strikePulse * 0.22 - windupAmt * 0.04;
@@ -13178,12 +13249,29 @@ class Dungeon3D {
             this.innerFlameMesh.scale.set(flicker, flicker * 1.05, flicker);
         }
 
+        // Player death camera collapse & crimson vignette hold
+        const isDeadNow = Boolean(this.lastFrame && this.lastFrame.player && this.lastFrame.player.dead);
+        if (isDeadNow) {
+            this._deathCamProgress = Math.min(1, (this._deathCamProgress || 0) + delta / 0.65);
+            const dEase = 1 - Math.pow(1 - this._deathCamProgress, 3);
+            if (this.camera) { this.camera.position.y -= dEase * 0.58; this.camera.rotation.z += dEase * 0.16; }
+            if (typeof window !== 'undefined' && window.Dungeon3DAtmosphere && window.Dungeon3DAtmosphere.setPlayerDeathVignette) window.Dungeon3DAtmosphere.setPlayerDeathVignette(true);
+        } else if (this._deathCamProgress) {
+            this._deathCamProgress = 0;
+            if (typeof window !== 'undefined' && window.Dungeon3DAtmosphere && window.Dungeon3DAtmosphere.setPlayerDeathVignette) window.Dungeon3DAtmosphere.setPlayerDeathVignette(false);
+        }
         // Floating combat texts (damage numbers, crits, misses drifting upward)
         for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
             const ft = this.floatingTexts[i];
             ft.elapsed += delta;
-            ft.sprite.position.y = ft.basePos.y + ft.elapsed * 0.85;
-            const alpha = Math.max(0, 1.0 - (ft.elapsed / ft.duration));
+            const tNorm = Math.min(1, ft.elapsed / Math.max(0.01, ft.duration));
+            const easeOut = 1 - Math.pow(1 - tNorm, 2);
+            ft.sprite.position.y = ft.basePos.y + easeOut * 0.95;
+            if (ft.baseScaleX && ft.sprite.scale) {
+                const pop = tNorm < 0.16 ? (1.32 - (tNorm / 0.16) * 0.32) : 1.0;
+                ft.sprite.scale.set(ft.baseScaleX * pop, ft.baseScaleY * pop, 1);
+            }
+            const alpha = Math.max(0, 1.0 - tNorm * tNorm);
             ft.material.opacity = alpha;
             if (ft.elapsed >= ft.duration) {
                 this.scene.remove(ft.sprite);
@@ -13982,6 +14070,10 @@ class Dungeon3D {
                     if (Math.abs((this._adaptiveDpr || maxDpr) - targetDpr) >= 0.05) {
                         this._adaptiveDpr = targetDpr;
                         this.renderer.setPixelRatio(this._adaptiveDpr);
+                        if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.resizePostFx === 'function') {
+                            const stg = this._getViewportStageMetrics();
+                            window.Dungeon3DV2Pipeline.resizePostFx(this, stg.w, stg.h, this._adaptiveDpr);
+                        }
                     }
                 }
             }
@@ -13991,7 +14083,8 @@ class Dungeon3D {
             }
             if (this.camera && this.camera.layers) this.camera.layers.set(0);
             this.renderer.autoClear = true;
-            const renderedPostFx = Boolean(window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.renderWorldPass === 'function' && window.Dungeon3DV2Pipeline.renderWorldPass(this));
+            const sanctumOpen = Boolean(window.SanctumPaperdoll && window.SanctumPaperdoll.isActive && window.SanctumPaperdoll.isActive());
+            const renderedPostFx = Boolean(!sanctumOpen && window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.renderWorldPass === 'function' && window.Dungeon3DV2Pipeline.renderWorldPass(this));
             if (!renderedPostFx) this.renderer.render(this.scene, this.camera);
             const rightHasMesh = Boolean(this.rightHandGroup && this.rightHandGroup.visible && this.rightItemSlot && this.rightItemSlot.children.length > 0);
             const leftHasMesh = Boolean(this.leftHandGroup && this.leftHandGroup.visible && this.leftItemSlot && this.leftItemSlot.children.length > 0);

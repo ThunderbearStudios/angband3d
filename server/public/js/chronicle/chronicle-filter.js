@@ -313,11 +313,16 @@ class ChronicleFilter {
         }
 
         // --- 0. HERO DEATH & DEMISE (Highest Priority Terminal Event) ---
+        const rNorm = String((frame && frame.realm) || this.realm || '').toLowerCase();
+        const isCEng = rNorm === 'angband' || rNorm === 'silq' || rNorm === 'frogcomposband' || rNorm === 'hengband';
+        const pHp = player ? (player.hp ?? player.chp) : undefined;
+        const pMaxHp = player ? (player.hp_max ?? player.mhp ?? player.max_hp ?? player.maxHp) : 0;
         const isDead = Boolean(
             (player && player.dead) ||
             frame.phase === 'death' ||
-            (player && typeof (player.hp ?? player.chp) === 'number' && (player.hp ?? player.chp) <= 0 && (player.hp_max ?? player.mhp) > 0) ||
-            newMsgs.some(m => /\byou die\b|\byou have died\b|\bkilled by\b|\bslain by\b/i.test(m))
+            (frame.ui && frame.ui.context === 'death') ||
+            (player && typeof pHp === 'number' && pMaxHp > 0 && (isCEng ? pHp < 0 : pHp <= 0)) ||
+            newMsgs.some(m => /\byou die\b|\byou have died\b|\byou were (?:killed|slain|destroyed) by\b|\byou perish\b/i.test(m))
         );
 
         if (isDead) {
@@ -326,10 +331,17 @@ class ChronicleFilter {
                 this.lastBeatTime = now;
                 let diedFrom = (player && player.died_from) ? String(player.died_from).trim() : '';
                 if (!diedFrom) {
-                    const deathMsg = newMsgs.find(m => /\b(killed by|slain by|died of|destroyed by)\b/i.test(m));
+                    const deathMsg = newMsgs.find(m => /\b(killed by|slain by|died of|destroyed by|starved|quit)\b/i.test(m));
                     if (deathMsg) {
                         const match = deathMsg.match(/\b(?:killed by|slain by|died of|destroyed by)\s+(.+?)(?:\.|$)/i);
                         if (match && match[1]) diedFrom = match[1].trim();
+                    }
+                }
+                if (!diedFrom && frame && frame.term && Array.isArray(frame.term.rows)) {
+                    for (const row of frame.term.rows) {
+                        const txt = String((row && (row.g || row)) || '').trim();
+                        const em = txt.match(/\b(?:killed by|slain by|died of|destroyed by)\s+([^.|]+)|([^\s]+(?:に殺された|に敗れ去った))/i);
+                        if (em) { diedFrom = (em[1] || em[2] || '').trim(); break; }
                     }
                 }
                 if (!diedFrom) diedFrom = 'succumbing to mortal wounds';
@@ -342,11 +354,11 @@ class ChronicleFilter {
                     turn: currentTurn || 0,
                     data: {
                         hero: (typeof window !== 'undefined' && typeof window.formatDisplayHeroName === 'function')
-                            ? window.formatDisplayHeroName(player.name || 'The Hero')
-                            : (player.name || 'The Hero'),
-                        race: player.race || 'Hero',
-                        class: player.class || 'Adventurer',
-                        level: player.clev || 1,
+                            ? window.formatDisplayHeroName((player && player.name) || 'The Hero')
+                            : ((player && player.name) || 'The Hero'),
+                        race: (player && player.race) || 'Hero',
+                        class: (player && player.class) || 'Adventurer',
+                        level: (player && (player.lev ?? player.level ?? player.clev)) || 1,
                         depth: depth,
                         diedFrom: diedFrom,
                         turn: currentTurn || 0,
@@ -1250,9 +1262,13 @@ class ChronicleFilter {
                     if (kLower.includes(uName.toLowerCase())) {
                         frameKills.splice(i, 1);
                         if (Array.isArray(this.eventQueue)) {
-                            this.eventQueue = this.eventQueue.filter(ev =>
-                                !(ev && ev.type === 'COMBAT_EPISODE' && ev.data && Array.isArray(ev.data.kills) && ev.data.kills.some(km => typeof km === 'string' && km.toLowerCase().includes(uName.toLowerCase())))
-                            );
+                            const uLow = uName.toLowerCase();
+                            this.eventQueue = this.eventQueue.filter(ev => {
+                                if (!ev || !ev.data) return true;
+                                if (ev.type === 'COMBAT_EPISODE' && Array.isArray(ev.data.kills) && ev.data.kills.some(km => typeof km === 'string' && km.toLowerCase().includes(uLow))) return false;
+                                if (ev.type === 'COMBAT_EXCHANGE' && String(ev.data.monster || ev.data.message || '').toLowerCase().includes(uLow)) return false;
+                                return true;
+                            });
                         }
                         this.lastBeatTime = now;
                         return {

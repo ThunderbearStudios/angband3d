@@ -81,8 +81,14 @@
 
         if (!st.sharedDoorGeo) st.sharedDoorGeo = createHingedDoorLeafGeo(T);
         const leafGeo = st.externalDoorGeo || st.sharedDoorGeo;
-        const mat = d3d.doorMaterial || new T.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.78 });
-        if (!d3d.doorMaterial) mat._mechOwned = true;
+        const mat = d3d.doorMaterial || new T.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.94, metalness: 0.02, envMapIntensity: 0.22 });
+        if (d3d.doorMaterial) {
+            if (typeof d3d.doorMaterial.roughness === 'number' && d3d.doorMaterial.roughness < 0.92) d3d.doorMaterial.roughness = 0.94;
+            if (typeof d3d.doorMaterial.metalness === 'number' && d3d.doorMaterial.metalness > 0.03) d3d.doorMaterial.metalness = 0.02;
+            if (typeof d3d.doorMaterial.envMapIntensity === 'number' && d3d.doorMaterial.envMapIntensity > 0.24) d3d.doorMaterial.envMapIntensity = 0.22;
+        } else {
+            mat._mechOwned = true;
+        }
 
         const pivot = new T.Group();
         pivot.name = 'ArticulatedDoorPivot';
@@ -160,13 +166,17 @@
         const yaw = typeof d3d.determineDoorOrientation === 'function'
             ? d3d.determineDoorOrientation(map, x, y, w, h)
             : 0;
+        const px = d3d.playerGridX !== undefined ? d3d.playerGridX : x;
+        const py = d3d.playerGridY !== undefined ? d3d.playerGridY : y;
+        const playerLocalZ = (px - x) * Math.sin(yaw) + (py - y) * Math.cos(yaw);
+        const swingYaw = playerLocalZ >= 0 ? Math.abs(OPEN_YAW) : -Math.abs(OPEN_YAW);
         actor.tileKey = key;
         actor.x = x;
         actor.y = y;
         actor.elapsed = 0;
         actor.duration = isOpening ? 0.32 : 0.26;
-        actor.startAngle = isOpening ? 0 : OPEN_YAW;
-        actor.endAngle = isOpening ? OPEN_YAW : 0;
+        actor.startAngle = isOpening ? 0 : swingYaw;
+        actor.endAngle = isOpening ? swingYaw : 0;
 
         actor.root.position.set(x * cs, 0, y * cs);
         actor.root.rotation.set(0, yaw, 0);

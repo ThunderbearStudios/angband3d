@@ -434,7 +434,7 @@ async function testSilQMenuAndEquipmentFlow() {
         assert.strictEqual(silqSentKeys.length, 1, "Verb 'w' should be dispatched to engine");
         assert.strictEqual(silqSentKeys[0], 'w');
 
-        await delay(200);
+        await waitForNextFrame(f => ((f.term?.rows?.[0]?.g || '').includes('Wear/Wield which item?')), 3000).catch(() => {});
         frame = lastFrame();
         const wearPromptRow = frame.term.rows[0] ? frame.term.rows[0].g.trim() : '';
         console.log(`Wear Prompt Row: "${wearPromptRow}"`);
@@ -467,7 +467,7 @@ async function testSilQMenuAndEquipmentFlow() {
         console.log("Step 4: Sending 'e' to open Sil-Q equipment...");
         await waitForNextFrame(f => f.ui && f.ui.awaiting_command, 2000).catch(() => {});
         sendKey('e');
-        await delay(500); // Give it a bit more time to process menu rendering
+        await waitForNextFrame(f => ((f.term?.rows?.[0]?.g || '').includes('(Equipment) Command:')), 3000).catch(() => {});
         frame = lastFrame();
 
         const equipPromptRow = frame.term.rows[0] ? frame.term.rows[0].g.trim() : '';
@@ -552,7 +552,7 @@ async function testFrogComposBandMenuParity() {
 
         console.log("Sending 'i' in FrogComposBand...");
         sendKey('i');
-        await delay(250);
+        await waitForNextFrame(f => f.ui && (!f.ui.awaiting_command || f.ui.overlay > 0), 3000).catch(() => {});
         let frame = lastFrame();
         console.log(`FrogComposBand after 'i': awaiting=${frame.ui ? frame.ui.awaiting_command : null}, overlay=${frame.ui ? frame.ui.overlay : null}, needsTerminal=${evalNeedsTerminal(frame)}, isItemPrompt=${evalIsItemPrompt(frame, 'frogcomposband')}`);
         assert.strictEqual(evalNeedsTerminal(frame), true, 'FrogComposBand inventory must evaluate needsTerminal === true');
@@ -568,7 +568,7 @@ async function testFrogComposBandMenuParity() {
 
         console.log("Sending 'e' in FrogComposBand...");
         sendKey('e');
-        await delay(250);
+        await waitForNextFrame(f => f.ui && (!f.ui.awaiting_command || f.ui.overlay > 0), 3000).catch(() => {});
         frame = lastFrame();
         console.log(`FrogComposBand after 'e': awaiting=${frame.ui ? frame.ui.awaiting_command : null}, overlay=${frame.ui ? frame.ui.overlay : null}, needsTerminal=${evalNeedsTerminal(frame)}, isItemPrompt=${evalIsItemPrompt(frame, 'frogcomposband')}`);
         assert.strictEqual(evalNeedsTerminal(frame), true, 'FrogComposBand equipment must evaluate needsTerminal === true');

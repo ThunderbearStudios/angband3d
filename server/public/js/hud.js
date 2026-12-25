@@ -554,6 +554,7 @@ class WebHUD {
             textEl.title = '';
             if (textEl.textContent === 'Entering the realm...' || textEl.textContent === '領域へ入場中...') textEl.textContent = (this.messageHistory && this.messageHistory.length) ? this.messageHistory[this.messageHistory.length - 1].text : '';
         }
+        if (!textEl.textContent || !textEl.textContent.trim()) banner.classList.add('banner-suppressed');
     }
 
     extractNewMessages(prevList, currentList) {
@@ -974,6 +975,27 @@ class WebHUD {
         return next;
     }
 
+    _syncReticleCard(hasTarget, isVisible, t, realm, esc) {
+        const rtc = this._rtcEl || (typeof document !== 'undefined' && (this._rtcEl = document.getElementById('reticle-target-card')));
+        if (!rtc) return;
+        if (hasTarget && isVisible) {
+            let rName = t.name;
+            const lang = window.__langMode || 'en';
+            if (realm === 'hengband' && typeof window.getLocalizedMonsterName === 'function') rName = window.getLocalizedMonsterName(rName, 'hengband', lang);
+            const rPct = Math.max(0, Math.min(100, Math.round(t.hp_pct !== undefined ? t.hp_pct : (t.pct !== undefined ? t.pct : ((t.hp !== undefined && t.hp_max > 0) ? (t.hp / t.hp_max) * 100 : 100)))));
+            const rTag = t.asleep ? 'Asleep' : (t.status || (t.speed > 110 ? 'Fast' : (t.speed > 0 && t.speed < 110 ? 'Slow' : '')));
+            const rtcSig = `${rName}|${rPct}|${rTag}`;
+            if (this._lastReticleCardSig !== rtcSig) {
+                this._lastReticleCardSig = rtcSig;
+                rtc.classList.remove('hidden');
+                rtc.innerHTML = `<div class="rtc-row"><span>${esc(rName)}</span> <span>${rTag ? esc(rTag) + ' • ' : ''}${rPct}%</span></div><div class="rtc-bar"><div class="rtc-fill" style="width:${rPct}%"></div></div>`;
+            }
+        } else if (this._lastReticleCardSig !== 'hidden') {
+            this._lastReticleCardSig = 'hidden';
+            rtc.classList.add('hidden');
+        }
+    }
+
     updateReticleTargetCard(frame) {
         const effFrame = frame || this.lastFrame;
         const player = effFrame ? effFrame.player : null;
@@ -1014,6 +1036,7 @@ class WebHUD {
             this._lastFooterTargetSig = 'hidden';
             this.footerTarget.style.display = 'none';
         }
+        this._syncReticleCard(hasTarget, isVisible, t, realm, esc);
     }
 
     updateMinimap(frame) {
@@ -1667,7 +1690,7 @@ class WebHUD {
             }
             const crestEl = document.getElementById('char-realm-crest');
             if (crestEl) {
-                const crestIcons = { angband: '⚔', silq: '👑', frogcomposband: '◈', hengband: '⛩', nethack: '🏺', dcss: '🐙', brogue: '🔥', rogue: '🗝', ryod: '🩸' };
+                const crestIds = { angband: 'ico-sword', silq: 'ico-crown', frogcomposband: 'ico-gem', hengband: 'ico-torii', nethack: 'ico-amphora', dcss: 'ico-orb', brogue: 'ico-flame', rogue: 'ico-key', ryod: 'ico-skull' };
                 const crestTitles = {
                     angband: 'Iron Crown of Morgoth (Angband 4.2.6)',
                     silq: 'Silmaril & Lay of Leithian (Sil-Q)',
@@ -1679,7 +1702,18 @@ class WebHUD {
                     rogue: 'Dungeons of Doom 1980 (Classic Rogue)',
                     ryod: 'Shattered Reliquary (Roll Your Own Death)'
                 };
-                crestEl.textContent = crestIcons[realm] || '⚔';
+                if (typeof document.createElementNS === 'function') {
+                    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                    svg.setAttribute('class', 'hud-crest-svg');
+                    svg.setAttribute('width', '16');
+                    svg.setAttribute('height', '16');
+                    svg.setAttribute('aria-hidden', 'true');
+                    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+                    use.setAttribute('href', `#${crestIds[realm] || 'ico-sword'}`);
+                    svg.appendChild(use);
+                    while (crestEl.firstChild) crestEl.removeChild(crestEl.firstChild);
+                    crestEl.appendChild(svg);
+                }
                 crestEl.title = crestTitles[realm] || crestTitles.angband;
             }
         }
@@ -2062,215 +2096,139 @@ class WebHUD {
                     stairsText = `[<] Up to ${upLbl}`;
                 }
             }
-            if (this.footerStairsHint) {
-                this.footerStairsHint.textContent = stairsText;
-                this.footerStairsHint.style.display = stairsText ? 'inline-flex' : 'none';
-            }
+        if (this.footerStairsHint && this._lastStairsHintSig !== stairsText) {
+            this._lastStairsHintSig = stairsText;
+            this.footerStairsHint.textContent = stairsText;
+            this.footerStairsHint.style.display = stairsText ? 'inline-flex' : 'none';
         }
+    }
 
         // Contextual Action Button Pulses (Potion on Low HP, Door button on closed door)
         this.updateContextPulses(frame);
 
-        // Detailed 3-Row Telemetry Footer / Streamlined Status Bar
+        // Detailed 3-Row Telemetry Footer / Streamlined Status Bar (digest-gated)
+        const _sf = (el, t, c) => { if (!el) return; if (el.textContent !== t) el.textContent = t; if (c !== undefined && el.style.color !== c) el.style.color = c; };
         const footerCharPanelEl = this._charPanelEl || (typeof document !== 'undefined' && (this._charPanelEl = document.getElementById('char-panel')));
         const charPanelVisible = Boolean(
-            footerCharPanelEl &&
-            (!footerCharPanelEl.classList || (
-                !footerCharPanelEl.classList.contains('hidden') &&
-                !footerCharPanelEl.classList.contains('hud-panel-hidden') &&
-                !footerCharPanelEl.classList.contains('window-minimized')
-            )) &&
+            footerCharPanelEl && (!footerCharPanelEl.classList || (!footerCharPanelEl.classList.contains('hidden') && !footerCharPanelEl.classList.contains('hud-panel-hidden') && !footerCharPanelEl.classList.contains('window-minimized'))) &&
             (!footerCharPanelEl.style || footerCharPanelEl.style.display !== 'none')
         );
-        if (this.footerLevel) {
-            if (!hasLevels || charPanelVisible) {
-                this._setElVisible(this.footerLevel, false);
-            } else {
-                this._setElVisible(this.footerLevel, true, 'inline');
-                const plLevel = player.level !== undefined ? player.level : (player.lev !== undefined ? player.lev : 1);
-                const lang = window.__langMode || 'en';
-                if (realm === 'hengband' && lang === 'jp') {
-                    this.footerLevel.textContent = `⭐ レベル ${plLevel}`;
-                } else if (realm === 'hengband' && lang === 'bilingual') {
-                    this.footerLevel.textContent = `⭐ Lvl (Lv) ${plLevel}`;
-                } else if (progSchema.levelLabel === 'XL') {
-                    this.footerLevel.textContent = `⭐ XL ${plLevel}`;
-                } else {
-                    this.footerLevel.textContent = `⭐ Lvl ${plLevel}`;
+        const _fLang = window.__langMode || 'en';
+        const _fLv = player.level !== undefined ? player.level : (player.lev !== undefined ? player.lev : 1);
+        const _fExp = Number(player.exp !== undefined ? player.exp : (player.new_exp || 0));
+        const _fExpN = Number(player.exp_next !== undefined ? player.exp_next : (player.exp_max || 0));
+        const _fSpd = player.speed !== undefined ? player.speed : (isSilQ ? 0 : 110);
+        const _fLr = player.cur_light !== undefined ? player.cur_light : (player.light !== undefined ? player.light : 0);
+        const _fAc = this._formatRealmDefense(player, realm, schemas);
+        const _fLi = player.light_item ? (typeof player.light_item === 'object' ? (player.light_item.name || player.light_item.desc || '') : String(player.light_item)) : '';
+        const _fEqL = Array.isArray(player.equipment) ? player.equipment.length : 0;
+        const _fCoreSig = `${realm}|${_fLang}|${depth}|${locStr}|${charPanelVisible ? 1 : 0}|${hasLevels ? 1 : 0}|${hasXp ? 1 : 0}|${hasMana ? 1 : 0}|${_fLv}|${curHp}/${maxHp}|${curSp}/${maxSp}|${_fAc}|${player.gold || 0}|${_fExp}|${_fExpN}|${_fSpd}|${_fLr}|${player.light_fuel || 0}|${_fLi}|${_fEqL}`;
+        if (this._lastFooterCoreSig !== _fCoreSig) {
+            this._lastFooterCoreSig = _fCoreSig;
+            if (this.footerLevel) {
+                if (!hasLevels || charPanelVisible) this._setElVisible(this.footerLevel, false);
+                else {
+                    this._setElVisible(this.footerLevel, true, 'inline');
+                    const lvTxt = (realm === 'hengband' && _fLang === 'jp') ? `⭐ レベル ${_fLv}` : (realm === 'hengband' && _fLang === 'bilingual' ? `⭐ Lvl (Lv) ${_fLv}` : (progSchema.levelLabel === 'XL' ? `⭐ XL ${_fLv}` : `⭐ Lvl ${_fLv}`));
+                    _sf(this.footerLevel, lvTxt);
                 }
             }
-        }
-        if (this.footerHp) {
-            this.footerHp.textContent = `HP ${curHp}/${maxHp}`;
-            const hpRatio = curHp / Math.max(1, maxHp);
-            this.footerHp.style.color = hpRatio > 0.6 ? '#62e062' : (hpRatio > 0.25 ? '#ffd700' : '#ff4444');
-        }
-        if (this.footerSp) {
-            if (hasMana && maxSp > 0) {
-                this._setElVisible(this.footerSp, true, 'inline');
-                this.footerSp.textContent = `${isSilQ ? 'VOICE' : (resSchema.mpLabel || 'SP')} ${curSp}/${maxSp}`;
-            } else {
-                this._setElVisible(this.footerSp, false);
+            if (this.footerHp) {
+                const hpRatio = curHp / Math.max(1, maxHp);
+                _sf(this.footerHp, `HP ${curHp}/${maxHp}`, hpRatio > 0.6 ? '#62e062' : (hpRatio > 0.25 ? '#ffd700' : '#ff4444'));
             }
-        }
-        if (this.footerAc) {
-            const acDisp = this._formatRealmDefense(player, realm, schemas);
-            if (defSchema.formatBracket || isSilQ || player.evn !== undefined) {
-                this.footerAc.textContent = acDisp;
-            } else if (realm === 'dcss') {
-                this.footerAc.textContent = `AC|EV|SH ${acDisp}`;
-            } else {
-                this.footerAc.textContent = `${defSchema.label || 'AC'} ${acDisp}`;
+            if (this.footerSp) {
+                if (hasMana && maxSp > 0) { this._setElVisible(this.footerSp, true, 'inline'); _sf(this.footerSp, `${isSilQ ? 'VOICE' : (resSchema.mpLabel || 'SP')} ${curSp}/${maxSp}`); }
+                else this._setElVisible(this.footerSp, false);
             }
-        }
-        if (this.footerGold) {
-            if (isSilQ) {
-                this._setElVisible(this.footerGold, false);
-            } else {
-                this._setElVisible(this.footerGold, true, 'inline');
-                this.footerGold.textContent = `AU ${(player.gold || 0).toLocaleString()}`;
+            if (this.footerAc) {
+                _sf(this.footerAc, (defSchema.formatBracket || isSilQ || player.evn !== undefined) ? _fAc : (realm === 'dcss' ? `AC|EV|SH ${_fAc}` : `${defSchema.label || 'AC'} ${_fAc}`));
             }
-        }
-        if (this.footerExp) {
-            if (charPanelVisible || (!hasLevels && !hasXp)) {
-                this._setElVisible(this.footerExp, false);
-            } else {
-                this._setElVisible(this.footerExp, true, '');
-                if (!hasLevels && hasXp) {
-                    const unspent = Number(player.new_exp !== undefined ? player.new_exp : (player.exp || 0));
-                    const total = Number(player.exp_max !== undefined ? player.exp_max : unspent);
-                    const xpLbl = progSchema.xpLabel || 'XP';
-                    this.footerExp.textContent = total > unspent
-                        ? `✨ ${xpLbl} ${unspent.toLocaleString()} (${total.toLocaleString()} total)`
-                        : `✨ ${xpLbl} ${unspent.toLocaleString()}`;
-                } else {
-                    const expNext = player.exp_next;
-                    const expVal = (player.exp !== undefined) ? player.exp.toLocaleString() : '0';
-                    const plLev = Number(player.level !== undefined ? player.level : (player.lev !== undefined ? player.lev : 1));
-                    const nextStr = (expNext !== undefined && expNext > 0)
-                        ? `/${expNext.toLocaleString()}`
-                        : ((expNext === 0 && plLev >= 20) ? ' (MAX)' : '');
-                    const lang = window.__langMode || 'en';
-                    if (realm === 'hengband' && lang === 'jp') {
-                        this.footerExp.textContent = `✨ 経験値 ${expVal}${nextStr}`;
-                    } else if (realm === 'hengband' && lang === 'bilingual') {
-                        this.footerExp.textContent = `✨ EXP (経験値) ${expVal}${nextStr}`;
+            if (this.footerGold) {
+                if (isSilQ) this._setElVisible(this.footerGold, false);
+                else { this._setElVisible(this.footerGold, true, 'inline'); _sf(this.footerGold, `AU ${(player.gold || 0).toLocaleString()}`); }
+            }
+            if (this.footerExp) {
+                if (charPanelVisible || (!hasLevels && !hasXp)) this._setElVisible(this.footerExp, false);
+                else {
+                    this._setElVisible(this.footerExp, true, '');
+                    if (!hasLevels && hasXp) {
+                        const unspent = Number(player.new_exp !== undefined ? player.new_exp : (player.exp || 0));
+                        const total = Number(player.exp_max !== undefined ? player.exp_max : unspent);
+                        const xpLbl = progSchema.xpLabel || 'XP';
+                        _sf(this.footerExp, total > unspent ? `✨ ${xpLbl} ${unspent.toLocaleString()} (${total.toLocaleString()} total)` : `✨ ${xpLbl} ${unspent.toLocaleString()}`);
                     } else {
-                        this.footerExp.textContent = `✨ ${progSchema.xpLabel || 'EXP'} ${expVal}${nextStr}`;
+                        const expVal = (player.exp !== undefined) ? player.exp.toLocaleString() : '0';
+                        const nextStr = (player.exp_next !== undefined && player.exp_next > 0) ? `/${player.exp_next.toLocaleString()}` : ((player.exp_next === 0 && Number(_fLv) >= 20) ? ' (MAX)' : '');
+                        _sf(this.footerExp, (realm === 'hengband' && _fLang === 'jp') ? `✨ 経験値 ${expVal}${nextStr}` : (realm === 'hengband' && _fLang === 'bilingual' ? `✨ EXP (経験値) ${expVal}${nextStr}` : `✨ ${progSchema.xpLabel || 'EXP'} ${expVal}${nextStr}`));
                     }
                 }
             }
-        }
-        const expCont = this.expContainer || (typeof document !== 'undefined' && typeof document.querySelector === 'function' && (this.expContainer = document.querySelector('.gauge-exp')));
-        this._setElVisible(expCont, hasLevels || hasXp, 'block');
-        const expFillEl = this._expFillEl || (typeof document !== 'undefined' && (this._expFillEl = document.getElementById('exp-fill')));
-        const expTextEl = this._expTextEl || (typeof document !== 'undefined' && (this._expTextEl = document.getElementById('exp-text')));
-        const expLabelEl = this._expLabelEl || (typeof document !== 'undefined' && (this._expLabelEl = document.getElementById('exp-label')));
-        if ((hasLevels || hasXp) && expFillEl && expTextEl) {
-            const plLev = Number(player.level !== undefined ? player.level : (player.lev !== undefined ? player.lev : 1));
-            const curExpNum = Number(player.exp !== undefined ? player.exp : (player.new_exp || 0));
-            const nextExpNum = Number(player.exp_next !== undefined ? player.exp_next : (player.exp_max || 0));
-            let expPct = 100;
-            if (!hasLevels && hasXp) {
-                const total = Number(player.exp_max !== undefined ? player.exp_max : curExpNum);
-                expPct = total > 0 ? Math.max(8, Math.min(100, (curExpNum / total) * 100)) : Math.min(100, Math.max(14, (curExpNum % 1000) * 0.1));
-                if (expLabelEl) expLabelEl.textContent = progSchema.xpLabel || 'XP';
-                expTextEl.textContent = total > curExpNum ? `${curExpNum.toLocaleString()} / ${total.toLocaleString()}` : `${curExpNum.toLocaleString()} XP`;
-            } else if (nextExpNum > 0) {
-                expPct = Math.max(8, Math.min(100, (curExpNum / Math.max(1, nextExpNum)) * 100));
-                if (expLabelEl) expLabelEl.textContent = progSchema.levelLabel === 'XL' ? `XL ${plLev}` : (progSchema.xpLabel || 'EXP');
-                expTextEl.textContent = `${curExpNum.toLocaleString()} / ${nextExpNum.toLocaleString()}`;
-            } else {
-                expPct = plLev >= 20 ? 100 : Math.min(100, Math.max(14, (curExpNum % 1000) * 0.1));
-                if (expLabelEl) expLabelEl.textContent = `${progSchema.levelLabel || 'LV'}.${plLev}`;
-                expTextEl.textContent = `${curExpNum.toLocaleString()} XP`;
-            }
-            expFillEl.style.width = `${expPct}%`;
-            if (typeof expFillEl.style.setProperty === 'function') {
-                expFillEl.style.setProperty('--vial-pct', `${expPct}%`);
-                expFillEl.style.setProperty('--vial-scale', (expPct / 100).toFixed(4));
-            }
-            if (this._prevExpVal !== undefined && curExpNum > this._prevExpVal) {
-                this._pulseVial(expFillEl, 'vial-pulse-surge');
-            }
-            this._prevExpVal = curExpNum;
-        }
-        if (this.footerPlace) {
-            const lang = window.__langMode || 'en';
-            if (realm === 'hengband' && lang === 'jp') {
-                this.footerPlace.textContent = (locStr.includes('荒野') || locStr === 'Wilderness')
-                    ? '荒野'
-                    : (depth === 0 ? '街 (宿場町)' : `地下${depth}階 (${depth * 50}ft)`);
-            } else if (realm === 'hengband' && lang === 'bilingual') {
-                this.footerPlace.textContent = (locStr.includes('荒野') || locStr === 'Wilderness')
-                    ? 'Wilderness (荒野)'
-                    : (depth === 0 ? 'Town (街)' : `DL ${depth} (${depth * 50}ft - 地下${depth}階)`);
-            } else {
-                this.footerPlace.textContent = locStr;
-            }
-        }
-        if (this.footerSpeed) {
-            const spd = player.speed !== undefined ? player.speed : (isSilQ ? 0 : 110);
-            let spdStr = 'Normal (0)';
-            if (isSilQ) {
-                spdStr = spd > 0 ? `Fast (+${spd})` : (spd < 0 ? `Slow (${spd})` : 'Normal (0)');
-            } else {
-                if (spd >= 110) {
-                    spdStr = spd > 110 ? `Fast (+${spd - 110})` : 'Normal (0)';
-                } else if (spd > 0 && spd < 110) {
-                    spdStr = `Slow (-${110 - spd})`;
-                } else if (spd > 0) {
-                    spdStr = `Fast (+${spd})`;
-                } else if (spd < 0) {
-                    spdStr = `Slow (${spd})`;
+            const expCont = this.expContainer || (typeof document !== 'undefined' && typeof document.querySelector === 'function' && (this.expContainer = document.querySelector('.gauge-exp')));
+            this._setElVisible(expCont, hasLevels || hasXp, 'block');
+            const expFillEl = this._expFillEl || (typeof document !== 'undefined' && (this._expFillEl = document.getElementById('exp-fill')));
+            const expTextEl = this._expTextEl || (typeof document !== 'undefined' && (this._expTextEl = document.getElementById('exp-text')));
+            const expLabelEl = this._expLabelEl || (typeof document !== 'undefined' && (this._expLabelEl = document.getElementById('exp-label')));
+            if ((hasLevels || hasXp) && expFillEl && expTextEl) {
+                const plLev = Number(_fLv);
+                let expPct = 100;
+                if (!hasLevels && hasXp) {
+                    expPct = _fExpN > 0 ? Math.max(8, Math.min(100, (_fExp / _fExpN) * 100)) : Math.min(100, Math.max(14, (_fExp % 1000) * 0.1));
+                    _sf(expLabelEl, progSchema.xpLabel || 'XP');
+                    _sf(expTextEl, _fExpN > _fExp ? `${_fExp.toLocaleString()} / ${_fExpN.toLocaleString()}` : `${_fExp.toLocaleString()} XP`);
+                } else if (_fExpN > 0) {
+                    expPct = Math.max(8, Math.min(100, (_fExp / Math.max(1, _fExpN)) * 100));
+                    _sf(expLabelEl, progSchema.levelLabel === 'XL' ? `XL ${plLev}` : (progSchema.xpLabel || 'EXP'));
+                    _sf(expTextEl, `${_fExp.toLocaleString()} / ${_fExpN.toLocaleString()}`);
+                } else {
+                    expPct = plLev >= 20 ? 100 : Math.min(100, Math.max(14, (_fExp % 1000) * 0.1));
+                    _sf(expLabelEl, `${progSchema.levelLabel || 'LV'}.${plLev}`);
+                    _sf(expTextEl, `${_fExp.toLocaleString()} XP`);
                 }
-            }
-            this._lastSpdStr = spdStr;
-            const lang = window.__langMode || 'en';
-            if (realm === 'hengband' && lang === 'jp') {
-                const jpSpd = spdStr.replace('Normal', '普通').replace('Fast', '加速').replace('Slow', '減速');
-                this.footerSpeed.textContent = `⚡ 速度 ${jpSpd}`;
-            } else if (realm === 'hengband' && lang === 'bilingual') {
-                this.footerSpeed.textContent = `⚡ Spd (速度) ${spdStr}`;
-            } else {
-                this.footerSpeed.textContent = `⚡ Spd ${spdStr}`;
-            }
-        }
-        if (this.footerLight) {
-            const lightRadius = player.cur_light !== undefined ? player.cur_light : (player.light !== undefined ? player.light : 0);
-            let lightItemName = (player.light_item && typeof player.light_item === 'object') ? String(player.light_item.name || player.light_item.desc || '') : String(player.light_item || '');
-            let lightFuel = typeof player.light_fuel === 'number' ? player.light_fuel : 0;
-            if (!lightItemName && Array.isArray(player.equipment)) {
-                const eqLight = player.equipment.find(it => it && (it.slot === 'light' || it.tval === 39 || it.tval === 40 || /\b(torch|lantern|lamp|phial|star of|aril|feanor)\b/i.test(String(it.name || it.desc || ''))));
-                if (eqLight) {
-                    lightItemName = String(eqLight.name || eqLight.desc || '');
+                const pctStr = `${expPct}%`;
+                if (expFillEl.style.width !== pctStr) expFillEl.style.width = pctStr;
+                if (typeof expFillEl.style.setProperty === 'function') {
+                    expFillEl.style.setProperty('--vial-pct', pctStr);
+                    expFillEl.style.setProperty('--vial-scale', (expPct / 100).toFixed(4));
                 }
+                if (this._prevExpVal !== undefined && _fExp > this._prevExpVal) this._pulseVial(expFillEl, 'vial-pulse-surge');
+                this._prevExpVal = _fExp;
             }
-            if (!lightFuel && lightItemName) {
-                const fm = lightItemName.match(/\((\d+)\s*turns?\s*(?:of\s*light)?\)/i);
-                if (fm) lightFuel = parseInt(fm[1], 10) || 0;
+            if (this.footerPlace) {
+                const plTxt = (realm === 'hengband' && _fLang === 'jp') ? ((locStr.includes('荒野') || locStr === 'Wilderness') ? '荒野' : (depth === 0 ? '街 (宿場町)' : `地下${depth}階 (${depth * 50}ft)`))
+                    : ((realm === 'hengband' && _fLang === 'bilingual') ? ((locStr.includes('荒野') || locStr === 'Wilderness') ? 'Wilderness (荒野)' : (depth === 0 ? 'Town (街)' : `DL ${depth} (${depth * 50}ft - 地下${depth}階)`)) : locStr);
+                _sf(this.footerPlace, plTxt);
             }
-            const cleanLightName = lightItemName ? lightItemName.replace(/\s*\(\d+\s*turns?[^)]*\)/i, '').trim() : 'None';
-            const hasLightItem = Boolean(lightItemName && lightItemName !== 'None');
-            const isLowFuel = hasLightItem && lightFuel > 0 && lightFuel <= 500;
-            const lang = window.__langMode || 'en';
-            const fuelIcon = isLowFuel ? '⚠️ ' : '🔥 ';
-            let lightStr = depth === 0
-                ? (hasLightItem ? `☀️ ${cleanLightName}${lightFuel > 0 ? ` (${lightFuel}t)` : ''}` : '☀️ Daylight')
-                : (hasLightItem ? `${fuelIcon}${cleanLightName} (${lightFuel > 0 ? `${lightFuel}t` : `R:${lightRadius}`})` : (lightRadius > 0 ? `🔥 Light ${lightRadius}` : '🌑 Dark'));
-            if (realm === 'hengband') {
-                if (lang === 'jp') {
-                    if (lightStr.includes('Daylight')) lightStr = '☀️ 昼光';
-                    else if (lightStr.includes('Dark')) lightStr = '🌑 暗闇';
-                    else if (lightStr.includes('Light')) lightStr = `🏮 光源 ${lightRadius}`;
-                } else if (lang === 'bilingual') {
-                    if (lightStr.includes('Daylight')) lightStr = '☀️ Daylight (昼光)';
-                    else if (lightStr.includes('Dark')) lightStr = '🌑 Dark (暗闇)';
-                    else if (lightStr.includes('Light')) lightStr = `🏮 Light (光源) ${lightRadius}`;
+            if (this.footerSpeed) {
+                const spdStr = isSilQ ? (_fSpd > 0 ? `Fast (+${_fSpd})` : (_fSpd < 0 ? `Slow (${_fSpd})` : 'Normal (0)'))
+                    : (_fSpd >= 110 ? (_fSpd > 110 ? `Fast (+${_fSpd - 110})` : 'Normal (0)') : (_fSpd > 0 ? `Slow (-${110 - _fSpd})` : (_fSpd < 0 ? `Slow (${_fSpd})` : 'Normal (0)')));
+                this._lastSpdStr = spdStr;
+                _sf(this.footerSpeed, (realm === 'hengband' && _fLang === 'jp') ? `⚡ 速度 ${spdStr.replace('Normal', '普通').replace('Fast', '加速').replace('Slow', '減速')}` : (realm === 'hengband' && _fLang === 'bilingual' ? `⚡ Spd (速度) ${spdStr}` : `⚡ Spd ${spdStr}`));
+            }
+            if (this.footerLight) {
+                let lightItemName = (player.light_item && typeof player.light_item === 'object') ? String(player.light_item.name || player.light_item.desc || '') : String(player.light_item || '');
+                let lightFuel = typeof player.light_fuel === 'number' ? player.light_fuel : 0;
+                if (!lightItemName && Array.isArray(player.equipment)) {
+                    const eqLight = player.equipment.find(it => it && (it.slot === 'light' || it.tval === 39 || it.tval === 40 || /\b(torch|lantern|lamp|phial|star of|aril|feanor)\b/i.test(String(it.name || it.desc || ''))));
+                    if (eqLight) lightItemName = String(eqLight.name || eqLight.desc || '');
                 }
+                if (!lightFuel && lightItemName) {
+                    const fm = lightItemName.match(/\((\d+)\s*turns?\s*(?:of\s*light)?\)/i);
+                    if (fm) lightFuel = parseInt(fm[1], 10) || 0;
+                }
+                const cleanLightName = lightItemName ? lightItemName.replace(/\s*\(\d+\s*turns?[^)]*\)/i, '').trim() : 'None';
+                const hasLightItem = Boolean(lightItemName && lightItemName !== 'None');
+                const isLowFuel = hasLightItem && lightFuel > 0 && lightFuel <= 500;
+                let lightStr = depth === 0 ? (hasLightItem ? `☀️ ${cleanLightName}${lightFuel > 0 ? ` (${lightFuel}t)` : ''}` : '☀️ Daylight')
+                    : (hasLightItem ? `${isLowFuel ? '⚠️ ' : '🔥 '}${cleanLightName} (${lightFuel > 0 ? `${lightFuel}t` : `R:${_fLr}`})` : (_fLr > 0 ? `🔥 Light ${_fLr}` : '🌑 Dark'));
+                if (realm === 'hengband' && (_fLang === 'jp' || _fLang === 'bilingual')) {
+                    const jp = _fLang === 'jp';
+                    if (lightStr.includes('Daylight')) lightStr = jp ? '☀️ 昼光' : '☀️ Daylight (昼光)';
+                    else if (lightStr.includes('Dark')) lightStr = jp ? '🌑 暗闇' : '🌑 Dark (暗闇)';
+                    else if (lightStr.includes('Light')) lightStr = jp ? `🏮 光源 ${_fLr}` : `🏮 Light (光源) ${_fLr}`;
+                }
+                _sf(this.footerLight, lightStr, isLowFuel ? '#fbbf24' : '');
             }
-            this.footerLight.textContent = lightStr;
-            this.footerLight.style.color = isLowFuel ? '#fbbf24' : '';
         }
         if (this.footerFacing) {
             if (typeof this.updateFooterFacing === 'function') this.updateFooterFacing(yaw);
@@ -2395,9 +2353,14 @@ class WebHUD {
             const weap = rawWeap ? locItem(rawWeap) : ((realm === 'hengband' && lang === 'jp') ? '素手' : 'Bare Hands');
             const bow = rawBow ? locItem(rawBow) : null;
             const shield = rawShield ? locItem(rawShield) : ((realm === 'hengband' && lang === 'jp') ? 'なし' : 'None');
-            this.footerGear.style.display = 'inline-flex';
-            this.footerGear.textContent = bow ? `⚔ ${weap} • 🏹 ${bow}` : `⚔ ${weap}`;
-            this.footerGear.title = `Wielding: ${weap} • Shield: ${shield} • Ranged: ${bow || 'None'}`;
+            const gText = bow ? `⚔ ${weap} • 🏹 ${bow}` : `⚔ ${weap}`;
+            const gTitle = `Wielding: ${weap} • Shield: ${shield} • Ranged: ${bow || 'None'}`;
+            if (this._lastFooterGearSig !== `${gText}|${gTitle}`) {
+                this._lastFooterGearSig = `${gText}|${gTitle}`;
+                this.footerGear.style.display = 'inline-flex';
+                this.footerGear.textContent = gText;
+                this.footerGear.title = gTitle;
+            }
         }
 
         // Turn number tracking
@@ -2752,7 +2715,7 @@ class WebHUD {
         // Check if player died or ascended: C engines allow 0 HP (dead only when hp < 0 or player.dead); cartridges die at hp <= 0
         const rHud = String(frame.realm || this.activeRealm || '').toLowerCase();
         const isCEngineHud = rHud === 'angband' || rHud === 'silq' || rHud === 'frogcomposband' || rHud === 'hengband';
-        const isDead = Boolean(player.dead || (player.hp !== undefined && (isCEngineHud ? player.hp < 0 : player.hp <= 0) && player.hp_max > 0));
+        const isDead = Boolean(player.dead || (player.hp !== undefined && (isCEngineHud ? player.hp < 0 : player.hp <= 0) && Number(player.hp_max ?? player.max_hp ?? player.mhp ?? 0) > 0));
         const isVictory = Boolean(frame.victory || player.winner || player.total_winner);
         if (isDead || isVictory) {
             this.isDeadInPlay = true;
@@ -2793,33 +2756,23 @@ class WebHUD {
         const player = frame.player;
         const curHp = player.hp !== undefined ? player.hp : 0;
         const maxHp = player.hp_max || player.maxHp || 1;
-
-        // Contextual Action Button Pulses (Potion on Low HP, Door button on closed door)
+        const facing = window.__app && window.__app.dungeon ? window.__app.dungeon.facing : 0;
+        const isLowHp = maxHp > 0 && (curHp / maxHp) <= 0.30;
+        const pSig = `${player.x},${player.y},${facing},${isLowHp ? 1 : 0},${Array.isArray(frame.items) ? frame.items.length : 0}`;
+        if (this._lastCtxPulseSig === pSig) return;
+        this._lastCtxPulseSig = pSig;
         const btnQuaff = document.getElementById('btn-quaff');
-        if (btnQuaff) {
-            const isLowHp = maxHp > 0 && (curHp / maxHp) <= 0.30;
-            btnQuaff.classList.toggle('smart-low-hp', isLowHp);
-        }
-
+        if (btnQuaff) btnQuaff.classList.toggle('smart-low-hp', isLowHp);
         const btnDoor = document.getElementById('btn-door');
         if (btnDoor && frame.map && player.x !== undefined && player.y !== undefined) {
-            const facing = window.__app && window.__app.dungeon ? window.__app.dungeon.facing : 0;
-            const forwardOffsets = [
-                { dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }
-            ];
-            const fwd = forwardOffsets[facing] || { dx: 0, dy: -1 };
+            const fwd = [{ dx: 0, dy: -1 }, { dx: 1, dy: 0 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }][facing] || { dx: 0, dy: -1 };
             const frontFeat = this.getFeatAt(frame.map, player.x + fwd.dx, player.y + fwd.dy);
             const isDoorInFront = frontFeat === 2;
             btnDoor.classList.toggle('smart-door-active', isDoorInFront);
         }
-
         const btnPickup = document.getElementById('btn-pickup');
         if (btnPickup && player.x !== undefined && player.y !== undefined) {
-            let itemOnTile = false;
-            if (Array.isArray(frame.items)) {
-                itemOnTile = frame.items.some(it => it.x === player.x && it.y === player.y);
-            }
-            btnPickup.classList.toggle('smart-item-active', itemOnTile);
+            btnPickup.classList.toggle('smart-item-active', Array.isArray(frame.items) && frame.items.some(it => it.x === player.x && it.y === player.y));
         }
     }
 
@@ -2848,6 +2801,10 @@ class WebHUD {
 
     setupDeathModal() {
         if (!this.deathModal) return;
+        this.deathModal.addEventListener('cancel', (e) => { e.preventDefault(); });
+        this.deathModal.addEventListener('close', () => {
+            if (!this.deathModal.classList.contains('hidden') && this.lastDeathFrame) { try { this.deathModal.showModal(); } catch (_) {} }
+        });
 
         this.deathTabs.forEach(tab => {
             tab.addEventListener('click', (e) => {
@@ -2901,7 +2858,9 @@ class WebHUD {
     switchDeathTab(idx) {
         this.activeDeathTab = idx;
         this.deathTabs.forEach(t => {
-            t.classList.toggle('active', parseInt(t.dataset.tab, 10) === idx);
+            const isSel = parseInt(t.dataset.tab, 10) === idx;
+            t.classList.toggle('active', isSel);
+            t.setAttribute('aria-selected', isSel ? 'true' : 'false');
         });
         if (window.YasdPrimitives && typeof window.YasdPrimitives.activateCachedTab === 'function') {
             window.YasdPrimitives.activateCachedTab(this.deathContents, idx);
@@ -2922,6 +2881,7 @@ class WebHUD {
         this.lastDeathFrame = frame;
         const p = (frame && frame.player) || {};
         const isVictory = Boolean((frame && frame.victory) || p.winner || p.total_winner);
+        this.deathModal.classList.toggle('is-victory', isVictory);
         if (wasHidden && typeof window !== 'undefined' && window.__app && window.__app.audio) {
             if (isVictory && typeof window.__app.audio.playMusicTrack === 'function') window.__app.audio.playMusicTrack('victory_royal', true);
             else if (typeof window.__app.audio.playDeathTheme === 'function') window.__app.audio.playDeathTheme();
@@ -2938,11 +2898,24 @@ class WebHUD {
         if (this.deathEpitaph) this.deathEpitaph.textContent = summary.epitaph;
         if (this.deathCause) this.deathCause.textContent = summary.cause;
         if (this.deathScore) this.deathScore.textContent = summary.score;
-        if (this.deathTabs[1]) this.deathTabs[1].textContent = `2. Equipment (${summary.eq.length})`;
-        if (this.deathTabs[2]) this.deathTabs[2].textContent = `3. Inventory (${summary.inv.length})`;
-        if (this.deathTabs[3]) this.deathTabs[3].textContent = `4. Quiver (${summary.quiv.length})`;
+        const isJpHeng = realm === 'hengband' && (window.__langMode === 'jp' || window.__langMode === 'bilingual');
+        if (this.deathTabs[1]) this.deathTabs[1].textContent = isJpHeng ? `2. 装備 (${summary.eq.length})` : `2. Equipment (${summary.eq.length})`;
+        if (this.deathTabs[2]) this.deathTabs[2].textContent = isJpHeng ? `3. 持ち物 (${summary.inv.length})` : `3. Inventory (${summary.inv.length})`;
+        if (this.deathTabs[3]) this.deathTabs[3].textContent = isJpHeng ? `4. 矢筒 (${summary.quiv.length})` : `4. Quiver (${summary.quiv.length})`;
         if (window.YasdAutopsy && typeof window.YasdAutopsy.renderDeathAutopsy === 'function') window.YasdAutopsy.renderDeathAutopsy(frame, summary, realm);
-        if (wasHidden) this.switchDeathTab(0);
+        const excEl = document.getElementById('death-chronicle-excerpt');
+        if (excEl && window.chronicleManager && typeof window.chronicleManager.getDeathRequiemSummary === 'function') {
+            const reqSum = window.chronicleManager.getDeathRequiemSummary();
+            if (reqSum && (reqSum.prose || reqSum.insight)) {
+                const excTxt = `${reqSum.prose || ''}${reqSum.insight ? ' — ' + reqSum.insight : ''}`.trim();
+                if (this._lastDeathExcerptSig !== excTxt) {
+                    this._lastDeathExcerptSig = excTxt;
+                    excEl.textContent = excTxt;
+                    excEl.classList.remove('hidden');
+                }
+            }
+        }
+        if (wasHidden) { this.switchDeathTab(0); if (this.deathTabs[0] && typeof this.deathTabs[0].focus === 'function') { try { this.deathTabs[0].focus(); } catch (_) {} } }
         else this.renderDeathTabContent(this.activeDeathTab, frame);
         if (typeof requestAnimationFrame === 'function') {
             requestAnimationFrame(() => {
@@ -2957,6 +2930,16 @@ class WebHUD {
         if (this._lastDeathSketchSig !== sketchSig && window.chronicleManager && typeof window.chronicleManager.renderDeathSketchIntoModal === 'function') {
             this._lastDeathSketchSig = sketchSig;
             window.chronicleManager.renderDeathSketchIntoModal(frame, true);
+        }
+        const btnChron = document.getElementById('btn-death-chronicle');
+        if (btnChron && !btnChron._boundChron) {
+            btnChron._boundChron = true;
+            btnChron.addEventListener('click', (e) => { e.stopPropagation(); if (window.chronicleManager && typeof window.chronicleManager.showWindow === 'function') window.chronicleManager.showWindow({ fromDeathModal: true }); });
+        }
+        const btnExp = document.getElementById('btn-death-export-story');
+        if (btnExp && !btnExp._boundExp) {
+            btnExp._boundExp = true;
+            btnExp.addEventListener('click', (e) => { e.stopPropagation(); if (window.chronicleManager && typeof window.chronicleManager.exportCurrentStoryHtml === 'function') window.chronicleManager.exportCurrentStoryHtml(); });
         }
         const shareBtn = document.getElementById('btn-death-share-yasd');
         if (shareBtn && !shareBtn._boundYasd) {

@@ -466,8 +466,9 @@
             normalMap: baseNor,
             roughnessMap: isV2 ? baseRough : null,
             normalScale: typeof THREE.Vector2 === 'function' ? new THREE.Vector2(0.50, 0.50) : undefined,
-            roughness: 0.88,
-            metalness: 0.03,
+            roughness: 0.96,
+            metalness: 0.01,
+            envMapIntensity: 0.32,
             vertexColors: true
         });
         [baseMap, baseNor, baseRough, uniforms.uTex1Diff.value, uniforms.uTex1Nor.value, uniforms.uTex2Diff.value, uniforms.uTex2Nor.value, uniforms.uTex3Diff.value].forEach((t) => {
@@ -833,21 +834,40 @@
                 const apexX = cx + (j2 - 0.5) * 0.42;
                 const apexZ = cz + (j1 - 0.5) * 0.42;
                 const apexY = baseY + peakH;
-                const hasSnow = peakH > 5.0;
+                const hasSnow = peakH > 4.4;
+                const midSnowMix = hasSnow ? Math.min(1.0, Math.max(0.0, (peakH - 4.0) / 3.2)) : 0.0;
                 const topCol = hasSnow ? snowCol : [baseRock[0] * 1.18, baseRock[1] * 1.18, baseRock[2] * 1.18];
                 const sides = 7;
+                const midY = baseY + peakH * 0.56;
+                const midCol = [
+                    baseRock[0] * 1.08 * (1 - midSnowMix * 0.55) + snowCol[0] * (midSnowMix * 0.55),
+                    baseRock[1] * 1.08 * (1 - midSnowMix * 0.55) + snowCol[1] * (midSnowMix * 0.55),
+                    baseRock[2] * 1.08 * (1 - midSnowMix * 0.55) + snowCol[2] * (midSnowMix * 0.55)
+                ];
                 for (let i = 0; i < sides; i++) {
                     const a0 = (i / sides) * Math.PI * 2 + j1 * 1.2;
                     const a1 = ((i + 1) / sides) * Math.PI * 2 + j1 * 1.2;
-                    const r0 = baseR * (0.84 + hash2(x + i, y) * 0.34);
-                    const r1 = baseR * (0.84 + hash2(x + ((i + 1) % sides), y) * 0.34);
+                    const n0 = hash2(x + i, y);
+                    const n1 = hash2(x + ((i + 1) % sides), y);
+                    const r0 = baseR * (0.84 + n0 * 0.34);
+                    const r1 = baseR * (0.84 + n1 * 0.34);
                     const x0 = cx + Math.cos(a0) * r0, z0 = cz + Math.sin(a0) * r0;
                     const x1 = cx + Math.cos(a1) * r1, z1 = cz + Math.sin(a1) * r1;
+                    const mr0 = r0 * (0.42 + n0 * 0.14);
+                    const mr1 = r1 * (0.42 + n1 * 0.14);
+                    const mx0 = cx * 0.55 + apexX * 0.45 + Math.cos(a0) * mr0;
+                    const mz0 = cz * 0.55 + apexZ * 0.45 + Math.sin(a0) * mr0;
+                    const mx1 = cx * 0.55 + apexX * 0.45 + Math.cos(a1) * mr1;
+                    const mz1 = cz * 0.55 + apexZ * 0.45 + Math.sin(a1) * mr1;
+                    const my0 = midY + (n0 - 0.5) * 0.45;
+                    const my1 = midY + (n1 - 0.5) * 0.45;
                     const mMix = j2 * 0.35;
                     const b0r = baseRock[0] * (1 - mMix) + mossCol[0] * mMix;
                     const b0g = baseRock[1] * (1 - mMix) + mossCol[1] * mMix;
                     const b0b = baseRock[2] * (1 - mMix) + mossCol[2] * mMix;
-                    pushTri(x0, baseY, z0, b0r, b0g, b0b, apexX, apexY, apexZ, topCol[0], topCol[1], topCol[2], x1, baseY, z1, b0r, b0g, b0b);
+                    pushTri(x0, baseY, z0, b0r, b0g, b0b, mx0, my0, mz0, midCol[0], midCol[1], midCol[2], x1, baseY, z1, b0r, b0g, b0b);
+                    pushTri(mx0, my0, mz0, midCol[0], midCol[1], midCol[2], mx1, my1, mz1, midCol[0], midCol[1], midCol[2], x1, baseY, z1, b0r, b0g, b0b);
+                    pushTri(mx0, my0, mz0, midCol[0], midCol[1], midCol[2], apexX, apexY, apexZ, topCol[0], topCol[1], topCol[2], mx1, my1, mz1, midCol[0], midCol[1], midCol[2]);
                 }
             }
         }
@@ -1227,7 +1247,7 @@
                 fHash = Math.imul(fHash, 16777619);
             }
         }
-        const sig = `${d3d.realm || 'angband'}|${w}x${h}|${Boolean(d3d._hasTownBuildings)}|${(fHash >>> 0).toString(36)}:${(biome && biome.name) || ''}`;
+        const sig = `${d3d.realm || 'angband'}|${w}x${h}|${Boolean(d3d._hasTrueTown)}|${(fHash >>> 0).toString(36)}:${(biome && biome.name) || ''}`;
         if (d3d._outdoorGroup && d3d._outdoorSig === sig) {
             d3d._outdoorGroup.visible = true;
             d3d._outdoorHasWater = Boolean(d3d._outdoorGroup.getObjectByName && d3d._outdoorGroup.getObjectByName('OutdoorWaterSurface'));

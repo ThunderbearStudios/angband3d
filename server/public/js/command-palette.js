@@ -272,7 +272,7 @@
     function hideCommandPalette() {
         if (typeof document === 'undefined') return;
         const modal = document.getElementById('command-palette-modal');
-        if (modal) modal.classList.add('hidden');
+        if (!modal || modal.classList.contains('hidden')) return; else modal.classList.add('hidden');
         const audio = (typeof window !== 'undefined' && window.__app && window.__app.audio) ? window.__app.audio : (window.audio || null);
         if (audio && typeof audio.playMenuNav === 'function') audio.playMenuNav();
         const app = (typeof window !== 'undefined' && window.__app) ? window.__app : null;

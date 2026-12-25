@@ -285,20 +285,20 @@ class InputController {
         // 1b. Chained Captive Ally in front (Brogue / Dungeon Rescue)
         const captiveAhead = Array.isArray(frame.monsters) ? frame.monsters.find(m => m && m.captive && m.x === px + fwd.dx && m.y === py + fwd.dy) : null;
         if (captiveAhead) {
-            return { id: 'free-ally', icon: '⛓️', text: 'Free Ally', key: 'Space', title: `Shatter Chains & Free ${captiveAhead.name || 'Captive Ally'} [Space]` };
+            return { id: 'free-ally', icon: '&', text: 'Free Ally', key: 'Space', title: `Shatter Chains & Free ${captiveAhead.name || 'Captive Ally'} [Space]` };
         }
 
         // 1c. Sil-Q Forge, Altar, or Magic Fountain underfoot
         const curGlyph = (frame.map.rows && frame.map.rows[py] && frame.map.rows[py].g) ? frame.map.rows[py].g[px] : '';
         const isForgeUnderfoot = realm === 'silq' && (curGlyph === '0' || (curDef && /forge/i.test(curDef.name || '')));
         if (isForgeUnderfoot) {
-            return { id: 'smithing', icon: '⚒', text: 'Forge', key: '0', title: 'Use Enchanted Forge (Smithing) [0]' };
+            return { id: 'smithing', icon: '*', text: 'Forge', key: '0', title: 'Use Enchanted Forge (Smithing) [0]' };
         }
         if (currentFeat === 43 || curGlyph === '_' || (curDef && /altar/i.test(curDef.name || ''))) {
-            return { id: 'pray', icon: '⛩️', text: 'Pray', key: 'p', title: `Pray at Sacred Altar [p]` };
+            return { id: 'pray', icon: '_', text: 'Pray', key: 'p', title: `Pray at Sacred Altar [p]` };
         }
         if (currentFeat === 44 || curGlyph === '{' || (curDef && /fountain/i.test(curDef.name || ''))) {
-            return { id: 'fountain', icon: '⛲', text: 'Quaff', key: 'q', title: 'Drink from Magic Fountain [q]' };
+            return { id: 'fountain', icon: '~', text: 'Quaff', key: 'q', title: 'Drink from Magic Fountain [q]' };
         }
 
         // 2. Stairs down underfoot
@@ -335,7 +335,7 @@ class InputController {
                 (typeof ActionCatalog !== 'undefined' && ActionCatalog.getKey ? ActionCatalog.getKey('pickup', realm) : null) || 'g';
             return {
                 id: 'pickup',
-                icon: '🎒',
+                icon: ',',
                 text: 'Get',
                 key: pickupKey,
                 title: `Pick Up ${itemOnTile.name || 'Item'} [${pickupKey}]`,
@@ -349,7 +349,7 @@ class InputController {
                 (typeof ActionCatalog !== 'undefined' && ActionCatalog.getKey ? ActionCatalog.getKey('open', realm) : null) || 'o';
             return {
                 id: 'door',
-                icon: '🚪',
+                icon: '+',
                 text: 'Open',
                 key: openKey,
                 title: `Open Door in Front [${openKey}]`
@@ -360,7 +360,7 @@ class InputController {
         if (rayTarget && rayTarget.type === 'trap' && rayTarget.dist === 1) {
             return {
                 id: 'disarm',
-                icon: '🖐',
+                icon: '^',
                 text: 'Disarm',
                 key: 'D',
                 title: 'Disarm Trap in Front [D]'
@@ -373,7 +373,7 @@ class InputController {
                 (typeof RealmKeys !== 'undefined' && RealmKeys.realmKey ? RealmKeys.realmKey('tunnel', realm) : null) || 'Shift+T';
             return {
                 id: 'tunnel',
-                icon: '⛏️',
+                icon: '#',
                 text: 'Tunnel',
                 key: tunnelKey,
                 title: `Tunnel / Dig Wall in Front [${tunnelKey}]`
@@ -387,7 +387,7 @@ class InputController {
                 (typeof ActionCatalog !== 'undefined' && ActionCatalog.getKey ? ActionCatalog.getKey('fire', realm) : null) || 'f';
             return {
                 id: 'shoot',
-                icon: '🏹',
+                icon: ')',
                 text: 'Shoot',
                 key: fireKey,
                 title: `Shoot at ${m.name || 'Target'} [${fireKey}]`,
@@ -1111,7 +1111,7 @@ class InputController {
                 return;
             }
             if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); this.toggleDpadRunMode(); return; }
-            if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'e' || e.key === 'E')) { e.preventDefault(); this.toggleAutoExplore(); return; }
+            if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'e' || e.key === 'E')) { e.preventDefault(); if (window.__app?.inPlay && window.__app?.lastFrame?.phase === 'play' && !window.__app?.isBirthReviewActive?.()) this.toggleAutoExplore(); return; }
             if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'w' || e.key === 'W')) { e.preventDefault(); this.toggleWasdMode(); return; }
             if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'v' || e.key === 'V')) { e.preventDefault(); const on = this.viKeyMode !== 'on' && !(this.viKeyMode === null && window.YasdPrimitives?.isViDefaultRealm?.((window.__app?.getActiveRealm?.()) || 'angband')); this.viKeyMode = on ? 'on' : 'off'; try { localStorage.setItem('angband3d_vi_keys', this.viKeyMode); } catch (_) {} window.__app?.showRealmToast?.('Vi-Keys (HJKL/YUBN): ' + (on ? 'ON' : 'OFF')); return; }
             if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'i' || e.key === 'I')) {
@@ -1253,8 +1253,8 @@ class InputController {
             return;
         }
         if (activeTab === 0 && !e.altKey && !e.ctrlKey && !e.metaKey) {
-            this.handleTerminalKey(e);
-            return;
+            if ((e.key === 'r' || e.key === 'R') && document.getElementById('btn-death-reload')?.disabled) { e.preventDefault(); return; }
+            this.handleTerminalKey(e); return;
         }
         if (e.key === 'u' || e.key === 'U') {
             e.preventDefault();
@@ -1273,6 +1273,7 @@ class InputController {
         }
         if (e.key === 'n' || e.key === 'N') {
             e.preventDefault();
+            if (window.__app?.hud?.hideDeathModal) window.__app.hud.hideDeathModal();
             if (window.__app && window.__app.startNewRandomHero) window.__app.startNewRandomHero();
             else if (window.__app && window.__app.hud && window.__app.hud.rerollCharacter) window.__app.hud.rerollCharacter();
             else {
@@ -1462,6 +1463,7 @@ class InputController {
         const termEl = document.getElementById('terminal-container');
         if (this.inTerminal || (termEl && !termEl.classList.contains('hidden'))) return true;
         if (this.isDirectionalTargeting && this.isDirectionalTargeting()) return true;
+        if (window.SanctumUI?.isOpen?.() || window.SanctumMerchant?.isOpen?.()) return true;
         if (window.ItemSheet && typeof window.ItemSheet.isOpen === 'function' && window.ItemSheet.isOpen()) return true;
         if ((window.radialMenu && window.radialMenu.isOpen) || (this.app && this.app.radialMenu && this.app.radialMenu.isOpen)) return true;
         const hiddenModals = ['pause-modal', 'ryod-forge-modal', 'realm-selector-modal', 'help-modal', 'guide-modal', 'command-palette-modal', 'entity-inspect-popover', 'quick-volume-popover', 'chronicle-sketch-modal', 'directional-aim-rosette'];
@@ -1494,6 +1496,7 @@ class InputController {
             else cmdModal.classList.add('hidden');
             return;
         }
+        if (window.SanctumUI && typeof window.SanctumUI.isOpen === 'function' && window.SanctumUI.isOpen()) { window.SanctumUI.hide(); return; }
         if (window.ItemSheet && typeof window.ItemSheet.isOpen === 'function' && window.ItemSheet.isOpen()) { window.ItemSheet.close(); return; }
         const ryodModal = document.getElementById('ryod-forge-modal');
         if ((ryodModal && !ryodModal.classList.contains('hidden')) || (window.RyodForge && typeof window.RyodForge.isOpen === 'function' && window.RyodForge.isOpen())) {
@@ -1748,8 +1751,10 @@ class InputController {
             }
             if (keySpec === 'escape') {
                 if (window.MenuRouter && typeof window.MenuRouter.clearPending === 'function') window.MenuRouter.clearPending();
-                if (window.__app && window.__app.setForceTerminal) window.__app.setForceTerminal(false);
-                window.__manualTerminalOpen = false;
+                const uiEsc = lastFrame && lastFrame.ui;
+                const scEsc = (window.ScreenContext?.classify && lastFrame) ? window.ScreenContext.classify(lastFrame, realm) : null;
+                const inSub = Boolean((uiEsc && ((uiEsc.overlay || 0) > 0 || !uiEsc.awaiting_command || uiEsc.more)) || (scEsc && (scEsc.isStore || scEsc.mode === 'store' || scEsc.isItemPrompt || scEsc.isQuantityPrompt || scEsc.isYesNoPrompt || scEsc.isChoiceMenu)));
+                if (!inSub) { if (window.__app?.setForceTerminal) window.__app.setForceTerminal(false); window.__manualTerminalOpen = false; }
             }
             this.network.sendKey(keySpec);
         }
@@ -2026,9 +2031,10 @@ class InputController {
                 const hasAdjDoor = realm === 'dcss' && px !== undefined && py !== undefined && [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]].some(([dx, dy]) => this.getFeatAt(lf.map, px + dx, py + dy) === 2);
                 if (!hasAdjDoor) { this.toggleAutoExplore(lf); return; }
             }
+            if (isTopLevelCommandPrompt && !isPromptActive && window.RealmFrameNormalizer?.tryOpenSanctumKey?.(e.key, realm)) return;
             let keyToSend = e.key;
             if (isTopLevelCommandPrompt && (realm === 'silq' || realm === 'frogcomposband' || realm === 'hengband') && typeof RealmKeys !== 'undefined' && RealmKeys.fromVanilla) {
-                const nativeOk = (realm === 'silq' && (e.key === 'r' || e.key === 'b' || e.key === 'F' || e.key === '-')) || (realm === 'frogcomposband' && e.key === 's') || (realm === 'hengband' && (e.key === 's' || e.key === '|'));
+                const nativeOk = (realm === 'silq' && (e.key === 'r' || e.key === 'b' || e.key === 'F' || e.key === '-' || e.key === 't' || e.key === 'u')) || (realm === 'frogcomposband' && e.key === 's') || (realm === 'hengband' && (e.key === 's' || e.key === '|'));
                 const mapped = nativeOk ? e.key : RealmKeys.fromVanilla(e.key, realm);
                 if (mapped === null) return;
                 if (mapped !== undefined) keyToSend = mapped;
@@ -2201,11 +2207,12 @@ class InputController {
                     } else if (verb === 'overland') {
                         this.network.sendKey('<');
                         return;
-                    } else if ((verb === 'inven' || verb === 'equip') &&
-                        window.DeviceProfile && typeof window.DeviceProfile.isHandheld === 'function' && window.DeviceProfile.isHandheld() &&
-                        window.__MobileConsole && typeof window.__MobileConsole.openItemSheetTab === 'function') {
-                        window.__MobileConsole.openItemSheetTab(verb === 'equip' ? 'gear' : 'pack', btn);
-                        return;
+                    } else if (verb === 'inven' || verb === 'equip') {
+                        if (window.RealmFrameNormalizer?.tryOpenSanctumBtn?.(verb, realm, btn)) return;
+                        if (window.DeviceProfile?.isHandheld?.() && window.__MobileConsole?.openItemSheetTab) {
+                            window.__MobileConsole.openItemSheetTab(verb === 'equip' ? 'gear' : 'pack', btn);
+                            return;
+                        }
                     }
 
                     let effKey = (typeof RealmKeys !== 'undefined' && RealmKeys.realmKey)
@@ -2987,10 +2994,11 @@ class InputController {
             ? window.ScreenContext.inputTargetingPrompt(screenText, inPlay)
             : false;
 
+        if (typeof this.updateContextButtons === 'function') this.updateContextButtons(frame);
+        const hudRef = this.hud || (this.app && this.app.hud) || (window.__app && window.__app.hud);
+        if (hudRef && typeof hudRef.updateReticleTargetCard === 'function') hudRef.updateReticleTargetCard(frame);
         const sig = `${px},${py},${player.depth || 0}:${sector}:${smart.id}:${smart.key}:${smart.text}:${inPlay}:${inTerminalOverlay}:${isDead}:${isTargetingPrompt}`;
-        if (sig === this._lastCtxControlsSig) {
-            return;
-        }
+        if (sig === this._lastCtxControlsSig) return;
         this._lastCtxControlsSig = sig;
 
         const dpadCenter = document.getElementById('dpad-center');
@@ -3023,14 +3031,6 @@ class InputController {
         if (btnAttack) {
             const hideAttack = (btnHero && btnHero.style.display !== 'none' && smart.id === 'attack') || btnAttack.dataset.contextHidden === '1' || btnAttack.dataset.realmHidden === '1';
             btnAttack.style.display = hideAttack ? 'none' : '';
-        }
-
-        if (typeof this.updateContextButtons === 'function') {
-            this.updateContextButtons(frame);
-        }
-        const hudRef = this.hud || (this.app && this.app.hud) || (window.__app && window.__app.hud);
-        if (hudRef && typeof hudRef.updateReticleTargetCard === 'function') {
-            hudRef.updateReticleTargetCard(frame);
         }
 
         const reticle = document.getElementById('diegetic-reticle');

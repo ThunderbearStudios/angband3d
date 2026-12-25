@@ -4012,7 +4012,8 @@ class SoundEngine {
         if (!this.ctx || typeof this.ctx.createOscillator !== 'function') return;
         const ctx = this.ctx;
         const now = ctx.currentTime;
-        const vol = Math.max(0.01, this.masterVolume * this.sfxVolume * 0.25);
+        const vol = 0.25;
+        const dest = this.sfxGain || this.masterCompressor || this.masterGain || ctx.destination;
         [880, 1320, 2640].forEach((freq, idx) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
@@ -4022,7 +4023,7 @@ class SoundEngine {
             gain.gain.linearRampToValueAtTime(vol / (idx + 1), now + 0.004);
             gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45 / (idx + 1));
             osc.connect(gain);
-            gain.connect(this.masterGain || ctx.destination);
+            gain.connect(dest);
             osc.start(now);
             osc.stop(now + 0.46);
         });
@@ -4034,7 +4035,8 @@ class SoundEngine {
         if (!this.ctx || typeof this.ctx.createOscillator !== 'function') return;
         const ctx = this.ctx;
         const now = ctx.currentTime;
-        const vol = Math.max(0.01, this.masterVolume * this.sfxVolume * 0.16);
+        const vol = 0.16;
+        const dest = this.sfxGain || this.masterCompressor || this.masterGain || ctx.destination;
         [293.66, 369.99, 440.00, 587.33].forEach((freq, idx) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
@@ -4045,7 +4047,7 @@ class SoundEngine {
             gain.gain.linearRampToValueAtTime(vol, start + 0.015);
             gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
             osc.connect(gain);
-            gain.connect(this.masterGain || ctx.destination);
+            gain.connect(dest);
             osc.start(start);
             osc.stop(start + 0.44);
         });
@@ -4057,7 +4059,8 @@ class SoundEngine {
         if (!this.ctx || typeof this.ctx.createOscillator !== 'function') return;
         const ctx = this.ctx;
         const now = ctx.currentTime;
-        const vol = Math.max(0.01, this.masterVolume * this.sfxVolume * 0.18);
+        const vol = 0.18;
+        const dest = this.sfxGain || this.masterCompressor || this.masterGain || ctx.destination;
         [528.0, 1056.0].forEach((freq, idx) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
@@ -4068,7 +4071,7 @@ class SoundEngine {
             gain.gain.linearRampToValueAtTime(vol * (idx === 0 ? 1.0 : 0.5), now + 0.01);
             gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
             osc.connect(gain);
-            gain.connect(this.masterGain || ctx.destination);
+            gain.connect(dest);
             osc.start(now);
             osc.stop(now + 0.20);
         });
@@ -4080,7 +4083,8 @@ class SoundEngine {
         if (!this.ctx || typeof this.ctx.createOscillator !== 'function') return;
         const ctx = this.ctx;
         const now = ctx.currentTime;
-        const vol = Math.max(0.01, this.masterVolume * this.sfxVolume * 0.20);
+        const vol = 0.20;
+        const dest = this.sfxGain || this.masterCompressor || this.masterGain || ctx.destination;
         [329.63, 493.88].forEach((freq, idx) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
@@ -4092,7 +4096,7 @@ class SoundEngine {
             gain.gain.linearRampToValueAtTime(vol, start + 0.008);
             gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.32);
             osc.connect(gain);
-            gain.connect(this.masterGain || ctx.destination);
+            gain.connect(dest);
             osc.start(start);
             osc.stop(start + 0.34);
         });

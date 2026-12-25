@@ -332,30 +332,65 @@ class ChronicleStore {
         return md;
     }
 
+    static sanitizeImportedJson(val) {
+        if (val === null || typeof val !== 'object') return val;
+        if (Array.isArray(val)) return val.map(v => this.sanitizeImportedJson(v));
+        const out = {};
+        for (const k of Object.keys(val)) {
+            if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+            out[k] = this.sanitizeImportedJson(val[k]);
+        }
+        return out;
+    }
+
     static exportAsStandaloneHtml(chronicle) {
-        const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-        const mdBody = escHtml(this.exportAsMarkdown(chronicle))
-            .replace(/\n\n/g, '</p><p>')
-            .replace(/## (.*?)\n/g, '<h2>$1</h2>')
-            .replace(/### (.*?)\n/g, '<h3>$1</h3>')
-            .replace(/# (.*?)\n/g, '<h1>$1</h1>');
+        const ch = (chronicle && typeof chronicle === 'object') ? chronicle : {};
+        const escHtml = (s) => String(s || '')
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const safeImgRe = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+        const title = escHtml(ch.title || 'Chronicles of Angband');
+        const realm = escHtml((ch.realm || 'angband').toUpperCase());
+        const chapters = Array.isArray(ch.chapters) ? ch.chapters : [];
+        let body = `<h1>${title}</h1><p class="meta">Realm: ${realm} • Chapters: ${chapters.length}</p><hr>`;
+        for (let i = 0; i < chapters.length; i++) {
+            const c = chapters[i];
+            if (!c || typeof c !== 'object') continue;
+            const cNum = Number(c.chapter_num) || (i + 1);
+            const depthLbl = c.depth ? `${Number(c.depth) * 50}ft` : 'Town';
+            const cls = (c.isDeath || c.type === 'HERO_DEATH') ? 'chapter chapter-death' : 'chapter';
+            body += `<article class="${cls}"><h2>Chapter ${cNum}${c.title ? ': ' + escHtml(c.title) : ''} <small>(${escHtml(depthLbl)})</small></h2>`;
+            if (c.sketchUrl && safeImgRe.test(String(c.sketchUrl))) {
+                body += `<img src="${escHtml(c.sketchUrl)}" alt="Chapter ${cNum} illustration">`;
+            }
+            const paras = Array.isArray(c.paragraphs) && c.paragraphs.length ? c.paragraphs : [c];
+            for (const p of paras) {
+                if (!p || typeof p !== 'object') continue;
+                if (p.prose) body += `<p>${escHtml(p.prose)}</p>`;
+                if (p.dialogue) body += `<blockquote>${escHtml(p.dialogue)}</blockquote>`;
+                if (p.insight) body += `<p class="insight"><strong>${(c.isDeath || p.isDeath) ? 'Epitaph' : 'Lorekeeper'}:</strong> ${escHtml(p.insight)}</p>`;
+            }
+            body += `</article><hr>`;
+        }
 
         return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>${escHtml(chronicle.title || 'Chronicles of Angband')}</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;">
+<title>${title}</title>
 <style>
-body { background: #0c0f17; color: #e2e8f0; font-family: "IM Fell English", Georgia, serif; line-height: 1.6; max-width: 800px; margin: 40px auto; padding: 20px; }
-h1, h2, h3 { color: #ffd700; border-bottom: 1px solid rgba(212, 175, 55, 0.3); padding-bottom: 6px; }
-blockquote { border-left: 3px solid #ffd700; padding: 6px 12px; margin: 10px 0; background: rgba(212, 175, 55, 0.08); font-style: italic; color: #fef08a; }
-img { max-width: 100%; border-radius: 6px; border: 1px solid rgba(212, 175, 55, 0.4); margin: 10px 0; }
-hr { border: 0; border-top: 1px solid rgba(212, 175, 55, 0.2); margin: 30px 0; }
+body { background: #0f1218; color: #c8cdd6; font-family: Georgia, serif; line-height: 1.65; max-width: 780px; margin: 40px auto; padding: 20px; }
+h1, h2 { color: #e5c368; border-bottom: 1px solid rgba(212, 175, 82, 0.3); padding-bottom: 6px; }
+.meta { color: #94a3b8; font-size: 0.9rem; }
+.chapter-death { border-left: 3px solid #991b1b; padding-left: 14px; }
+blockquote { border-left: 3px solid #d4af52; padding: 6px 12px; margin: 10px 0; background: rgba(212, 175, 82, 0.08); font-style: italic; color: #e5e7eb; }
+.insight { color: #d4af52; font-size: 0.95rem; }
+img { max-width: 100%; border-radius: 6px; border: 1px solid rgba(212, 175, 82, 0.4); margin: 10px 0; }
+hr { border: 0; border-top: 1px solid rgba(212, 175, 82, 0.2); margin: 26px 0; }
 </style>
 </head>
-<body>
-<p>${mdBody}</p>
-</body>
+<body>${body}</body>
 </html>`;
     }
 }

@@ -897,7 +897,7 @@
             const toMonster = monsterPos.clone().sub(playerPos).normalize();
             const pan = Math.max(-0.95, Math.min(0.95, toMonster.dot(rightVec)));
 
-            const playerHandPos = playerPos.clone().addScaledVector(fwd, 0.45).add(new THREE.Vector3(0.18, -0.18, 0));
+            const playerHandPos = playerPos.clone().addScaledVector(fwd, 0.45).addScaledVector(rightVec, 0.18).add(new THREE.Vector3(0, -0.18, 0));
             const playerFacePos = playerPos.clone().addScaledVector(fwd, 0.55);
             const hasLos = monsterEntity ? (monsterEntity.inLos !== false && monsterEntity.visible !== false) : true;
 
@@ -1045,10 +1045,10 @@
                     group.add(ringMesh);
                     disposables.push(ringMat);
 
-                    this._triggerVfxFlash(endPos, colorHex, 3.5, 6.0, duration);
+                    this._triggerVfxFlash(endPos, effColorHex, 3.5, 6.0, duration);
                 }
 
-                this.spawnHitSparks(endPos, colorHex, (kind === 'crit_slash') ? 24 : 14, { shockRing: kind === 'crit_slash' });
+                this.spawnHitSparks(endPos, effColorHex, (kind === 'crit_slash') ? 24 : 14, { shockRing: kind === 'crit_slash' });
             } else if (kind === 'axe_cleave') {
                 duration = 0.24;
                 group.position.copy(endPos);
@@ -1090,8 +1090,8 @@
                 shockRing.position.y = -0.15;
                 group.add(shockRing);
 
-                this._triggerVfxFlash(endPos, colorHex, 3.6, 6.5, duration);
-                this.spawnHitSparks(endPos, colorHex, 20, { shockRing: true });
+                this._triggerVfxFlash(endPos, col, 3.6, 6.5, duration);
+                this.spawnHitSparks(endPos, col, 20, { shockRing: true });
             } else if (kind === 'whip_lash') {
                 duration = 0.21;
                 lines = [];
@@ -1154,8 +1154,8 @@
                 crackRing.lookAt(startPos.clone().sub(endPos));
                 group.add(crackRing);
 
-                this._triggerVfxFlash(endPos, colorHex, 2.8, 5.5, duration);
-                this.spawnHitSparks(endPos, colorHex, 16, { shockRing: true });
+                this._triggerVfxFlash(endPos, col, 2.8, 5.5, duration);
+                this.spawnHitSparks(endPos, col, 16, { shockRing: true });
             } else if (kind === 'blunt') {
                 duration = 0.24;
                 group.position.copy(endPos);
@@ -1194,8 +1194,8 @@
                 flashDome.scale.setScalar(0.55);
                 group.add(flashDome);
 
-                this._triggerVfxFlash(endPos, colorHex, 3.0, 6.0, duration);
-                this.spawnHitSparks(endPos, colorHex, 18, { shockRing: true });
+                this._triggerVfxFlash(endPos, col, 3.0, 6.0, duration);
+                this.spawnHitSparks(endPos, col, 18, { shockRing: true });
             } else if (kind === 'pierce') {
                 duration = 0.19;
                 group.position.copy(startPos.clone().lerp(endPos, 0.22));
@@ -1228,7 +1228,7 @@
                 pRing.rotation.x = Math.PI / 2;
                 group.add(pRing);
 
-                this.spawnHitSparks(endPos, colorHex, 15);
+                this.spawnHitSparks(endPos, col, 15);
             } else if (kind === 'breath') {
                 const prof = resolveElementProfile(opts && opts.element, colorHex, opts);
                 const elem = prof.element;
@@ -1536,7 +1536,6 @@
                     group.add(rg);
                     spinMeshes.push(rg);
                 }
-                this._triggerVfxFlash(startPos, prof.color, 3.6, 8.0, duration);
                 this._triggerVfxFlash(endPos, prof.core, 4.4, 9.5, duration);
                 this.spawnHitSparks(endPos, prof.color, 22, { shockRing: true, secondaryColor: prof.core });
                 onComplete = () => {
@@ -1676,7 +1675,7 @@
                 this._triggerVfxFlash(endPos, colorHex, 4.5, 10.0, duration);
 
                 onComplete = () => {
-                    this.spawnDetonationDome(endPos, colorHex, 0.65, { element: 'chaos' });
+                    this.spawnDetonationDome(endPos, colorHex, 0.65, { element: 'elec' });
                     this.spawnHitSparks(endPos, colorHex, 18, { shockRing: true, secondaryColor: 0xeeffff });
                 };
             } else if (kind === 'aura') {
@@ -1985,7 +1984,7 @@
                     color: 0xffaa44,
                     transparent: true,
                     opacity: 0.0,
-                    blending: typeof THREE.NormalBlending !== 'undefined' ? THREE.NormalBlending : THREE.AdditiveBlending,
+                    blending: THREE.AdditiveBlending,
                     side: THREE.DoubleSide,
                     depthWrite: false,
                     depthTest: false
@@ -2006,7 +2005,7 @@
                     color: 0xff9b3d,
                     transparent: true,
                     opacity: 0.0,
-                    blending: typeof THREE.NormalBlending !== 'undefined' ? THREE.NormalBlending : THREE.AdditiveBlending,
+                    blending: THREE.AdditiveBlending,
                     side: THREE.DoubleSide,
                     depthWrite: false,
                     depthTest: false
@@ -2028,7 +2027,8 @@
             const prof = getRealmVfxProfile(this.realm);
             if (this._vmSlashArcMesh) {
                 if (this.attackAnimationTime > 0) {
-                    const prog = Math.max(0, Math.min(1, (0.24 - this.attackAnimationTime) / 0.24));
+                    const _ad = this.attackAnimationDuration || 0.24;
+                    const prog = Math.max(0, Math.min(1, (_ad - this.attackAnimationTime) / _ad));
                     if (prog >= 0.14 && prog <= 0.72) {
                         const s = (prog - 0.14) / 0.58;
                         const mir = typeof window !== 'undefined' ? window.MASTER_ITEM_REGISTRY : null;
@@ -2338,9 +2338,9 @@
             if (!this._vfxEvStart) this._vfxEvStart = new THREE.Vector3();
             if (!this._vfxEvEnd) this._vfxEvEnd = new THREE.Vector3();
             const cats = new Set();
-            const fwd = new THREE.Vector3(0, 0, -1);
+            const fwd = (this._vfxFwd || (this._vfxFwd = new THREE.Vector3())).set(0, 0, -1);
             if (this.camera) fwd.applyQuaternion(this.camera.quaternion).setY(0).normalize();
-            const rightV = new THREE.Vector3(-fwd.z, 0, fwd.x);
+            const rightV = (this._vfxRight || (this._vfxRight = new THREE.Vector3())).set(-fwd.z, 0, fwd.x);
             const count = Math.min(32, frame.events.length);
             for (let i = 0; i < count; i++) {
                 const ev = frame.events[i];

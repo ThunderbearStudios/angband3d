@@ -26,6 +26,8 @@
     let _lastItems = [], _lastFrame = null, _lastRealm = 'angband', _lastDispatcher = null;
     const _quickSlots = [null, null, null, null];
     function resolveEquipSlotCategory(raw, name, realm) {
+        const sCheck = String(name || (raw && (raw.name || raw.dname || raw.label)) || '').toLowerCase();
+        if (/\b(spellbook|prayer book|book of|tome|codex|manual|handbook|incantation|necronomicon|ritual)\b/.test(sCheck) || (raw && raw.glyph === '?')) return null;
         const rNorm = String(realm || (raw && raw.realm) || _lastRealm || 'angband').toLowerCase(), rules = getItemRules();
         const dyn = rules && rules.resolveDynamicMonsterSlot(raw, name, rNorm);
         if (dyn) return dyn.category;
@@ -46,7 +48,7 @@
         const sh = String((raw && (raw.slot_name || raw.slotName || raw.equip_slot)) || '').toLowerCase();
         for (const [k, re] of [['bow', /^(ranged|launcher|bow|shooter)$/], ['melee', /^(weapon|melee|main_hand|wield)$/], ['boots', /^(feet|boots)$/], ['gloves', /^(hands|gloves|gauntlets)$/], ['head', /^(head|helm|helmet|crown)$/], ['shield', /^(shield|off_hand|arm)$/], ['cloak', /^(cloak|mantle|back)$/], ['body', /^(body|torso|armor|armour)$/], ['light', /^(light|lite|source)$/], ['amulet', /^(neck|amulet)$/], ['ring', /^(finger|ring|left_ring|right_ring)$/]]) { if (re.test(sh)) return k; }
         const s = String(name || (raw && (raw.name || raw.dname || raw.label)) || '').toLowerCase();
-        for (const [k, re] of [['bow', /\b(short bow|long bow|crossbow|sling|bow)\b/], ['boots', /\b(boots|sandals|shoes|greaves)\b/], ['gloves', /\b(gloves|gauntlets|cesti|mittens)\b/], ['head', /\b(helm|helmet|cap|crown|hat|hood)\b/], ['shield', /\b(shield|buckler|targe)\b/], ['cloak', /\b(cloak|cape|mantle)\b/], ['amulet', /\b(amulet|necklace|pendant|talisman)\b/], ['light', /\b(torch|lantern|phial|star of|arkenstone)\b/], ['body', /\b(mail|armour|armor|robe|leather|plate|hauberk|brigandine|doublet|jerkin|coat|dragon scale)\b/], ['ring', /\bring(?!\s+mail)\b/], ['melee', /\b(dagger|sword|blade|rapier|sabre|cutlass|tulwar|scimitar|katana|bastard|zweihander|spear|lance|pike|halberd|glaive|axe|hatchet|mace|club|flail|morning star|war hammer|quarterstaff|whip|pick|mattock|trident)\b/]]) { if (re.test(s)) return k; }
+        for (const [k, re] of [['bow', /\b(short bow|long bow|crossbow|sling|bow)\b/], ['boots', /\b(boots|sandals|shoes|greaves)\b/], ['gloves', /\b(gloves|gauntlets|cesti|mittens)\b/], ['head', /\b(helm|helmet|cap|crown|hat|hood)\b/], ['shield', /\b(shield|buckler|targe)\b/], ['cloak', /\b(cloak|cape|mantle)\b/], ['amulet', /\b(amulet|necklace|pendant|talisman)\b/], ['light', /\b(torch|lantern|phial|star of|arkenstone)\b/], ['body', /\b(mail|armour|armor|robe|leather|plate|hauberk|brigandine|doublet|jerkin|coat|dragon scale)\b/], ['ring', /\bring(?!\s+mail)\b/], ['melee', /\b(dagger|sword|blade|rapier|sabre|cutlass|tulwar|scimitar|katana|bastard|zweihander|spear|lance|pike|halberd|glaive|axe|hatchet|mace|club|flail|morning star|war hammer|quarterstaff|wizardstaff|staff|scalpel|whip|pick|mattock|trident)\b/]]) { if (re.test(s)) return k; }
         return null;
     }
 
@@ -73,6 +75,7 @@
         const name = arg2IsArr ? ((raw && (raw.name || raw.dname || raw.label)) || '') : nameOrEqList;
         const realmArg = arg2IsArr ? (typeof maybeEqListOrRealm === 'string' ? maybeEqListOrRealm : maybeRealm) : maybeRealm;
         if (!Array.isArray(eqList) || !eqList.length) return null;
+        if (raw && (raw.equipped || eqList.includes(raw) || /\((?:worn|being worn|weapon in hand|in hand|wielded)\b/i.test(String(name || raw.name || '')))) return null;
         const r = String(realmArg || (raw && raw.realm) || _lastRealm || (typeof window !== 'undefined' && ((window.__app && window.__app.getActiveRealm && window.__app.getActiveRealm()) || window.__activeRealm)) || 'angband').toLowerCase();
         const slotCat = resolveEquipSlotCategory(raw, name, r);
         if (!slotCat) return null;
@@ -101,9 +104,9 @@
         const eqList = (player && Array.isArray(player.equipment)) ? player.equipment : [];
         let rawItems = [], isEquipped = false;
         if (tabNorm === 'gear' || tabNorm === 'equipment') { rawItems = eqList; isEquipped = true; }
-        else if (tabNorm === 'quiver') { rawItems = (player && Array.isArray(player.quiver)) ? player.quiver : []; }
-        else { rawItems = (player && Array.isArray(player.inventory)) ? player.inventory : []; }
-
+        else if (tabNorm === 'quiver') rawItems = (player && Array.isArray(player.quiver)) ? player.quiver : [];
+        else if (tabNorm === 'ground' || tabNorm === 'floor') rawItems = (player && (Array.isArray(player.floor) ? player.floor : (Array.isArray(player.ground) ? player.ground : []))) || [];
+        else rawItems = (player && Array.isArray(player.inventory)) ? player.inventory : [];
         const catalog = getActionCatalog(), result = [];
         for (let i = 0; i < rawItems.length; i++) {
             const raw = rawItems[i], slot = raw.slot !== undefined ? raw.slot : i;
@@ -158,7 +161,7 @@
         if (slotIndex >= 1 && slotIndex <= 4) {
             _quickSlots[slotIndex - 1] = { item, verb };
             if (typeof window !== 'undefined' && window.QuickActions && typeof window.QuickActions.setSlot === 'function' && item) {
-                const r = _lastRealm || (window.__app && window.__app.getActiveRealm && window.__app.getActiveRealm()) || 'angband';
+                const r = (window.__app && window.__app.getActiveRealm && window.__app.getActiveRealm()) || _lastRealm || 'angband';
                 const vKey = (verb && verb.key) || (typeof verb === 'string' ? verb : 'q');
                 window.QuickActions.setSlot(r, slotIndex - 1, { type: 'item', verb: vKey, name: item.name, normalizedName: String(item.name || '').toLowerCase(), tval: Number(item.tval) || 0, fallbackKey: item.letter || 'a', icon: '⚡' });
             }
@@ -364,7 +367,7 @@
     function show(frame, realm, invokerEl) {
         if (typeof window !== 'undefined' && (!window.YASD_FLAGS || window.YASD_FLAGS.SANCTUM_UI_V1 !== false)) {
             if (window.SanctumUI && typeof window.SanctumUI.show === 'function') { window.SanctumUI.show(frame, realm, invokerEl, 'gear'); return; }
-            if (typeof window.__ensureSanctumUI === 'function') window.__ensureSanctumUI().then(() => { if (window.SanctumUI && isOpen()) { close(); window.SanctumUI.show(frame, realm, invokerEl, 'gear'); } });
+            if (typeof window.__ensureSanctumUI === 'function') { window.__ensureSanctumUI().then(() => { if (window.SanctumUI && typeof window.SanctumUI.show === 'function') { hide(); window.SanctumUI.show(frame, realm, invokerEl, 'gear'); } }); return; }
         }
         _invokerEl = invokerEl || null; _selectedIndex = 0;
         const r = String(typeof realm === 'string' ? realm : ((frame && frame.realm) || 'angband')).toLowerCase();
@@ -390,7 +393,7 @@
         if (_invokerEl && typeof _invokerEl.focus === 'function') { try { _invokerEl.focus(); } catch (_) {} _invokerEl = null; }
     }
 
-    function toggle(frame, realm, invokerEl) { if (isOpen()) hide(); else show(frame, realm, invokerEl); }
+    function toggle(frame, realm, invokerEl) { if (typeof window !== 'undefined' && window.SanctumUI && window.SanctumUI.isOpen && window.SanctumUI.isOpen()) { window.SanctumUI.hide(); return; } if (isOpen()) hide(); else show(frame, realm, invokerEl); }
 
     return Object.freeze({ resolveEquipSlotCategory, compareWithEquipped, buildItemViewModel, bindQuickSlot, getQuickSlots, executeVerb, render, show, hide, close: hide, toggle, isOpen, handleKeyDown });
 });

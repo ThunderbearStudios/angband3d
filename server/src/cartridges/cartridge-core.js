@@ -1487,6 +1487,27 @@ class UniversalCartridgeEngine {
                 }
             }
         }
+        // Corner/corridor wall illumination parity: any visible walkable floor tile exposes its bounding opaque walls/doors
+        const wMinY = Math.max(0, p.y - radius), wMaxY = Math.min(MAP_H - 1, p.y + radius);
+        const wMinX = Math.max(0, p.x - radius), wMaxX = Math.min(MAP_W - 1, p.x + radius);
+        for (let ty = wMinY; ty <= wMaxY; ty++) {
+            for (let tx = wMinX; tx <= wMaxX; tx++) {
+                const floorCell = map[ty][tx];
+                if (!floorCell || !floorCell.inView || !isWalkableFeat(floorCell.feat)) continue;
+                for (let ay = -1; ay <= 1; ay++) {
+                    for (let ax = -1; ax <= 1; ax++) {
+                        if (!ax && !ay) continue;
+                        const nx = tx + ax, ny = ty + ay;
+                        if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H) continue;
+                        const adj = map[ny][nx];
+                        if (adj && !adj.inView && (adj.feat === FEAT.WALL || adj.feat === FEAT.PERM_WALL || adj.feat === FEAT.CLOSED_DOOR || adj.feat === FEAT.SECRET_DOOR)) {
+                            adj.inView = true;
+                            adj.known = true;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     hasLineOfSight(x0, y0, x1, y1) {
@@ -1567,6 +1588,7 @@ class UniversalCartridgeEngine {
                 depth: this.state.depth,
                 race: p.race,
                 class: p.class,
+                ironman: Boolean(isIronman),
                 seed: this.baseSeed || null,
                 updatedAt: Date.now()
             };
@@ -1577,67 +1599,52 @@ class UniversalCartridgeEngine {
         }
     }
 
+    parseSaveBuffer(b) {
+        if (!Buffer.isBuffer(b) || b.length < 36 || b.toString('ascii', 0, 8) !== this.magic) return null;
+        const d = b.readUInt32LE(28);
+        if (d > 4096 || 36 + d > b.length) return null;
+        try { return JSON.parse(b.toString('utf8', 36 + d)); } catch (_) { return null; }
+    }
+    isIronmanSave() {
+        try { if (fs.existsSync(this.saveFile + '.ironman')) return true; const p = this.saveFile + '.realm.json'; if (fs.existsSync(p) && JSON.parse(fs.readFileSync(p, 'utf8')).ironman) return true; } catch (_) {}
+        return Boolean(this.state && this.state.ironman);
+    }
+
     loadSave() {
         try {
+            const isIron = this.isIronmanSave();
+            const isDeadMarker = fs.existsSync(this.saveFile + '.dead');
+            if (isIron && isDeadMarker) return false;
             let targetFile = this.saveFile;
-            if (!fs.existsSync(targetFile) && fs.existsSync(this.saveFile + '.living.sav')) {
+            if (!fs.existsSync(targetFile) && !isIron && !isDeadMarker && fs.existsSync(this.saveFile + '.living.sav')) {
                 targetFile = this.saveFile + '.living.sav';
             }
             if (!fs.existsSync(targetFile)) return false;
-            const buf = fs.readFileSync(targetFile);
-            if (buf.length < 36) return false;
-            const magic = buf.toString('ascii', 0, 8);
-            if (magic !== this.magic) return false;
-            const descSize = buf.readUInt32LE(28);
-            const jsonStr = buf.toString('utf8', 36 + descSize);
-            const loaded = JSON.parse(jsonStr);
-            if (loaded && loaded.player && loaded.map && !loaded.player.dead) {
-                if (loaded.ryodBlueprint && typeof this.spec.onBlueprintHydrate === 'function') {
-                    this.spec = this.spec.onBlueprintHydrate(loaded.ryodBlueprint) || this.spec;
-                }
-                this.state = loaded;
-                if (loaded.baseSeed) this.baseSeed = loaded.baseSeed;
-                if (loaded.rngState) this.rngState = loaded.rngState;
+            const cands = [targetFile];
+            if (!isIron && !isDeadMarker && targetFile === this.saveFile && fs.existsSync(this.saveFile + '.living.sav')) cands.push(this.saveFile + '.living.sav');
+            for (const cf of cands) {
+                if (!fs.existsSync(cf)) continue;
+                const d = this.parseSaveBuffer(fs.readFileSync(cf));
+                if (!d || !d.player || d.player.dead || (cf === targetFile && !d.map)) continue;
+                if (d.ryodBlueprint && typeof this.spec.onBlueprintHydrate === 'function') this.spec = this.spec.onBlueprintHydrate(d.ryodBlueprint) || this.spec;
+                this.state = d;
+                if (d.baseSeed) this.baseSeed = d.baseSeed;
+                if (d.rngState) this.rngState = d.rngState;
                 this.state.phase = 'play';
                 this.state.menuMode = 'none';
-                if (this.state.player) {
-                    if (!this.state.player.strMax) this.state.player.strMax = this.state.player.str || 12;
-                    if (!this.state.player.ringSlots) this.state.player.ringSlots = this.getRingCapacity();
-                    if (this.state.player.allowBodyArmor === undefined) this.state.player.allowBodyArmor = this.allowsBodyArmor();
-                    if (this.state.player.god === undefined) this.state.player.god = this.state.player.deity || null;
+                const sp = this.state.player;
+                if (sp) {
+                    if (!sp.strMax) sp.strMax = sp.str || 12;
+                    if (!sp.ringSlots) sp.ringSlots = this.getRingCapacity();
+                    if (sp.allowBodyArmor === undefined) sp.allowBodyArmor = this.allowsBodyArmor();
+                    if (sp.god === undefined) sp.god = sp.deity || null;
                 }
+                if (cf !== this.saveFile) fs.copyFileSync(cf, this.saveFile);
                 this.checkExperience({ silent: true });
                 this.recalcPlayerDefenses();
                 if (this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) RyodSystems.StoryEngine.ensureStoryState(this);
                 this.updateVisibility();
                 return true;
-            }
-            // Fallback to .living.sav if main save was somehow marked dead
-            if (targetFile === this.saveFile && fs.existsSync(this.saveFile + '.living.sav')) {
-                const lBuf = fs.readFileSync(this.saveFile + '.living.sav');
-                const lDesc = lBuf.readUInt32LE(28);
-                const lLoaded = JSON.parse(lBuf.toString('utf8', 36 + lDesc));
-                if (lLoaded && lLoaded.player && !lLoaded.player.dead) {
-                    if (lLoaded.ryodBlueprint && typeof this.spec.onBlueprintHydrate === 'function') {
-                        this.spec = this.spec.onBlueprintHydrate(lLoaded.ryodBlueprint) || this.spec;
-                    }
-                    this.state = lLoaded;
-                    if (lLoaded.baseSeed) this.baseSeed = lLoaded.baseSeed;
-                    if (lLoaded.rngState) this.rngState = lLoaded.rngState;
-                    this.state.phase = 'play';
-                    this.state.menuMode = 'none';
-                    if (this.state.player) {
-                        if (!this.state.player.strMax) this.state.player.strMax = this.state.player.str || 12;
-                        if (!this.state.player.ringSlots) this.state.player.ringSlots = this.getRingCapacity();
-                        if (this.state.player.allowBodyArmor === undefined) this.state.player.allowBodyArmor = this.allowsBodyArmor();
-                        if (this.state.player.god === undefined) this.state.player.god = this.state.player.deity || null;
-                    }
-                    fs.copyFileSync(this.saveFile + '.living.sav', this.saveFile);
-                    this.checkExperience({ silent: true });
-                    this.recalcPlayerDefenses();
-                    this.updateVisibility();
-                    return true;
-                }
             }
         } catch (_) {}
         return false;
@@ -1741,7 +1748,11 @@ class UniversalCartridgeEngine {
         }
 
         if (p.dead) {
-            if (lower === 'r' || lower === 'enter' || lower === 'return' || lower === ' ') {
+            if (lower === 'n') {
+                this.initNewState(this.state.selectedRoleIdx || 0);
+                this.state.phase = 'play';
+                this.saveGame();
+            } else if (!this.isIronmanSave() && (lower === 'r' || lower === 'enter' || lower === 'return' || lower === ' ')) {
                 if (!this.loadSave()) {
                     this.initNewState(this.state.selectedRoleIdx || 0);
                     this.state.phase = 'play';
@@ -2191,18 +2202,20 @@ class UniversalCartridgeEngine {
         if (k === '0' && this.realm === 'ryod') {
             let adjAnvil = false;
             const used = this.state.usedAnvils || {};
-            if (cell.feat === FEAT.LORE_STELE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
-            RyodSystems.StoryEngine.readLoreStele(this, cell);
-            this.advanceTurn();
-            return true;
-        }
-        if (cell.feat === FEAT.DILEMMA_SHRINE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
-            return RyodSystems.StoryEngine.openShrineDilemma(this, cell);
-        }
-        for (let dy = -1; dy <= 1; dy++) {
+            const cell = this.state.map[p.y] && this.state.map[p.y][p.x];
+            if (cell && cell.feat === FEAT.LORE_STELE && RyodSystems && RyodSystems.StoryEngine) {
+                RyodSystems.StoryEngine.readLoreStele(this, cell);
+                this.advanceTurn();
+                return true;
+            }
+            if (cell && cell.feat === FEAT.DILEMMA_SHRINE && RyodSystems && RyodSystems.StoryEngine) {
+                return RyodSystems.StoryEngine.openShrineDilemma(this, cell);
+            }
+            for (let dy = -1; dy <= 1; dy++) {
                 for (let dx = -1; dx <= 1; dx++) {
                     const nx = p.x + dx, ny = p.y + dy;
-                    if (nx >= 0 && ny >= 0 && nx < MAP_W && ny < MAP_H && this.state.map[ny][nx].feat === FEAT.ANVIL) {
+                    const ncell = nx >= 0 && ny >= 0 && nx < MAP_W && ny < MAP_H && this.state.map[ny] && this.state.map[ny][nx];
+                    if (ncell && ncell.feat === FEAT.ANVIL) {
                         if (!used[`${this.state.depth || 1}:${nx},${ny}`]) adjAnvil = true;
                     }
                 }
@@ -2405,8 +2418,8 @@ class UniversalCartridgeEngine {
             return;
         }
         if (k === '>') {
-            const cell = this.state.map[p.y][p.x];
-            if (cell.feat === FEAT.DOWN_STAIR) {
+            const cell = this.state.map[p.y] && this.state.map[p.y][p.x];
+            if (cell && cell.feat === FEAT.DOWN_STAIR) {
                 if (this.realm === 'ryod' && RyodSystems && typeof RyodSystems.hasPact === 'function' && RyodSystems.hasPact(this, 'iron_stairs') && !p.godMode && !(this.spec && this.spec.godMode) && this.state.depth > 0) {
                     const remHostiles = this.state.monsters.filter(m => !m.isPet && !m.peaceful && !m.captive && m.hp > 0);
                     const initCount = Math.max(1, this.state.floorInitialHostiles || 1);
@@ -2422,7 +2435,7 @@ class UniversalCartridgeEngine {
                 this.generateLevel(nextD);
                 this.addMessage(`You descend into ${this.state.branchName} (Level ${this.state.depth}).`, 14);
                 this.saveGame();
-            } else if (this.realm === 'dcss' && cell.feat === FEAT.ALTAR) {
+            } else if (this.realm === 'dcss' && cell && cell.feat === FEAT.ALTAR) {
                 this.prayAtAltar();
             } else {
                 this.addMessage('There are no downward stairs here.');
@@ -2430,8 +2443,8 @@ class UniversalCartridgeEngine {
             return;
         }
         if (k === '<') {
-            const cell = this.state.map[p.y][p.x];
-            if (cell.feat === FEAT.UP_STAIR) {
+            const cell = this.state.map[p.y] && this.state.map[p.y][p.x];
+            if (cell && cell.feat === FEAT.UP_STAIR) {
                 const minDepth = this.spec.hasTown ? 0 : 1;
                 const hasGoalAmulet = Boolean(p.hasAmulet || p.inventory.some(it => it.isGoalArtifact || /amulet of yendor/i.test(it.name || '')));
                 if (this.state.depth === 1 && hasGoalAmulet) {
@@ -2464,19 +2477,19 @@ class UniversalCartridgeEngine {
             return;
         }
         if (lower === 'enter' || lower === 'return') {
-            const cell = this.state.map[p.y][p.x];
-            if (cell.feat === FEAT.ALTAR || cell.feat === FEAT.FOUNTAIN || cell.feat === FEAT.DOWN_STAIR || cell.feat === FEAT.UP_STAIR) {
+            const cell = this.state.map[p.y] && this.state.map[p.y][p.x];
+            if (cell && (cell.feat === FEAT.ALTAR || cell.feat === FEAT.FOUNTAIN || cell.feat === FEAT.DOWN_STAIR || cell.feat === FEAT.UP_STAIR)) {
                 this.interactContextualFeature();
                 return;
             }
-            if (cell.feat === FEAT.LORE_STELE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
-            RyodSystems.StoryEngine.readLoreStele(this, cell);
-            this.advanceTurn();
-            return true;
-        }
-        if (cell.feat === FEAT.DILEMMA_SHRINE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
-            return RyodSystems.StoryEngine.openShrineDilemma(this, cell);
-        }
+            if (cell && cell.feat === FEAT.LORE_STELE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
+                RyodSystems.StoryEngine.readLoreStele(this, cell);
+                this.advanceTurn();
+                return true;
+            }
+            if (cell && cell.feat === FEAT.DILEMMA_SHRINE && this.realm === 'ryod' && RyodSystems && RyodSystems.StoryEngine) {
+                return RyodSystems.StoryEngine.openShrineDilemma(this, cell);
+            }
         for (let dy = -1; dy <= 1; dy++) {
                 for (let dx = -1; dx <= 1; dx++) {
                     const nx = p.x + dx, ny = p.y + dy;
@@ -3350,11 +3363,21 @@ class UniversalCartridgeEngine {
         const p = this.state && this.state.player;
         if (!p) return [];
         const out = [];
-        if (Array.isArray(p.disciplinePowers)) {
-            for (const dp of p.disciplinePowers) out.push(dp);
+        let dpList = Array.isArray(p.disciplinePowers) ? p.disciplinePowers : null;
+        let innate = p.innatePower;
+        if ((!dpList || dpList.length === 0) && this.spec && Array.isArray(this.spec.roles) && this.spec.roles.length > 0) {
+            const cls = String(p.class || '').toLowerCase();
+            const matched = this.spec.roles.find(r => r && String(r.id || '').toLowerCase() === cls) || this.spec.roles[0];
+            if (matched) {
+                if (Array.isArray(matched.disciplinePowers)) dpList = matched.disciplinePowers;
+                if (!innate && matched.innatePower) innate = matched.innatePower;
+            }
         }
-        if (p.innatePower && p.innatePower.name) {
-            out.push({ ...p.innatePower, key: String(out.length + 1) });
+        if (Array.isArray(dpList)) {
+            for (const dp of dpList) out.push(dp);
+        }
+        if (innate && innate.name) {
+            out.push({ ...innate, key: String(out.length + 1) });
         }
         return out;
     }
@@ -4850,19 +4873,19 @@ class UniversalCartridgeEngine {
             return clean.padStart(left + clean.length, ' ').padEnd(w, ' ');
         };
         const lines = [
-            `          _______`,
-            `         /       \\`,
-            `        /  R I P  \\`,
-            `       /           \\`,
-            `      |${center(p.name, 13)}|`,
-            `      |${center(p.race + ' ' + p.class, 13)}|`,
-            `      |   killed    |`,
-            `      |     by      |`,
-            `      |${center(p.diedFrom || 'peril', 13)}|`,
-            `      |${center(this.state.branchName + ' ' + this.state.depth, 13)}|`,
-            `      |    2026     |`,
-            `     *|*  *  *  *  *|*`,
-            `   _____________________`
+            `         ________________`,
+            `        /                \\`,
+            `       /      R  I  P     \\`,
+            `      /                    \\`,
+            `     |${center(p.name, 22)}|`,
+            `     |${center(p.race + ' ' + p.class, 22)}|`,
+            `     |        killed        |`,
+            `     |          by          |`,
+            `     |${center(p.diedFrom || 'peril', 22)}|`,
+            `     |${center(this.state.branchName + ' ' + this.state.depth, 22)}|`,
+            `     |         2026         |`,
+            `    *|*   *    *    *    *|*`,
+            `  ____________________________`
         ];
         const rows = [];
         rows.push({ g: pad80(`${this.spec.title} — Memorial Epitaph (YASD 3D • Yendor Engine)`), a: '0e'.repeat(TERM_W) });
@@ -4951,7 +4974,7 @@ class UniversalCartridgeEngine {
             rows.push({ g: pad80(hdr), a: attr80('0e') });
             for (let i = 0; i < Math.min(20, list.length); i++) {
                 const it = list[i];
-                rows.push({ g: pad80(`  ${it.letter}) ${formatItemDesc(it)}`), a: attr80('01') });
+                rows.push({ g: pad80(`  ${it.letter}) ${formatItemDesc(it, this.state)}`), a: attr80('01') });
             }
             while (rows.length < TERM_H) rows.push({ g: pad80(''), a: attr80('01') });
             return rows;
@@ -5340,6 +5363,8 @@ class UniversalCartridgeEngine {
             sval: it.sval || 1,
             number: it.count || 1,
             weight: it.weight || 10,
+            equipped: Boolean(it.equipped),
+            slot_name: it.equipped || undefined,
             inscription: it.inscription || '',
             vm: computeVerbMask(it),
             attr: 1,
@@ -5519,6 +5544,16 @@ class UniversalCartridgeEngine {
                 hp_max: p.hpMax,
                 sp: this.realm === 'brogue' || this.realm === 'rogue' ? Math.round(((p.nutrition != null ? p.nutrition : 1000)) / 20) : p.pw,
                 sp_max: this.realm === 'brogue' || this.realm === 'rogue' ? 100 : p.pwMax,
+                spells: this.getAvailablePowers().map((pw, idx) => ({
+                    key: String(pw.key || String.fromCharCode(97 + idx)),
+                    letter: String(pw.key || String.fromCharCode(97 + idx)),
+                    name: String(pw.name || `Power ${idx + 1}`),
+                    cost: pw.cost != null ? pw.cost : 2,
+                    mana: pw.cost != null ? pw.cost : 2,
+                    level: pw.level != null ? pw.level : 1,
+                    fail: pw.fail != null ? pw.fail : 0,
+                    info: String(pw.desc || pw.effect || pw.type || pw.school || '').trim()
+                })),
                 ac: p.ac,
                 ...(this.realm === 'rogue' ? { arm: p.ac } : {}),
                 ev: p.ev != null ? p.ev : 0,

@@ -118,10 +118,14 @@
                 if (typeof d3d.camera.updateProjectionMatrix === 'function') d3d.camera.updateProjectionMatrix();
             }
         }
-        const wallCast = Boolean(canSunShadow && (!isEnabled() || gpuTier !== 'mobile-saver'));
+        const indoorSpotShadow = Boolean(!canSunShadow && d3d._enableDynamicShadows && d3d.torchSpotLight && d3d.torchSpotLight.castShadow && gpuTier !== 'mobile-saver');
+        const wallCast = Boolean((canSunShadow || indoorSpotShadow) && (!isEnabled() || gpuTier !== 'mobile-saver'));
         const highTreeCast = Boolean(canSunShadow && gpuTier === 'ultra');
-        if (d3d.wallMesh) d3d.wallMesh.castShadow = wallCast;
-        if (d3d.permWallMesh) d3d.permWallMesh.castShadow = wallCast;
+        if (d3d.wallMesh) { d3d.wallMesh.castShadow = wallCast; d3d.wallMesh.receiveShadow = true; }
+        if (d3d.permWallMesh) { d3d.permWallMesh.castShadow = wallCast; d3d.permWallMesh.receiveShadow = true; }
+        for (const m of [d3d.doorMesh, d3d.doorFrameMesh, d3d.altarMesh, d3d.fountainMesh, d3d.forgeMesh]) {
+            if (m) { m.castShadow = wallCast; m.receiveShadow = true; }
+        }
         if (d3d.treeTrunkMesh) d3d.treeTrunkMesh.castShadow = highTreeCast;
         if (d3d.treeLeavesMesh) d3d.treeLeavesMesh.castShadow = highTreeCast;
         if (d3d.upperWallMesh) d3d.upperWallMesh.castShadow = false;

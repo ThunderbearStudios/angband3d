@@ -118,7 +118,8 @@
                 '#define vMetalnessMapUv yasdUv',
                 '#define vEmissiveMapUv yasdUv',
                 '#define vBumpMapUv yasdUv',
-                '#define vAlphaMapUv yasdUv'
+                '#define vAlphaMapUv yasdUv',
+                '#define vAoMapUv yasdUv'
             ].join('\n');
         }
         return '#define vUv yasdUv';

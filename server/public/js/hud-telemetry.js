@@ -145,7 +145,7 @@
         const r = String(realm || 'angband').toLowerCase();
         const lore = lookupMonsterLore(entity, r);
         const spdDelta = normalizeSpeedDelta(entity.speed !== undefined ? entity.speed : (lore && lore.speed), r);
-        const speedChip = spdDelta > 0 ? `⚡ +${spdDelta}` : (spdDelta < 0 ? `🐢 ${spdDelta}` : '');
+        const speedChip = spdDelta > 0 ? `+${spdDelta} Spd` : (spdDelta < 0 ? `${spdDelta} Spd` : '');
         const acVal = (lore && lore.ac !== undefined) ? lore.ac : ((lore && lore.evn !== undefined) ? `EV ${lore.evn}${lore.pd ? ` [${lore.pd}d${lore.ps || 4}]` : ''}` : entity.ac);
         const rc = (typeof window !== 'undefined' && window.RealmCartridge) ? window.RealmCartridge : ((typeof RealmCartridge !== 'undefined') ? RealmCartridge : null);
         const defSchema = (rc && typeof rc.getDefenseSchema === 'function') ? rc.getDefenseSchema(r) : null;
@@ -154,7 +154,7 @@
         let spellChip = '';
         if (lore && Array.isArray(lore.spells) && lore.spells.length > 0) {
             const breath = lore.spells.find(s => /^BR_|breath/i.test(String(s))) || lore.spells[0];
-            const clean = String(breath).replace(/^BR_/, '🔥 ').replace(/^BA_/, '💥 ').replace(/^BO_/, '⚡ ');
+            const clean = String(breath).replace(/^BR_/, '[BR] ').replace(/^BA_/, '[BA] ').replace(/^BO_/, '[BO] ');
             spellChip = clean;
         }
         const resists = (lore && Array.isArray(lore.known_resists) && lore.known_resists.length > 0)
@@ -235,9 +235,9 @@
         _lastFeelingSig = sig;
 
         if (r === 'silq') {
-            const st = player.stealth_mode ? '🤫 Stealth' : '👣 Stride';
+            const st = player.stealth_mode ? 'Stealth' : 'Stride';
             const sng = song1 && song2 ? `${song1} + ${song2}` : (song1 || song2);
-            el.textContent = sng ? `${st} • 🎵 ${sng}` : `${st}${player.stealth_score !== undefined ? ` (${player.stealth_score})` : ''}`;
+            el.textContent = sng ? `${st} • ♪ ${sng}` : `${st}${player.stealth_score !== undefined ? ` (${player.stealth_score})` : ''}`;
             el.className = 'hud-feeling-pill feeling-silq';
             el.classList.remove('hidden');
             return;
@@ -248,8 +248,8 @@
         }
         const idx = Math.max(0, Math.min(9, monFeel > 0 ? monFeel : (objFeel >= 7 ? 5 : 2)));
         const label = monFeel > 0 ? (FEELING_LABELS[idx] || `Feeling ${idx}`) : 'Calm';
-        const vaultTag = objFeel >= 7 ? ' • 💎 Vault' : (objFeel >= 4 ? ' • ✨ Loot' : '');
-        el.textContent = `${idx >= 7 ? '💀' : (idx >= 4 ? '⚠' : '🕯')} ${label}${vaultTag}`;
+        const vaultTag = objFeel >= 7 ? ' • Vault' : (objFeel >= 4 ? ' • Loot' : '');
+        el.textContent = `${idx >= 7 ? '[!]' : (idx >= 4 ? '[*]' : '[·]')} ${label}${vaultTag}`;
         el.className = 'hud-feeling-pill ' + (idx >= 7 ? 'feeling-deadly' : (idx >= 4 ? 'feeling-warn' : 'feeling-calm'));
         el.classList.remove('hidden');
     }
@@ -265,7 +265,7 @@
             document.body.classList.toggle('hud-preset-veteran', next === 'veteran');
             const btn = document.getElementById('btn-hud-preset');
             if (btn) {
-                btn.textContent = next === 'immersive' ? '🛡 HUD: Immersive' : '🎛 HUD: Veteran';
+                btn.textContent = next === 'immersive' ? 'HUD: Immersive' : 'HUD: Veteran';
                 btn.setAttribute('aria-pressed', next === 'veteran' ? 'true' : 'false');
             }
         }
@@ -289,7 +289,7 @@
                 const isIron = _permadeathMode === 'ironman';
                 reloadBtn.disabled = isIron;
                 reloadBtn.style.opacity = isIron ? '0.45' : '';
-                reloadBtn.title = isIron ? '☠ Ironman Permadeath Active — Checkpoints Sealed' : 'Load Last Saved Checkpoint [R]';
+                reloadBtn.title = isIron ? 'Ironman Permadeath Active — Checkpoints Sealed' : 'Load Last Saved Checkpoint [R]';
             }
         }
         return _permadeathMode;

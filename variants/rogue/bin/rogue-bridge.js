@@ -228,13 +228,13 @@ class RogueEngine extends UniversalCartridgeEngine {
         const p = this.state && this.state.player;
         const k = String(rawKey || '').trim();
         const dirMap = {
-            h: [-1, 0], ArrowLeft: [-1, 0], a: [-1, 0],
+            h: [-1, 0], ArrowLeft: [-1, 0],
             l: [1, 0], ArrowRight: [1, 0],
             j: [0, 1], ArrowDown: [0, 1],
             k: [0, -1], ArrowUp: [0, -1],
             y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1]
         };
-        if (p && dirMap[k]) {
+        if (p && dirMap[k] && this.state.phase === 'play' && this.state.menuMode === 'none') {
             if (p.frozen > 0) {
                 this.addMessage('You are frozen solid and cannot move!', 11);
                 this.advanceTurn();

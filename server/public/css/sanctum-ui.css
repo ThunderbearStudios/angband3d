@@ -1,5 +1,7 @@
 /* sanctum-ui.css — Scotopic Obsidian & Brass PoE Sanctum + Transparent 3D Paperdoll Stage */
+@layer reset, tokens, base, layout, components, hud, modals, overrides;
 
+@layer modals {
 body.sanctum-active #hud-overlay,
 body.sanctum-active #char-panel,
 body.sanctum-active #minimap-container,
@@ -23,8 +25,11 @@ body.sanctum-active .hud-panel {
     justify-content: center;
     padding: 16px;
     pointer-events: auto;
-    color: #c8cdd6;
-    font-family: var(--font-sans, 'Inter', system-ui, -apple-system, sans-serif);
+    color: var(--text-primary, #d4dae3);
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #556075 #14171d;
+    font-family: var(--font-ui, 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
 }
 
 .sanctum-root {
@@ -32,11 +37,13 @@ body.sanctum-active .hud-panel {
 }
 
 .sanctum-merchant-root {
-    background: radial-gradient(circle at 30% 50%, rgba(16, 20, 28, 0.25), rgba(10, 12, 18, 0.72));
+    background: rgba(8, 10, 16, 0.90);
 }
 
 .sanctum-root.hidden,
-.sanctum-merchant-root.hidden {
+.sanctum-merchant-root.hidden,
+.sanctum-shell .hidden,
+.sanctum-tooltip.hidden {
     display: none !important;
 }
 
@@ -56,15 +63,16 @@ body.sanctum-active .hud-panel {
 /* Keep the Character & Gear shell non-blocking behind the transparent paperdoll stage */
 .sanctum-shell {
     background: transparent;
-    box-shadow: 0 0 0 9999px rgba(8, 10, 15, 0.74), 0 24px 64px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+    outline: 100vmax solid rgba(8, 10, 15, 0.74);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
 .sanctum-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 10px 16px;
+    gap: 8px;
+    padding: 10px 14px;
     background: #141820;
     border-bottom: 1px solid rgba(200, 162, 83, 0.30);
     flex-shrink: 0;
@@ -73,7 +81,14 @@ body.sanctum-active .hud-panel {
 .sanctum-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
+    min-width: 0;
+    max-width: 285px;
+    flex-shrink: 1;
+}
+
+.sanctum-brand > div:last-child {
+    min-width: 0;
 }
 
 .sanctum-crest {
@@ -89,31 +104,38 @@ body.sanctum-active .hud-panel {
 }
 
 .sanctum-hero-name {
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 700;
     color: #e6ebf2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .sanctum-hero-sub {
-    font-size: 12px;
+    font-size: 11.5px;
     color: #96a0b2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .sanctum-nav {
     display: flex;
-    gap: 6px;
+    gap: 4px;
+    flex-shrink: 0;
 }
 
 .sanctum-tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 7px 12px;
+    gap: 5px;
+    padding: 6px 8px;
     border-radius: 6px;
     border: 1px solid rgba(148, 163, 184, 0.22);
     background: #1a1f29;
     color: #b7c0ce;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
 }
@@ -127,29 +149,39 @@ body.sanctum-active .hud-panel {
 .sanctum-tab-btn kbd,
 .sanctum-kbd,
 .sanctum-btn-crt kbd {
-    padding: 1px 5px;
+    padding: 1px 6px;
     border-radius: 4px;
-    background: #11151d;
-    border: 1px solid #333b4d;
-    color: #c8a253;
+    background: #11141b;
+    border: 1px solid #353f52;
+    color: var(--brass-bright, #e5c368);
     font-size: 11px;
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-terminal, 'Fira Code', ui-monospace, monospace);
 }
 
 .sanctum-header-actions {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-shrink: 0;
 }
 
 .sanctum-gold-pill {
-    padding: 5px 10px;
+    padding: 5px 11px;
     border-radius: 999px;
     background: #231e14;
     border: 1px solid rgba(200, 162, 83, 0.48);
-    color: #e5c36d;
+    color: var(--brass-bright, #e5c368);
     font-weight: 700;
     font-size: 13px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.sanctum-btn-crt,
+.sanctum-btn-close,
+.sanctum-tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .sanctum-btn-crt,
@@ -157,12 +189,12 @@ body.sanctum-active .hud-panel {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 10px;
+    padding: 6px 11px;
     border-radius: 6px;
-    border: 1px solid #364156;
+    border: 1px solid #384459;
     background: #1a202c;
-    color: #c8cdd6;
-    font-size: 12px;
+    color: var(--text-primary, #d4dae3);
+    font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
 }
@@ -178,14 +210,14 @@ body.sanctum-active .hud-panel {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(410px, 1.35fr) minmax(280px, 1fr) minmax(260px, 0.85fr);
+    grid-template-columns: minmax(456px, 1.42fr) minmax(272px, 0.98fr) minmax(256px, 0.85fr);
     gap: 0;
 }
 
 .sanctum-paperdoll-col {
     display: flex;
     flex-direction: column;
-    padding: 12px;
+    padding: 0;
     background: transparent;
     border-right: 1px solid rgba(200, 162, 83, 0.24);
     min-height: 0;
@@ -195,8 +227,8 @@ body.sanctum-active .hud-panel {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 146px minmax(150px, 1fr) 146px;
-    gap: 8px;
+    grid-template-columns: 152px minmax(160px, 1fr) 152px;
+    gap: 0;
     align-items: stretch;
 }
 
@@ -206,23 +238,27 @@ body.sanctum-active .hud-panel {
     justify-content: space-between;
     gap: 4px;
     background: #141820;
-    padding: 6px;
-    border-radius: 6px;
-    border: 1px solid rgba(200, 162, 83, 0.22);
+    padding: 10px 8px;
+    border: none;
 }
 
 .sanctum-socket {
     display: flex;
     align-items: center;
     gap: 7px;
-    padding: 5px 8px;
+    padding: 6px 8px;
     border-radius: 6px;
-    border: 1px solid rgba(100, 116, 139, 0.28);
+    border: 1px solid rgba(120, 136, 158, 0.34);
     background: rgba(20, 24, 32, 0.94);
     color: #c8cdd6;
     text-align: left;
     cursor: pointer;
-    min-height: 40px;
+    min-height: 56px;
+}
+
+.sanctum-socket.drag-over {
+    border-color: #e5c36d;
+    background: rgba(43, 36, 22, 0.96);
 }
 
 .sanctum-socket.empty {
@@ -246,16 +282,16 @@ body.sanctum-active .hud-panel {
 }
 
 .sock-lbl {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #8893a6;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-secondary, #bcc6d6);
 }
 
 .sock-val {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    color: #dbe1ea;
+    color: var(--text-heading, #edf0f5);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -308,18 +344,20 @@ body.sanctum-active .hud-panel {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: 8px;
+    margin-top: 0;
+    padding: 8px 10px;
+    background: #141820;
+    border-top: 1px solid rgba(200, 162, 83, 0.2);
 }
 
 .sanctum-stats-bar {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
-    gap: 6px;
-    margin-top: 10px;
-    padding: 8px;
-    border-radius: 6px;
-    background: rgba(20, 24, 32, 0.92);
-    border: 1px solid rgba(148, 163, 184, 0.22);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px 6px;
+    margin-top: 0;
+    padding: 10px 12px;
+    background: #141820;
+    border-top: 1px solid rgba(148, 163, 184, 0.22);
 }
 
 .sanctum-stat-cell {
@@ -329,14 +367,14 @@ body.sanctum-active .hud-panel {
 }
 
 .st-k {
-    font-size: 10px;
-    color: #8b95a7;
+    font-size: 10.5px;
+    color: var(--text-secondary, #bcc6d6);
     font-weight: 700;
 }
 
 .st-v {
-    font-size: 13px;
-    color: #e6ebf2;
+    font-size: 13.5px;
+    color: var(--text-heading, #edf0f5);
     font-weight: 700;
 }
 
@@ -358,9 +396,10 @@ body.sanctum-active .hud-panel {
 .sanctum-pack-head,
 .sm-pane-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px 8px;
     margin-bottom: 8px;
     font-size: 13px;
     font-weight: 700;
@@ -398,13 +437,14 @@ body.sanctum-active .hud-panel {
 }
 
 .sanctum-search {
-    padding: 5px 9px;
-    border-radius: 5px;
-    border: 1px solid #323b4d;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid #353f52;
     background: #11151d;
-    color: #d7dce4;
-    font-size: 12px;
-    min-width: 145px;
+    color: var(--text-primary, #d4dae3);
+    font-size: 13px;
+    flex: 1 1 100%;
+    min-width: 0;
 }
 
 .sanctum-item-list {
@@ -421,14 +461,14 @@ body.sanctum-active .hud-panel {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 7px 9px;
+    padding: 8px 10px;
     border-radius: 6px;
-    border: 1px solid #2a3140;
+    border: 1px solid #2d3545;
     background: #1d222c;
-    color: #d5dae2;
+    color: var(--text-primary, #d4dae3);
     text-align: left;
     cursor: pointer;
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .sanctum-item-row.selected {
@@ -523,23 +563,11 @@ body.sanctum-active .hud-panel {
 
 .sanctum-qs-lbl { font-size: 11px; color: #8c97aa; }
 
-.sanctum-qs-btn {
-    padding: 4px 7px;
-    border-radius: 4px;
-    border: 1px solid #343d4e;
-    background: #1c222d;
-    color: #c8cdd6;
-    font-size: 11px;
-    cursor: pointer;
-}
-
-.sanctum-qs-btn.bound { border-color: #5fd68a; color: #5fd68a; }
-
 /* Spells & Commands Tabs */
-.sanctum-spells-wrap,
-.sanctum-cmd-wrap,
 .sanctum-body-spells,
-.sanctum-body-commands {
+.sanctum-body-commands,
+.sanctum-body-stats,
+.sanctum-body-floor {
     flex: 1;
     min-height: 0;
     display: flex;
@@ -547,7 +575,114 @@ body.sanctum-active .hud-panel {
     padding: 14px;
     gap: 10px;
     background: #161a22;
+    overflow-y: auto;
 }
+
+.sanctum-stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.sanctum-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(200, 162, 83, 0.26);
+    background: #1a1f29;
+    min-height: 0;
+}
+
+.sanctum-card-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: #dce0e8;
+    border-bottom: 1px solid #2b3240;
+    padding-bottom: 6px;
+}
+
+.sanctum-kv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    gap: 8px;
+}
+
+.sanctum-res-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+    gap: 7px;
+}
+
+.sanctum-res-pill {
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid #30394a;
+    background: #141820;
+    color: var(--text-secondary, #bcc6d6);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.sanctum-res-pill.active {
+    border-color: #c8a253;
+    background: #2b2416;
+    color: #e5c36d;
+}
+
+.sanctum-enc-bar {
+    font-size: 11px;
+    color: #9ca3b2;
+    padding: 2px 2px 6px;
+}
+
+.sanctum-item-wt {
+    font-size: 11px;
+    color: #8f97a8;
+}
+
+.sanctum-compare-card {
+    padding: 7px 9px;
+    border-radius: 6px;
+    border: 1px solid #2e3646;
+    background: #141820;
+    font-size: 12px;
+}
+.sanctum-compare-card.up { border-color: rgba(95, 214, 138, 0.5); }
+.sanctum-compare-card.dn { border-color: rgba(240, 123, 123, 0.5); }
+.cmp-lbl { font-size: 10px; text-transform: uppercase; color: #8f97a8; margin-bottom: 2px; }
+.cmp-val { font-weight: 600; color: #dce0e8; }
+
+.sanctum-tooltip {
+    position: fixed;
+    z-index: 9600;
+    max-width: 248px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(200, 162, 83, 0.55);
+    background: #141820;
+    color: #c8cdd6;
+    pointer-events: none;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    font-size: 12px;
+}
+.sanctum-tip-title { font-weight: 700; color: #dce0e8; margin-bottom: 3px; }
+.sanctum-tip-sub { font-size: 11px; color: #9ca3b2; }
+.sanctum-tip-cmp { font-size: 11px; color: #e5c36d; margin-top: 3px; }
+
+.sm-qty-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 5px;
+    border-radius: 6px;
+    border: 1px solid #323b4d;
+    background: #1a1f29;
+}
+.sm-qty-val { font-size: 12px; font-weight: 700; color: #e5c36d; min-width: 24px; text-align: center; }
 
 .sanctum-magic-actions,
 .sanctum-cmd-bar {
@@ -578,8 +713,8 @@ body.sanctum-active .hud-panel {
     min-height: 0;
     overflow-y: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 10px;
     align-content: start;
 }
 
@@ -588,11 +723,11 @@ body.sanctum-active .hud-panel {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 9px 11px;
+    padding: 10px 12px;
     border-radius: 6px;
-    border: 1px solid #2d3545;
+    border: 1px solid #30394a;
     background: #1c212c;
-    color: #d7dce4;
+    color: var(--text-primary, #d4dae3);
     text-align: left;
     cursor: pointer;
 }
@@ -603,8 +738,8 @@ body.sanctum-active .hud-panel {
 }
 
 .cmd-txt, .sp-body { flex: 1; min-width: 0; }
-.cmd-name, .sp-name { font-size: 13px; font-weight: 700; color: #e4e8ef; }
-.cmd-desc, .sp-meta { font-size: 11px; color: #8c97aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmd-name, .sp-name { font-size: 13.5px; font-weight: 700; color: var(--text-heading, #edf0f5); }
+.cmd-desc, .sp-meta { font-size: 12px; color: var(--text-secondary, #bcc6d6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Merchant Dual-Column */
 .sm-columns {
@@ -616,8 +751,16 @@ body.sanctum-active .hud-panel {
     background: #2b3240;
 }
 
+.sm-columns.is-inspecting {
+    grid-template-columns: 1fr;
+}
+
+.sm-columns.is-inspecting .sm-pane:nth-child(2) {
+    display: none;
+}
+
 .sm-ware-row.unaffordable .sm-price { color: #f07b7b; }
-.sm-price { font-size: 12px; font-weight: 700; color: #e5c36d; }
+.sm-price { font-size: 12.5px; font-weight: 700; color: var(--brass-bright, #e5c368); }
 .sm-row-acts { display: flex; gap: 5px; }
 
 .sm-footer {
@@ -625,14 +768,18 @@ body.sanctum-active .hud-panel {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 9px 14px;
+    padding: 10px 14px;
     background: #141820;
     border-top: 1px solid rgba(200, 162, 83, 0.28);
-    font-size: 12px;
+    font-size: 13px;
 }
 
-.sm-prompt-txt { color: #c8a253; font-weight: 600; }
+.sm-prompt-txt { color: var(--brass-bright, #e5c368); font-weight: 600; }
 .sm-prompt-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.sm-inspect-card { gap: 10px; padding: 18px; border-color: rgba(200, 162, 83, 0.45); background: #191e28; }
+.sm-inspect-badge { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--brass-bright, #e5c368); }
+.sm-inspect-line { font-size: 14px; line-height: 1.55; color: var(--text-primary, #d4dae3); white-space: pre-wrap; }
+.sm-inspect-actions { display: flex; gap: 8px; margin-top: 8px; }
 .sanctum-empty { padding: 24px; text-align: center; color: #8c97aa; font-size: 13px; }
 
 @media (max-width: 960px) {
@@ -644,11 +791,32 @@ body.sanctum-active .hud-panel {
     .sanctum-body-gear { display: flex; flex-direction: column; overflow-y: auto; }
     .sanctum-paperdoll-col, .sanctum-pack-col, .sanctum-insp-col { flex: 0 0 auto; overflow: visible; border-right: none; border-bottom: 1px solid rgba(148, 163, 184, 0.16); }
     .sanctum-item-list { max-height: 220px; }
-    .sm-columns { grid-template-columns: 1fr; overflow-y: auto; }
-    .sanctum-arena { grid-template-columns: 104px minmax(110px, 1fr) 104px; height: 290px; min-height: 290px; flex: none; gap: 5px; }
+    .sm-columns, .sanctum-stats-grid { grid-template-columns: 1fr; overflow-y: auto; }
+    .sanctum-arena { grid-template-columns: 108px minmax(96px, 1fr) 108px; height: auto; min-height: 296px; flex: none; gap: 0; }
     .sanctum-socket-col { padding: 4px; gap: 3px; }
-    .sanctum-socket { min-height: 36px; padding: 3px 5px; gap: 4px; }
+    .sanctum-socket,
+    .sanctum-tab-btn,
+    .sanctum-verb-btn,
+    .sm-act-btn,
+    .sanctum-mini-btn,
+    .sanctum-subtab,
+    .sanctum-cat-pill { min-height: 44px; }
+    .sanctum-socket { padding: 4px 6px; gap: 4px; }
     .sock-lbl { font-size: 9px; }
     .sock-val { font-size: 10px; }
     .sanctum-shell { background: transparent; }
+}
+
+@media (pointer: coarse) {
+    .sanctum-socket,
+    .sanctum-tab-btn,
+    .sanctum-verb-btn,
+    .sm-act-btn,
+    .sanctum-mini-btn,
+    .sanctum-subtab,
+    .sanctum-cat-pill {
+        min-height: 44px;
+        min-width: 44px;
+    }
+}
 }

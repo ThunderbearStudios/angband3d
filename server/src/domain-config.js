@@ -152,7 +152,8 @@ function isLegacyHost(hostHeader) {
 function handleLegacyDomainRedirect(req, res, hostHeader) {
     if (LEGACY_DOMAIN_MODE !== 'redirect_301') return false;
     if (!isLegacyHost(hostHeader)) return false;
-    const urlPath = req.url || '/';
+    const rawUrl = String(req.url || '/');
+    const urlPath = (rawUrl.startsWith('/') && !rawUrl.startsWith('//') && !rawUrl.startsWith('/\\')) ? rawUrl : '/';
     if (urlPath === '/health' || urlPath === '/healthz') return false;
     res.writeHead(301, {
         'Location': `https://${PRIMARY_DOMAIN}${urlPath}`,
@@ -174,16 +175,18 @@ function hasFloorSidecarsForRealm(realm) {
     return FLOOR_SIDECAR_REALMS.has(String(realm).toLowerCase().trim());
 }
 
-function parseJsonDeathFlag(parsed) {
+function parseJsonDeathFlag(parsed, realm) {
     if (!parsed || typeof parsed !== 'object') return false;
     if (parsed.dead === true || parsed.isDead === true || parsed.gameOver === true || parsed.state === 'dead') {
         return true;
     }
+    const rNorm = String(realm || parsed.realm || '').toLowerCase();
+    const isCEng = rNorm === 'angband' || rNorm === 'silq' || rNorm === 'frogcomposband' || rNorm === 'hengband';
     const p = parsed.player || parsed.hero || null;
     if (p && typeof p === 'object') {
         if (p.dead === true || p.isDead === true) return true;
         const maxHp = Number(p.maxHp ?? p.hp_max ?? p.max_hp ?? p.mhp ?? 0);
-        if (typeof p.hp === 'number' && maxHp > 0 && p.hp <= 0) return true;
+        if (typeof p.hp === 'number' && maxHp > 0 && (isCEng ? p.hp < 0 : p.hp <= 0)) return true;
     }
     return false;
 }

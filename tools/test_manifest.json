@@ -68,6 +68,7 @@
     "test_ryod_v5_story_immersion.js",
     "test_v14_3_visual_enrichment.js",
     "test_v14_4_sanctum_ui.js",
+    "test_skyrim_pbr_and_sconces.js",
     "test_outdoor_fidelity.js"
   ],
   "playtest": [

@@ -188,7 +188,7 @@
         }
         const items = [];
         if (frame && frame.term && Array.isArray(frame.term.rows)) {
-            const itemRegex = /(?:^|\s+)([a-zA-Z0-9*])[\)\.\:\-]\s+([^\n\r]{1,70})/g;
+            const itemRegex = /(?:^|\s+)([a-zA-Z0-9*])[\)\.]\s+([^\n\r]{1,70})/g;
             for (let ri = 0; ri < frame.term.rows.length; ri++) {
                 const line = frame.term.rows[ri].g || '';
                 itemRegex.lastIndex = 0;
@@ -639,12 +639,20 @@
         }
         const steps = [];
         const isSingleVerb = (intent.item === undefined || intent.item === null) && !intent.dir && !intent.target && intent.qty === undefined && !intent.confirm;
-        steps.push({ send: verbKey, expect: (model, fr) => (model.prompt && (model.prompt.kind === 'item' || model.prompt.kind === 'select' || model.prompt.kind === 'direction')) || (model.legacy && (model.legacy.promptKind === 'select' || model.legacy.isItemPrompt || model.legacy.isTargeting)) || model.isIdle || Boolean(fr && fr.ui && (fr.ui.more || (isSingleVerb && (fr.ui.overlay > 0 || !fr.ui.awaiting_command)))), desc: `verb:${intent.verb}` });
+        steps.push({ send: verbKey, expect: (model, fr) => (model.prompt && (model.prompt.kind === 'item' || model.prompt.kind === 'select' || model.prompt.kind === 'direction' || model.prompt.kind === 'string' || (model.prompt.kind === 'menu' && /(?:which|item|装備品|持ち物|どれ|どの)/i.test(model.prompt.text || '')))) || (model.legacy && (model.legacy.promptKind === 'select' || model.legacy.isItemPrompt || model.legacy.isTargeting)) || model.isIdle || Boolean(fr && fr.ui && (fr.ui.more || (isSingleVerb && (fr.ui.overlay > 0 || !fr.ui.awaiting_command)))), desc: `verb:${intent.verb}` });
         if (intent.item !== undefined && intent.item !== null) {
             let targetLetter = typeof intent.item === 'string' ? intent.item : (intent.item.letter || intent.item.label);
             if (!targetLetter && r === 'angband' && intent.item && typeof intent.item.slot === 'number') { targetLetter = getVanillaLetter(intent.item.slot); }
             if (targetLetter) {
-                steps.push({ send: targetLetter, itemObj: typeof intent.item === 'object' ? intent.item : null, verify: (model) => { const visible = (model.items && model.items.length) ? model.items : (model.legacy && model.legacy.items) || []; if (visible.length > 0) { const match = visible.find(it => (it.key || it.letter) === targetLetter); if (!match) return 'handoff'; if (intent.item && intent.item.name) { const expectName = intent.item.name.toLowerCase(); const actualName = (match.name || match.rowLabel || (match.label && match.label.length > 1 ? match.label : '') || '').toLowerCase(); if (actualName && !actualName.includes(expectName) && !(actualName.length >= 6 && expectName.includes(actualName))) { return 'handoff'; } } } return true; }, expect: (model, fr) => { if (intent.verb === 'drop' && intent.qty !== undefined) { return Boolean((model.prompt && model.prompt.kind === 'quantity') || (model.legacy && model.legacy.isQuantityPrompt) || (fr && fr.ui && !fr.ui.awaiting_command)); } if (intent.verb === 'aim' || intent.verb === 'zap' || intent.verb === 'throw' || intent.verb === 'fire') { return (intent.dir || intent.target) ? Boolean((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || (fr && fr.ui && !fr.ui.awaiting_command)) : (model.isIdle || (fr.ui && fr.ui.more) || Boolean(model.prompt && model.prompt.kind === 'direction') || Boolean(model.legacy && model.legacy.isTargeting)); } return model.isIdle || (fr.ui && fr.ui.more); }, desc: `item:${targetLetter}` });
+                const normItemTxt = (s) => String(s || '').toLowerCase().replace(/^\d+\s+|^an?\s+/, '').replace(/\{[^}]*\}|\([^)]*\)/g, '').replace(/(?:es|s)\b/g, '').replace(/\s+/g, ' ').trim();
+                steps.push({ send: targetLetter, itemObj: typeof intent.item === 'object' ? intent.item : null, verify: (model) => { const visible = (model.items && model.items.length) ? model.items : (model.legacy && model.legacy.items) || []; if (visible.length > 0) { const match = visible.find(it => (it.key || it.letter) === targetLetter); const expectName = (intent.item && intent.item.name) ? intent.item.name.toLowerCase() : ''; const nameOf = (it) => String((it && (it.name || it.rowLabel || (it.label && it.label.length > 1 ? it.label : '') || '')) || '').toLowerCase(); if (r === 'frogcomposband' && expectName) { const matchesExpect = (s) => { const low = String(s || '').toLowerCase(); return Boolean(low && (low.includes(expectName) || (low.length >= 6 && expectName.includes(low)))); }; if (!match || (!matchesExpect(nameOf(match)) && !matchesExpect(match.rowLabel))) { const reindexed = visible.find(it => matchesExpect(it.name) || matchesExpect(it.rowLabel) || matchesExpect(it.label)); if (reindexed && (reindexed.key || reindexed.letter)) { const curStep = this.plan && this.plan[this.stepIndex]; if (curStep) curStep.send = reindexed.key || reindexed.letter; return true; } } } if (!match) return 'handoff'; if (expectName) { const actualName = nameOf(match); const ne = normItemTxt(expectName), na = normItemTxt(actualName); if (actualName && !actualName.includes(expectName) && !(actualName.length >= 6 && expectName.includes(actualName)) && !(ne && na && (na.includes(ne) || ne.includes(na)))) { return 'handoff'; } } } return true; }, expect: (model, fr) => { if (r === 'frogcomposband' && (intent.verb === 'wield' || intent.verb === 'wear') && /choose an equipment slot/i.test((model && model.prompt && model.prompt.text) || '')) { return true; } if (intent.verb === 'browse' || intent.verb === 'study' || intent.verb === 'inscribe') { return Boolean((model.prompt && (model.prompt.kind === 'spell' || model.prompt.kind === 'string' || model.prompt.kind === 'screen')) || (fr && fr.ui && (fr.ui.overlay > 0 || !fr.ui.awaiting_command || fr.ui.more)) || model.isIdle); } if (intent.verb === 'drop' && intent.qty !== undefined) { return Boolean((model.prompt && model.prompt.kind === 'quantity') || (model.legacy && model.legacy.isQuantityPrompt) || (fr && fr.ui && !fr.ui.awaiting_command)); } if (intent.verb === 'aim' || intent.verb === 'zap' || intent.verb === 'throw' || intent.verb === 'fire') { return (intent.dir || intent.target) ? Boolean((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || (fr && fr.ui && !fr.ui.awaiting_command)) : (model.isIdle || (fr.ui && fr.ui.more) || Boolean(model.prompt && model.prompt.kind === 'direction') || Boolean(model.legacy && model.legacy.isTargeting)); } return model.isIdle || (fr.ui && fr.ui.more); }, desc: `item:${targetLetter}` });
+                if (r === 'frogcomposband' && (intent.verb === 'wield' || intent.verb === 'wear')) {
+                    steps.push({
+                        dynamic: (model) => /choose an equipment slot/i.test((model && model.prompt && model.prompt.text) || '')
+                            ? [{ send: 'a', expect: (m, f) => m.isIdle || Boolean(f && f.ui && f.ui.more), desc: 'fcb-slot:a' }]
+                            : []
+                    });
+                }
             }
         }
         if (intent.verb === 'drop' && intent.qty !== undefined) {
@@ -654,7 +662,7 @@
             }
             steps.push({ send: 'enter', expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: 'drop-confirm-qty' });
         }
-        if (intent.dir || (intent.target && !['quaff', 'eat', 'read', 'wield', 'takeoff', 'drop', 'ignore', 'examine', 'inscribe', 'uninscribe', 'refill', 'browse', 'study', 'look', 'target', 'pickup'].includes(vLower))) {
+        if (intent.dir || (intent.target && !['quaff', 'eat', 'read', 'wield', 'wear', 'puton', 'takeoff', 'remove', 'drop', 'ignore', 'examine', 'inscribe', 'uninscribe', 'refill', 'browse', 'study', 'look', 'target', 'pickup'].includes(vLower))) {
             const targetKey = intent.dir || resolveTargetKey(r, intent.target);
             steps.push({ send: targetKey, expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: `target:${targetKey}` });
         }
@@ -670,7 +678,7 @@
         this.lastFrame = frame;
         const model = this._classify(frame);
         const isDirectMore = Boolean(intent && (intent.verb === 'more' || intent.verb === 'more_move'));
-        const isStoreAction = Boolean(intent && (intent.verb === 'store_buy' || (frame && frame.ui && frame.ui.context === 'store')));
+        const isStoreAction = Boolean(intent && (intent.verb === 'store_buy' || (frame && frame.ui && (frame.ui.context === 'store' || frame.ui.store))));
         const skipUnwind = isDirectMore || isStoreAction;
         if (!model.isIdle && !skipUnwind) {
             const inModalPrompt = Boolean(frame && frame.ui && frame.ui.overlay === 0 && !frame.ui.more && !frame.ui.awaiting_command);
@@ -717,7 +725,7 @@
     };
     CommandDispatcher.prototype.onFrame = function (frame) {
         if (this.state === 'Idle') { return; }
-        if (this.sentSeq !== null && frame && frame.seq !== undefined && frame.seq <= this.sentSeq) { return; }
+        if (this.sentSeq !== null && frame && frame.seq !== undefined && frame.seq <= this.sentSeq && (this.sentSeq - frame.seq) < 100) { return; }
         this.lastFrame = frame;
         if (frame && ((frame.phase && frame.phase !== 'play') || (frame.player && frame.player.dead))) {
             this._clearMenuRouterPending();

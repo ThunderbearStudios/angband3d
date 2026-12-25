@@ -127,7 +127,8 @@
         if (frame.phase && frame.phase !== 'play') return true;
         const r = String(frame.realm || '').toLowerCase();
         const isCEngine = r === 'angband' || r === 'silq' || r === 'frogcomposband' || r === 'hengband';
-        const isDead = Boolean(frame.player.dead || (frame.player.hp !== undefined && (isCEngine ? frame.player.hp < 0 : frame.player.hp <= 0) && frame.player.hp_max > 0));
+        const maxHpVal = Number(frame.player.hp_max ?? frame.player.max_hp ?? frame.player.maxHp ?? frame.player.mhp);
+        const isDead = Boolean(frame.player.dead || (frame.player.hp !== undefined && (isCEngine ? frame.player.hp < 0 : frame.player.hp <= 0) && maxHpVal > 0));
         if (isDead) return false;
         if (forceTerminal) return true;
         const ui = frame.ui;
@@ -143,6 +144,11 @@
             const fullText = screenTextOf(frame, decode);
             if (fullText.includes('low hitpoint warning') || fullText.includes('low hitpoint')) return false;
             if (isDirectionalTargetingText(fullText)) return false;
+            const hasMenuOrItemText = Boolean(
+                (ui.prompt && /^(item|item_action|menu|spell|yesno|string|quantity|store|screen|count)/.test(ui.prompt.kind)) ||
+                /(inven:|equip:|\(inven|\(equip|\(inventory\)|\(equipment\)|inventory\s*\||\|\s*equipment|command:|which item|select item|what do you want to |持ち物：|装備：|コマンド:)/i.test(fullText)
+            );
+            if (ui.cursor && ui.cursor.active && !hasMenuOrItemText) return false;
             return true;
         }
         return false;
@@ -170,14 +176,14 @@
             /inventory\s*\|\s*equipment/.test(screenText) ||
             ['select item:', 'inven:', '(inven', '(inventory)', 'inventory pack (', 'inventory |', '| equipment', 'equip:', '(equip', '(equipment)', 'equipped gear (',
             'quiver:', '(quiver', 'choice:', 'what do you want to ', 'which item do you wish to ', 'which item?', 'which potion?', 'drink which', 'which scroll?', 'which spell?', 'which prayer?',
-            'which book?', 'wear/wield which', 'wield which', 'wear which', 'put on which', 'equip which', 'apply which', 'evoke which', 'take off which', 'remove which item', 'remove which', 'drop which',
+            'which book?', 'wear/wield which', 'wield which', 'wear which', 'put on which', 'equip which', 'apply which', 'evoke which', 'take off which', 'remove which item', 'remove which', 'drop which', 'get which', 'pick up which', 'pick up what',
             'throw which', 'fire which', 'shoot which', 'quaff which', 'read which', 'destroy which', 'eat which', 'use which', 'use or invoke which', 'use, zap, or evoke which',
             'aim which', 'zap which', 'activate which', 'inscribe which', 'uninscribe which', 'refill which', 'refill with which',
             'fuel with which', 'fuel which', 'browse which', 'cast which', 'study which'].some(s => screenText.includes(s)) && !screenText.includes('what do you want to engrave') ||
             (isHeng && !hasStoreText && (
                 screenText.includes('持ち物：') || screenText.includes('装備：') ||
                 ((screenText.includes('inventory:') || screenText.includes('equipment:') || screenText.includes('(inventory)') || screenText.includes('(equipment)')) && screenText.includes('command:')) ||
-                ['どれを装備', 'どれを外しますか', 'どれを落としますか', 'どれを投げますか', 'どれを食べますか', 'どれを使いますか', 'どの杖', 'どのロッド', 'どれを発動', '銘を刻み', '銘を消', 'どの呪文', 'どれを学習'].some(s => screenText.includes(s))
+                ['どれを装備', 'どれを装備からはずしますか', 'どれを外しますか', 'どれを落としますか', 'どれを投げますか', 'どれを食べますか', 'どれを使いますか', 'どの杖', 'どのロッド', 'どれを発動', '銘を刻み', '銘を消', 'どの呪文', 'どれを学習'].some(s => screenText.includes(s))
             ))
         );
         const isStore = !isItemPrompt && (hasStoreText || ((isRetailStoreFeat || isHomeFeat) && inOverlay));
@@ -490,10 +496,11 @@
             const check = (s) => screenText.includes(s) || cyRowText.includes(s);
 
             if (check('wear/wield') || check('wear which') || check('wield which') || check('put on which') || check('equip which') || check('what do you want to wear') || check('what do you want to wield') || check('what do you want to put on') || check('which item do you wish to wield') || check('which item do you wish to wear') || check('which item do you wish to put on') || check('どれを装備')) verbPrompt = 'wear';
-            else if (check('remove which') || check('take off') || check('what do you want to take off') || check('what do you want to remove') || check('which item do you wish to take off') || check('which item do you wish to remove') || check('どれを外しますか')) verbPrompt = 'remove';
+            else if (check('remove which') || check('take off') || check('what do you want to take off') || check('what do you want to remove') || check('which item do you wish to take off') || check('which item do you wish to remove') || check('どれを装備からはずしますか') || check('どれを外しますか')) verbPrompt = 'remove';
             else if (check('sell which') || check('どのアイテムを売') || check('どれを売')) verbPrompt = 'sell';
             else if (check('purchase which') || check('buy which')) verbPrompt = 'buy';
             else if (check('drop which') || check('what do you want to drop') || check('which item do you wish to drop') || check('どれを落としますか') || (realm === 'frogcomposband' && check('drop'))) verbPrompt = 'drop';
+            else if (check('get which') || check('pick up which') || check('pick up what') || check('どれを拾いますか')) verbPrompt = 'pickup';
             else if (check('throw which') || check('what do you want to throw') || check('which item do you wish to throw') || check('どれを投げますか') || (realm === 'frogcomposband' && check('throw'))) verbPrompt = 'throw';
             else if (check('fire which') || check('shoot which') || check('what do you want to fire') || (realm === 'frogcomposband' && check('shoot'))) verbPrompt = 'fire';
             else if (check('quaff which') || check('drink which') || check('what do you want to drink') || check('what do you want to quaff') || check('which item do you wish to quaff') || check('which item do you wish to drink') || check('どの薬') || (realm === 'frogcomposband' && check('quaff'))) verbPrompt = 'quaff';
@@ -577,24 +584,28 @@
         const inv = (player && Array.isArray(player.inventory)) ? player.inventory : [];
         const eq = (player && Array.isArray(player.equipment)) ? player.equipment : [];
         const quiv = (player && Array.isArray(player.quiver)) ? player.quiver : [];
-        const allPlayerItems = [...inv, ...eq, ...quiv];
-        const hasPlayerLists = Boolean(player && (Array.isArray(player.inventory) || Array.isArray(player.equipment) || Array.isArray(player.quiver)));
+        const flr = (player && Array.isArray(player.floor)) ? player.floor : ((player && Array.isArray(player.ground)) ? player.ground : []);
+        const allPlayerItems = [...inv, ...eq, ...quiv, ...flr];
+        const hasPlayerLists = Boolean(player && (Array.isArray(player.inventory) || Array.isArray(player.equipment) || Array.isArray(player.quiver) || flr.length > 0));
         const r0 = String(row0Lower || (prompt && prompt.text) || '').toLowerCase();
         const cleanRow0 = r0.replace(/\/?\s*for\s+(?:equip|inven|quiver)\b|\|\s*for\s+quiver\b|\/?\s*装備品/g, '');
-        const hasEquipHdr = /(?:^|\s)(?:\(?equip:|equipped gear|装備:|装備：)|\bequip:/i.test(cleanRow0);
+        const hasEquipHdr = /(?:^|\s)(?:\(?equip:|equipped gear|装備:|装備：)|\bequip:/i.test(cleanRow0) || /(?:^|\(|\/)装備品|どれを装備からはず|どれを外しますか/i.test(r0);
         const hasQuiverHdr = /\(?quiver:|矢筒/i.test(cleanRow0);
         const hasInvenHdr = /(?:^|\s)(?:\(?inven:|inventory pack|持ち物)/i.test(cleanRow0);
-        const isEquipList = (hasEquipHdr && !hasInvenHdr) || (!hasEquipHdr && !hasInvenHdr && legacy && legacy.listKind === 'equip');
+        const promptV = String((prompt && prompt.verb) || (legacy && legacy.verbPrompt) || '').toLowerCase();
+        const isEquipList = (hasEquipHdr && !hasInvenHdr) || (!hasEquipHdr && !hasInvenHdr && ((legacy && legacy.listKind === 'equip') || promptV === 'remove' || promptV === 'takeoff'));
         const isQuiverList = (hasQuiverHdr && !hasInvenHdr && !hasEquipHdr) || (!hasEquipHdr && !hasInvenHdr && !hasQuiverHdr && legacy && legacy.listKind === 'quiver');
         const isInvenList = (hasInvenHdr && !hasEquipHdr) || (!hasEquipHdr && !hasInvenHdr && legacy && legacy.listKind === 'inven');
         const itemRows = (legacy && (legacy.itemRows || legacy.items)) || [];
         if (!itemRows.length) {
             if (!optMirror3d || !hasPlayerLists || !prompt || prompt.kind !== 'item') return [];
             const v = String(prompt.verb || '').toLowerCase();
+            const rNorm = String((frame && frame.realm) || '').toLowerCase();
+            const isCartRealm = /^(nethack|dcss|brogue|rogue|ryod)$/.test(rNorm);
             const cat = (typeof window !== 'undefined' && window.ActionCatalog) ? window.ActionCatalog : null;
-            const catVerb = v === 'wear' ? 'wield' : (v === 'remove' ? 'takeoff' : (v === 'use' ? 'use_staff' : v));
+            const catVerb = v === 'wear' ? 'wield' : (v === 'remove' ? 'takeoff' : (v === 'use' ? (isCartRealm ? 'activate' : 'use_staff') : v));
             const bitIdx = (cat && Array.isArray(cat.VERB_BITS) && catVerb) ? cat.VERB_BITS.indexOf(catVerb) : -1;
-            const pool = isEquipList ? eq : (isQuiverList ? quiv : (isInvenList ? inv : ((v === 'remove' || v === 'takeoff') ? eq : (v === 'fire' ? (quiv.length ? quiv : inv) : inv))));
+            const pool = isEquipList ? eq : (isQuiverList ? quiv : (isInvenList ? inv : ((v === 'pickup' || v === 'get') && flr.length ? flr : ((v === 'remove' || v === 'takeoff') ? eq : (v === 'fire' ? (quiv.length ? quiv : inv) : inv)))));
             const rangeM = cleanRow0.match(/(?:inven|equip|quiver):\s*([a-z0-9])-([a-z0-9])/i);
             const loL = rangeM ? rangeM[1].toLowerCase() : null, hiL = rangeM ? rangeM[2].toLowerCase() : null;
             const filtered = pool.filter((it) => {
@@ -603,12 +614,17 @@
                     const lt = String(it.letter).toLowerCase();
                     if (lt < loL || lt > hiL) return false;
                 }
-                if (bitIdx >= 0 && typeof it.vm === 'number') return (it.vm & (1 << bitIdx)) !== 0;
+                if (bitIdx >= 0 && typeof it.vm === 'number') {
+                    if (v === 'use') return (it.vm & ((1 << bitIdx) | (1 << 6) | (1 << 4))) !== 0;
+                    return (it.vm & (1 << bitIdx)) !== 0;
+                }
                 return true;
             });
             return filtered.map((it, idx) => {
-                const k = it.letter || it.key || it.label || String.fromCharCode(97 + (idx % 26));
-                return Object.assign({}, it, { key: k, letter: k, label: it.name || 'Item', display: `[${k}]` });
+                const rawK = typeof it.letter === 'string' && it.letter.trim().length === 1 ? it.letter.trim()
+                    : (typeof it.key === 'string' && it.key.trim().length === 1 ? it.key.trim() : '');
+                const k = rawK || (idx < 26 ? String.fromCharCode(97 + idx) : '');
+                return Object.assign({}, it, { key: k, letter: k, label: it.name || 'Item', display: k ? `[${k}]` : '' });
             });
         }
         if (hasPlayerLists) {
@@ -617,10 +633,28 @@
             const result = [];
             for (const row of itemRows) {
                 const rowKey = String(row.key || '').toLowerCase(), rowLabel = String(row.label || '').toLowerCase();
-                let match = matchPool.find(p => {
+                let match = rowLabel ? matchPool.find(p => {
                     const pLetter = String(p.letter || p.label || '').toLowerCase();
-                    return Boolean(pLetter && pLetter === rowKey);
-                });
+                    if (!pLetter || pLetter !== rowKey) return false;
+                    const pName = String(p.name || '').toLowerCase();
+                    return pName && (rowLabel.includes(pName) || pName.includes(rowLabel));
+                }) : null;
+                if (!match && rowLabel) {
+                    const cleanRl = rowLabel.replace(/^[^\w\p{L}]+/u, '').replace(/^(?:right|left)\s+hand:\s*/i, '').trim();
+                    if (cleanRl.length >= 4) {
+                        match = matchPool.find(p => {
+                            if (!p.name) return false;
+                            const pName = String(p.name).toLowerCase();
+                            return cleanRl.includes(pName) || pName.includes(cleanRl);
+                        });
+                    }
+                }
+                if (!match) {
+                    match = matchPool.find(p => {
+                        const pLetter = String(p.letter || p.label || '').toLowerCase();
+                        return Boolean(pLetter && pLetter === rowKey);
+                    });
+                }
                 if (!match && rowLabel) {
                     match = matchPool.find(p => {
                         if (!p.name) return false;
@@ -684,16 +718,17 @@
             kind = 'menu'; verb = null;
         } else if (legacy && (legacy.isStore || legacy.mode === 'store')) {
             kind = 'store'; verb = null;
-        } else if (isSpellOrAbilityMenu(legacy ? legacy.screenText : '') ||
-                   /(?:cast|study|browse|memorise)\s+which|(?:use|sing)\s+which|which\s+(?:spell|prayer|book|power)|どの(?:魔法|呪文|本)/i.test(activeLower)) {
+        } else if (!(/(?:cast|study|browse|use)\s+(?:from\s+)?which\s+book|use\s+which\s+book|どの呪文書|どの本(?:から|を)/i.test(activeLower)) && (isSpellOrAbilityMenu(legacy ? legacy.screenText : '') ||
+                   /(?:cast|study|memorise)\s+which|(?:use|sing)\s+which|which\s+(?:spell|prayer|power)|どの(?:魔法|呪文)/i.test(activeLower))) {
             kind = 'spell'; verb = verb || 'cast';
         } else if ((legacy && legacy.mode === 'item-list' && legacy.promptKind === 'select') ||
                    (legacy && legacy.isItemPrompt && legacy.promptKind === 'select') ||
-                   /(?:select\s+item|what\s+do\s+you\s+want\s+to\s+|which\s+item\s+do\s+you\s+wish\s+to\s+|which\s+(?:item|potion|scroll|book|weapon|armour|wand|staff|rod|piece)|wear\/wield\s+which|wear\s+which|wield\s+which|put\s+on\s+which|equip\s+which|apply\s+which|evoke\s+which|take\s+off|remove\s+which|drop\s+which|sell\s+which|purchase\s+which|buy\s+which|throw\s+which|fire\s+which|shoot\s+which|quaff\s+which|drink\s+which|read\s+which|eat\s+which|destroy\s+which|examine\s+which|inspect\s+which|choice:)/i.test(activeLower)) {
+                   (!(inPlay && ui.awaiting_command && !ui.more && (ui.overlay || 0) === 0 && (/^you\s+/i.test(activeLower) || /(?:ました|した|外した|はずした)[。.]?$/i.test(activeLower))) &&
+                    /(?:select\s+item|what\s+do\s+you\s+want\s+to\s+|which\s+item\s+do\s+you\s+wish\s+to\s+|which\s+(?:item|potion|scroll|book|weapon|armour|wand|staff|rod|piece)|wear\/wield\s+which|wear\s+which|wield\s+which|put\s+on\s+which|equip\s+which|apply\s+which|evoke\s+which|take\s+off\s+which|remove\s+which|どれを装備からはずしますか|どれを外しますか|drop\s+which|get\s+which|pick\s+up\s+(?:which|what)|どれを拾いますか|sell\s+which|purchase\s+which|buy\s+which|throw\s+which|fire\s+which|shoot\s+which|quaff\s+which|drink\s+which|read\s+which|eat\s+which|destroy\s+which|examine\s+which|inspect\s+which|choice:)/i.test(activeLower))) {
             kind = 'item'; verb = legacy ? legacy.verbPrompt : null;
             if (!verb) {
                 if (/what do you want to (?:wear|wield|put on)|put on which|equip which|which item do you wish to (?:wield|wear|put on)/i.test(activeLower)) verb = 'wear';
-                else if (/what do you want to (?:take off|remove)|remove which|which item do you wish to (?:take off|remove)/i.test(activeLower)) verb = 'remove';
+                else if (/what do you want to (?:take off|remove)|remove which|which item do you wish to (?:take off|remove)|どれを装備からはずしますか|どれを外しますか/i.test(activeLower)) verb = 'remove';
                 else if (/what do you want to (?:drink|quaff)|drink which|quaff which|which item do you wish to (?:quaff|drink)/i.test(activeLower)) verb = 'quaff';
                 else if (/what do you want to eat|eat which|which item do you wish to eat/i.test(activeLower)) verb = 'eat';
                 else if (/what do you want to read|read which|which item do you wish to read/i.test(activeLower)) verb = 'read';
@@ -705,9 +740,10 @@
                 else if (/purchase which|buy which/i.test(activeLower)) verb = 'buy';
                 else if (/examine which|inspect which/i.test(activeLower)) verb = 'examine';
                 else if (/what do you want to throw|throw which|which item do you wish to throw/i.test(activeLower)) verb = 'throw';
+                else if (/get which|pick up which|pick up what|どれを拾いますか/i.test(activeLower)) verb = 'pickup';
             }
         } else if ((legacy && (legacy.isNamePrompt || legacy.mode === 'name')) ||
-                   /(?:enter\s+(?:a\s+)?name|enter\s+name|character's\s+name|inscribe\b|inscription|file\s+name|名前を入力)/i.test(activeLower)) {
+                   /(?:enter\s+(?:a\s+)?name|enter\s+name|character's\s+name|inscribe\b|inscription|file\s+name|名前を入力|銘[:：]|銘を入力)/i.test(activeLower)) {
             kind = 'string'; verb = null;
         } else if ((inPlay && ui.awaiting_command && !ui.more && (ui.overlay || 0) === 0) || (legacy && legacy.promptKind === 'command') || activeLower.includes('command:') || activeLower.includes('コマンド:')) {
             kind = 'command'; verb = null;
@@ -735,7 +771,8 @@
         let prompt;
         const bp = frame && frame.ui && frame.ui.prompt;
         if (bp && bp.kind) {
-            prompt = { kind: bp.kind, text: bp.text !== undefined ? bp.text : '', verb: bp.verb !== undefined ? bp.verb : null, src: bp.src || 'hook' };
+            const resolvedVerb = (bp.verb !== undefined && bp.verb !== null) ? bp.verb : (legacy && legacy.verbPrompt ? legacy.verbPrompt : null);
+            prompt = { kind: bp.kind, text: bp.text !== undefined ? bp.text : '', verb: resolvedVerb, src: bp.src || 'hook' };
             if (bp.slot !== undefined) prompt.slot = bp.slot;
         } else {
             prompt = derivePromptFromScraper(frame, realm, legacy, opts);
@@ -761,7 +798,12 @@
         const spellItems = isSpellPrompt ? extractSpellItems(rows, isHeng, decode) : [];
         const regions = extractMultiColumnItems(rows, isHeng, decode);
 
+        const hasMenuOrItemForCursor = Boolean(
+            (prompt.kind && /^(item|item_action|menu|spell|yesno|string|quantity|store|screen|count)/.test(prompt.kind)) ||
+            /(inven:|equip:|\(inven|\(equip|\(inventory\)|\(equipment\)|inventory\s*\||\|\s*equipment|command:|which item|select item|what do you want to |持ち物：|装備：|コマンド:)/i.test((legacy && legacy.screenText) || row0Lower)
+        );
         const isDirTargeting = Boolean((legacy && legacy.isDirectionalTargeting) || isDirectionalTargetingText(legacy ? legacy.screenText : '') ||
+            (ui.cursor && ui.cursor.active && overlay === 0 && !ui.awaiting_command && !hasMenuOrItemForCursor) ||
             prompt.kind === 'direction' || prompt.kind === 'target' || (legacy && (legacy.isTargeting || legacy.isTargetingPrompt)));
 
         let mirror = null;
@@ -773,8 +815,12 @@
                 else if (prompt.kind === 'quantity' || prompt.kind === 'rest') mirror = 'quantity';
                 else if (prompt.kind === 'count') mirror = 'count';
                 else if (prompt.kind === 'screen') mirror = null;
-                else if (prompt.kind === 'string') mirror = /inscribe|inscription|engrave/i.test((prompt.text || '') + ' ' + row0) ? 'string' : null;
-                else if (isSpellPrompt) mirror = (spellItems.length > 0 || (frame && Array.isArray(frame.spells) && frame.spells.length > 0) || optBridgeSpells) ? 'spell' : null;
+                else if (prompt.kind === 'string') mirror = /inscribe|inscription|engrave|銘[:：]|銘を入力/i.test((prompt.text || '') + ' ' + row0) ? 'string' : null;
+                else if (isSpellPrompt) {
+            const hasExplicitEmptySpells = Boolean(frame && ((Array.isArray(frame.spells) && frame.spells.length === 0) || (frame.player && Array.isArray(frame.player.spells) && frame.player.spells.length === 0)));
+            const dcssNoSpells = realm === 'dcss' && /no spells|don't know any|cannot cast/i.test(row0Lower);
+            mirror = (spellItems.length > 0 || (frame && Array.isArray(frame.spells) && frame.spells.length > 0) || (optBridgeSpells && !hasExplicitEmptySpells && !dcssNoSpells)) ? 'spell' : null;
+        }
                 else if (prompt.kind === 'item_action' || (prompt.kind === 'menu' && (row0Lower.includes('command for ') || String(prompt.text || '').toLowerCase().includes('command for ') || row0Lower.includes('に対するコマンド')))) {
                     mirror = (prompt.kind === 'item_action' || regions.length > 0 || !rows.length || rows.length <= 2) ? 'item-menu' : null;
                 }

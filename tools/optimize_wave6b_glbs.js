@@ -8,7 +8,7 @@
  *     2. Bake static-skin 0-anim multi-mesh (hydra.glb) + flatten + join same-material primitives (werewolf/lizard/flail/hydra/bat/centaur)
  *     3. Simplify high-poly outliers (kraken <= 8500, Imp <= 6500, horse_mount <= 6500, bear/bear_armored <= 6500) + compact unused joints
  *   Pass B (Three.js r187 .ktx2.glb sidecars + ktx2-glb-manifest.json):
- *     4. Transcode embedded textures of heavy .glb (>= 2.0 MB VRAM) + referenced multi-file .gltf props into KHR_texture_basisu .ktx2.glb sidecars
+ *     4. Transcode embedded textures of heavy .glb (>= 1.5 MB VRAM) + referenced multi-file .gltf props into KHR_texture_basisu .ktx2.glb sidecars
  */
 'use strict';
 
@@ -45,6 +45,9 @@ const REFERENCED_GLTFS = [
     'polyhaven/models/moon_rock_02/moon_rock_02.gltf',
     'polyhaven/models/street_rat/street_rat.gltf',
     'polyhaven/models/shrub_02/shrub_02.gltf',
+    'polyhaven/models/shrub_04/shrub_04.gltf',
+    'polyhaven/models/shrub_sorrel_01/shrub_sorrel_01.gltf',
+    'polyhaven/models/fern_02/fern_02.gltf',
     'polyhaven/models/pachira_aquatica_01/pachira_aquatica_01.gltf',
     'polyhaven/models/pine_roots/pine_roots.gltf',
     'models/items/Anvil_Log.gltf',
@@ -63,7 +66,8 @@ const SIMPLIFY_TARGETS = {
     'Imp.glb': 6500,
     'horse_mount.glb': 6500,
     'bear.glb': 6500,
-    'bear_armored.glb': 6500
+    'bear_armored.glb': 6500,
+    'clockwork_owl.glb': 4500
 };
 
 const JOIN_MULTI_PRIM_TARGETS = new Set([
@@ -75,7 +79,8 @@ const JOIN_MULTI_PRIM_TARGETS = new Set([
     'floating_eye.glb',
     'bat.glb',
     'centaur.glb',
-    'chest_metal.glb'
+    'chest_metal.glb',
+    'clockwork_owl.glb'
 ]);
 
 function resolveCachedPkg(pkgName) {
@@ -482,7 +487,8 @@ async function main() {
                     vramBytes += Math.round((meta.width || 0) * (meta.height || 0) * 4 * 1.333);
                 } catch (_) {}
             }
-            if (vramBytes >= 2 * 1048576) targets.push({ src: fp, isGltf: false });
+            const isPriorityKtx = /^(MountainLion|feline_predator|Skull|demon_skull|clockwork_owl|ring_signet)\.glb$/i.test(path.basename(fp));
+            if (isPriorityKtx || vramBytes >= 1.5 * 1048576) targets.push({ src: fp, isGltf: false });
         }
 
         for (const rel of REFERENCED_GLTFS) {
@@ -519,8 +525,24 @@ async function main() {
             }
         }
 
+        const keepSet = new Set(Object.values(manifest).map((rel) => path.resolve(ROOT, 'server', 'public', rel.replace(/^\//, ''))));
+        let pruned = 0;
+        const walkAll = (dir) => {
+            if (!fs.existsSync(dir)) return;
+            for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+                const p = path.join(dir, ent.name);
+                if (ent.isDirectory()) walkAll(p);
+                else if (ent.name.endsWith('.ktx2.glb') && !keepSet.has(path.resolve(p))) {
+                    fs.unlinkSync(p);
+                    try { if (fs.existsSync(p + '.gz')) fs.unlinkSync(p + '.gz'); } catch (_) {}
+                    try { if (fs.existsSync(p + '.br')) fs.unlinkSync(p + '.br'); } catch (_) {}
+                    pruned++;
+                }
+            }
+        };
+        walkAll(ASSETS_ROOT);
         fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-        console.log(`[optimize_wave6b_glbs] PASS: ${ktxWritten} written, ${ktxFresh} fresh | manifest entries=${Object.keys(manifest).length}`);
+        console.log(`[optimize_wave6b_glbs] PASS: ${ktxWritten} written, ${ktxFresh} fresh, ${pruned} pruned | manifest entries=${Object.keys(manifest).length}`);
     } finally {
         try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
     }

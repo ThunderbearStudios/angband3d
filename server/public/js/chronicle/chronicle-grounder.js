@@ -4745,11 +4745,28 @@ class ChronicleGrounder {
             let jpTitle = '深淵の残響';
             let jpProse = `${name}は地下${depth}階（${depthFt}）の闇を進み、${weapon}を構えて気配を探る。`;
             let jpInsight = '狭い通路に敵を誘い込み、一対一の勝負に持ち込むべし。';
+            let isJpDeath = false;
             if (event && event.type === 'HERO_DEATH') {
+                isJpDeath = true;
                 const diedFrom = (event.data && event.data.diedFrom) || '致命傷';
                 jpTitle = `墓碑銘：${name}の最期`;
                 jpProse = `無念なり——${name}は${depth === 0 ? '城下町' : `地下${depth}階`}にて${diedFrom}により倒れた。されどその武勇は五輪の年代記に永く刻まれん。`;
                 jpInsight = '死もまた修行の一歩なり。次なる転生にて雪辱を果たせ。';
+            } else if (event && event.type === 'UNIQUE_SLAIN') {
+                const uName = (event.data && (event.data.name || event.data.monsterName)) || foe;
+                jpTitle = `宿敵討伐：${uName}`;
+                jpProse = `${name}は${weapon}の極意をもって強敵${uName}を討ち果たした。その名は深淵に響き渡る。`;
+                jpInsight = '大物を討ち取った後は、速やかに傷を癒し周囲の伏兵に備えよ。';
+            } else if (event && event.type === 'LEVEL_UP') {
+                jpTitle = `境地開眼`;
+                jpProse = `幾多の修羅場をくぐり抜け、${name}の技と気魄は新たな高みへと昇華した。`;
+            } else if (event && event.type === 'FLOOR_CHANGE') {
+                jpTitle = depth === 0 ? '城下町への帰還' : `地下${depth}階への降下`;
+                jpProse = `${name}は${depth === 0 ? '安息の城下町へ戻った。' : `冷気漂う地下${depth}階（${depthFt}）へ足を踏み入れた。`}`;
+            } else if (event && event.type === 'MORTAL_PERIL') {
+                jpTitle = '生死の境';
+                jpProse = `危うし、${name}！鮮血が床を染め、命の灯火が激しく揺らぐ。`;
+                jpInsight = '退くもまた兵法なり。回復薬か帰還の巻物を躊躇わず用いよ。';
             } else if (event && event.type === 'ONBOARDING_TOWN_ARRIVAL') {
                 jpTitle = '城下町への出立';
                 jpProse = `${name}は変愚蛮怒の城下町に立つ。深淵へ降りる前に雑貨屋（1）で松明と食料を整えよ。`;
@@ -4763,6 +4780,8 @@ class ChronicleGrounder {
                 timestamp: new Date().toISOString(),
                 turn: (player && player.turn) || 0,
                 depth,
+                type: isJpDeath ? 'HERO_DEATH' : ((event && event.type) || 'EXPLORATION'),
+                isDeath: isJpDeath,
                 eventType: (event && event.type) || 'EXPLORATION',
                 tradition: tradition.name,
                 title: jpTitle,
@@ -6408,7 +6427,8 @@ class ChronicleGrounder {
                 const d = event.data ? event.data.newDepth : 1;
                 const oldD = event.data && event.data.oldDepth !== undefined ? event.data.oldDepth : (depth || 0);
                 const isDescent = d > oldD;
-                title = isDescent ? `Descent to ${d * 50} Feet` : `Ascent to ${d === 0 ? 'the Surface' : `${d * 50} Feet`}`;
+                const dFmt = (typeof this.formatRealmDepth === 'function') ? this.formatRealmDepth(d, rk, player) : `${d * 50} Feet`;
+                title = isDescent ? `Descent to ${dFmt}` : `Ascent to ${d === 0 ? 'the Surface' : dFmt}`;
                 const turnSeed = Math.abs((player ? player.turn || 0 : 0) + (d * 19));
 
                 if (isDescent) {
@@ -6582,8 +6602,8 @@ class ChronicleGrounder {
             if ((data.monsterName || data.monster) && (ev.type === 'MONSTER_DIES' || ev.type === 'SLAIN' || ev.type === 'MONSTER_KILLED')) {
                 killSet.add(ChronicleGrounder.extractSlainMonsterName(data.monsterName || data.monster));
             }
-            if (ev.type === 'UNIQUE_SLAIN' && data.monsterName) {
-                uniqueSlain = ChronicleGrounder.extractSlainMonsterName(data.monsterName);
+            if (ev.type === 'UNIQUE_SLAIN' && (data.name || data.monsterName)) {
+                uniqueSlain = ChronicleGrounder.extractSlainMonsterName(data.name || data.monsterName);
                 killSet.add(uniqueSlain);
             }
 

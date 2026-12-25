@@ -54,6 +54,32 @@
         return el;
     }
 
+    function canShowIn3d(frame) {
+        const app = root && (root.__app || root.app);
+        const isForced = Boolean(app && typeof app.isForceTerminal === 'function' && app.isForceTerminal());
+        if (isForced || !frame || frame.phase !== 'play' || !frame.player) return false;
+        const r = String(frame.realm || '').toLowerCase();
+        const isCEng = r === 'angband' || r === 'silq' || r === 'frogcomposband' || r === 'hengband';
+        const hpMax = Number(frame.player.hp_max ?? frame.player.max_hp ?? frame.player.maxHp ?? frame.player.mhp);
+        const isDead = Boolean(frame.player.dead || (frame.player.hp !== undefined && (isCEng ? frame.player.hp < 0 : frame.player.hp <= 0) && hpMax > 0));
+        return !isDead;
+    }
+
+    function isStoreFrame(frame) {
+        const sc = root && root.ScreenContext;
+        const pFeat = (sc && typeof sc.playerFeatOf === 'function') ? sc.playerFeatOf(frame) : 0;
+        const isHeng = String((frame && frame.realm) || '').toLowerCase() === 'hengband';
+        const onStoreTile = (pFeat >= 7 && pFeat <= 14) || (pFeat >= 32 && pFeat <= 40) || (isHeng && pFeat === 4);
+        const inStoreOverlay = Boolean(onStoreTile && frame && frame.ui && (frame.ui.overlay || 0) > 0);
+        return Boolean(
+            canShowIn3d(frame) && (
+                frame.store || frame.inStore || inStoreOverlay ||
+                (frame.ui && frame.ui.prompt && frame.ui.prompt.kind === 'store') ||
+                (sc && typeof sc.classify === 'function' && sc.classify(frame) && sc.classify(frame).mode === 'store')
+            )
+        );
+    }
+
     function sync(frame) {
         if (!isEnabled()) return null;
         if (root && root.SanctumUI && typeof root.SanctumUI.isOpen === 'function' && root.SanctumUI.isOpen()) {
@@ -61,14 +87,7 @@
         }
         const el = ensureEl();
         if (!el) return null;
-        const sc = root && root.ScreenContext;
-        const isStore = Boolean(
-            frame && frame.phase === 'play' && (
-                frame.store || frame.inStore ||
-                (frame.ui && frame.ui.prompt && frame.ui.prompt.kind === 'store') ||
-                (sc && typeof sc.classify === 'function' && sc.classify(frame) && sc.classify(frame).mode === 'store')
-            )
-        );
+        const isStore = isStoreFrame(frame);
         if (!isStore) {
             _dismissedSig = '';
             if (root && root.SanctumMerchant && typeof root.SanctumMerchant.hide === 'function') root.SanctumMerchant.hide();
@@ -84,12 +103,23 @@
             _lastSig = 'delegated';
             return root.SanctumMerchant.sync(frame);
         }
-        if (sanctumOn && root && typeof root.__ensureSanctumUI === 'function' && !root._sanctumUiLoading) {
-            root._sanctumUiLoading = true;
-            root.__ensureSanctumUI().then(() => {
-                root._sanctumUiLoading = false;
-                if (root.SanctumMerchant && typeof root.SanctumMerchant.sync === 'function') root.SanctumMerchant.sync(frame);
-            }).catch(() => { root._sanctumUiLoading = false; });
+        if (sanctumOn && root && typeof root.__ensureSanctumUI === 'function') {
+            el.style.display = 'none';
+            _lastSig = 'delegated';
+            if (!root._sanctumUiLoading) {
+                root._sanctumUiLoading = true;
+                root.__ensureSanctumUI().then(() => {
+                    root._sanctumUiLoading = false;
+                    const app = root && (root.__app || root.app);
+                    const latest = (app && (app.lastFrame || (typeof app.getLastFrame === 'function' && app.getLastFrame()))) || frame;
+                    if (isStoreFrame(latest) && root.SanctumMerchant && typeof root.SanctumMerchant.sync === 'function') {
+                        el.style.display = 'none';
+                        _lastSig = 'delegated';
+                        root.SanctumMerchant.sync(latest);
+                    }
+                }).catch(() => { root._sanctumUiLoading = false; });
+            }
+            return null;
         }
         const parsed = parseEntries(frame);
         const sig = parsed.title + '|' + parsed.entries.map(e => e.key + ':' + e.label).join('|');

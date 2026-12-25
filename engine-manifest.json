@@ -1,6 +1,6 @@
 {
   "$schema": "./schemas/engine-manifest.schema.json",
-  "version": "14.4.0",
+  "version": "14.5.0",
   "default_realm": "angband",
   "tier_groups": {
     "tier_1_native": ["angband", "silq", "frogcomposband", "hengband"],

@@ -1932,8 +1932,9 @@ Dungeon3DProto.initTextures = function initTextures() {
         normalMap: this.doorNormal,
         roughnessMap: neutralRough,
         normalScale: new THREE.Vector2(0.65, 0.65),
-        roughness: 0.75,
-        metalness: 0.10,
+        roughness: 0.94,
+        metalness: 0.02,
+        envMapIntensity: 0.22,
         vertexColors: true
     });
 

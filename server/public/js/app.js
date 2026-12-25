@@ -288,7 +288,10 @@ function __initApp() {
         const seed = window.__bootSeed ? String(window.__bootSeed).trim() : '';
         if (seed) {
             el.classList.remove('hidden');
-            el.textContent = `🏆 DAILY • ${seed.slice(0, 6)}`;
+            const svg = el.querySelector('svg');
+            el.textContent = '';
+            if (svg) el.appendChild(svg);
+            el.appendChild(document.createTextNode(` DAILY • ${seed.slice(0, 6)}`));
             el.title = `Daily Seeded Descent Active (Seed: ${seed})`;
         } else {
             el.classList.add('hidden');
@@ -518,16 +521,21 @@ function __initApp() {
     let birthReviewActive = false;
     let wantBirthReview = false;
 
-    const toggleTerminalView = () => {
-        forceTerminal = !forceTerminal;
+    const setForceTerminal = (val) => {
+        forceTerminal = Boolean(val);
         window.__manualTerminalOpen = forceTerminal;
         const focusEl = document.getElementById(forceTerminal ? 'terminal-canvas' : 'viewport-canvas');
         if (window.YasdPrimitives && typeof window.YasdPrimitives.runViewTransition === 'function') {
             window.YasdPrimitives.runViewTransition(() => updateViewMode(), { focusTarget: focusEl });
         } else {
             updateViewMode();
+            if (focusEl && typeof focusEl.focus === 'function') {
+                try { focusEl.focus({ preventScroll: true }); } catch (_) {}
+            }
         }
     };
+
+    const toggleTerminalView = () => setForceTerminal(!forceTerminal);
 
     let quickBirthActive = false;
     let quickBirthStep = 0;
@@ -2255,7 +2263,7 @@ function __initApp() {
         getEngineMode: () => engineMode,
         isApk,
         isForceTerminal: () => forceTerminal,
-        setForceTerminal: (val) => { forceTerminal = val; updateViewMode(); },
+        setForceTerminal,
         toggleTerminalView,
         cancelQuickBirth,
         confirmHeroBirth,
@@ -2420,67 +2428,67 @@ function __initApp() {
     };
     const REALM_CHRONICLE_CHIPS = {
         nethack: [
-            { label: '🏺 Altars & BUC', query: 'How do altars and BUC beatitude work in NetHack?' },
-            { label: '✨ Elbereth', query: 'How do I engrave Elbereth in NetHack?' },
-            { label: '🍖 Corpses', query: 'Which corpses give resistances and telepathy in NetHack?' },
-            { label: '🙏 Praying', query: 'When is it safe to pray or dip in NetHack?' },
-            { label: '🏆 Ascension', query: 'What is the full path to win and ascend in NetHack?' }
+            { label: 'Altars & BUC', query: 'How do altars and BUC beatitude work in NetHack?' },
+            { label: 'Elbereth', query: 'How do I engrave Elbereth in NetHack?' },
+            { label: 'Corpses', query: 'Which corpses give resistances and telepathy in NetHack?' },
+            { label: 'Praying', query: 'When is it safe to pray or dip in NetHack?' },
+            { label: 'Ascension', query: 'What is the full path to win and ascend in NetHack?' }
         ],
         dcss: [
-            { label: '🙏 Gods & Altars', query: 'How do gods, altars, and piety work in DCSS?' },
-            { label: '📈 Skill Training', query: 'How should I train skills in DCSS?' },
-            { label: '🗺️ Branch Order', query: 'What is the recommended branch and rune order in DCSS?' },
-            { label: '🔮 Runes & Zot', query: 'How do I get 3 Runes and the Orb of Zot?' },
-            { label: '💻 Terminal', query: 'How does the classic terminal view work?' }
+            { label: 'Gods & Altars', query: 'How do gods, altars, and piety work in DCSS?' },
+            { label: 'Skill Training', query: 'How should I train skills in DCSS?' },
+            { label: 'Branch Order', query: 'What is the recommended branch and rune order in DCSS?' },
+            { label: 'Runes & Zot', query: 'How do I get 3 Runes and the Orb of Zot?' },
+            { label: 'Terminal', query: 'How does the classic terminal view work?' }
         ],
         angband: [
-            { label: '🧪 Quaff & Heal', query: 'How do I quaff potions and heal?' },
-            { label: '🏪 Town Shops', query: 'How do shops and the Home work in town?' },
-            { label: '⚡ Speed & Escapes', query: 'Why are speed and phase door scrolls so important?' },
-            { label: '🛡️ Resistances', query: 'Which resistances do I need before deep levels?' },
-            { label: '🏆 Morgoth', query: 'How do I prepare for Sauron and Morgoth?' }
+            { label: 'Quaff & Heal', query: 'How do I quaff potions and heal?' },
+            { label: 'Town Shops', query: 'How do shops and the Home work in town?' },
+            { label: 'Speed & Escapes', query: 'Why are speed and phase door scrolls so important?' },
+            { label: 'Resistances', query: 'Which resistances do I need before deep levels?' },
+            { label: 'Morgoth', query: 'How do I prepare for Sauron and Morgoth?' }
         ],
         brogue: [
-            { label: '📜 Enchantment', query: 'How do Scrolls of Enchantment and builds work in Brogue?' },
-            { label: '🏛️ Vaults', query: 'How do Treasure Vaults and item swapping work in Brogue?' },
-            { label: '🐒 Captive Allies', query: 'How do captive monster allies work in Brogue?' },
-            { label: '💎 Lumenstones', query: 'How do I get the Amulet and Lumenstones in Brogue?' },
-            { label: '💻 Terminal', query: 'How does the classic terminal view work?' }
+            { label: 'Enchantment', query: 'How do Scrolls of Enchantment and builds work in Brogue?' },
+            { label: 'Vaults', query: 'How do Treasure Vaults and item swapping work in Brogue?' },
+            { label: 'Captive Allies', query: 'How do captive monster allies work in Brogue?' },
+            { label: 'Lumenstones', query: 'How do I get the Amulet and Lumenstones in Brogue?' },
+            { label: 'Terminal', query: 'How does the classic terminal view work?' }
         ],
         rogue: [
-            { label: '🍖 Food Clock', query: 'How do I manage food and hunger in Classic Rogue?' },
-            { label: '🛡️ Aquator Rust', query: 'How do I protect my armor from Aquators in Rogue?' },
-            { label: '📜 Scare Monster', query: 'How does the Scroll of Scare Monster trick work in Rogue?' },
-            { label: '🏆 Level 26 Amulet', query: 'How do I retrieve the Amulet of Yendor on Level 26?' },
-            { label: '💻 Terminal', query: 'How does the classic terminal view work?' }
+            { label: 'Food Clock', query: 'How do I manage food and hunger in Classic Rogue?' },
+            { label: 'Aquator Rust', query: 'How do I protect my armor from Aquators in Rogue?' },
+            { label: 'Scare Monster', query: 'How does the Scroll of Scare Monster trick work in Rogue?' },
+            { label: 'Level 26 Amulet', query: 'How do I retrieve the Amulet of Yendor on Level 26?' },
+            { label: 'Terminal', query: 'How does the classic terminal view work?' }
         ],
         silq: [
-            { label: '🎵 Songs of Power', query: 'How do Songs of Power work in Sil-Q?' },
-            { label: '⚒️ Smithing', query: 'How do Forges and Smithing work in Sil-Q?' },
-            { label: '🌳 Skill Trees', query: 'How do the 8 Skill Trees and attributes work in Sil-Q?' },
-            { label: '💎 Silmaril Heist', query: 'How do I cut a Silmaril from Morgoth in Sil-Q?' },
-            { label: '🗡️ Wield & Remove', query: 'How do I equip and remove gear in Sil-Q?' }
+            { label: 'Songs of Power', query: 'How do Songs of Power work in Sil-Q?' },
+            { label: 'Smithing', query: 'How do Forges and Smithing work in Sil-Q?' },
+            { label: 'Skill Trees', query: 'How do the 8 Skill Trees and attributes work in Sil-Q?' },
+            { label: 'Silmaril Heist', query: 'How do I cut a Silmaril from Morgoth in Sil-Q?' },
+            { label: 'Wield & Remove', query: 'How do I equip and remove gear in Sil-Q?' }
         ],
         frogcomposband: [
-            { label: '🗺️ Wilderness', query: 'How does the overland wilderness map work in FrogComposBand?' },
-            { label: '🐉 Monster Races', query: 'How do playable monster races and evolution work?' },
-            { label: '🔮 Powers [U]', query: 'How do racial and class powers work in FrogComposBand?' },
-            { label: '📜 Quests [Q]', query: 'How do quests and bounties work in FrogComposBand?' },
-            { label: '🏆 Serpent of Chaos', query: 'How do I defeat Oberon and the Serpent of Chaos?' }
+            { label: 'Wilderness', query: 'How does the overland wilderness map work in FrogComposBand?' },
+            { label: 'Monster Races', query: 'How do playable monster races and evolution work?' },
+            { label: 'Powers [U]', query: 'How do racial and class powers work in FrogComposBand?' },
+            { label: 'Quests [Q]', query: 'How do quests and bounties work in FrogComposBand?' },
+            { label: 'Serpent of Chaos', query: 'How do I defeat Oberon and the Serpent of Chaos?' }
         ],
         hengband: [
-            { label: '⚔️ Bushido & Powers', query: 'How do Samurai stances, Ninjutsu, and class powers work in Hengband?' },
-            { label: '📖 Magic Realms', query: 'How do the 10 magic realms work in Hengband?' },
-            { label: '🗺️ Towns & Quests', query: 'How do overland towns and quests work in Hengband?' },
-            { label: '🌐 Kanji / EN', query: 'How do I toggle English and Japanese Kanji mode?' },
-            { label: '🏆 Serpent of Chaos', query: 'How do I defeat Oberon and the Serpent of Chaos in Hengband?' }
+            { label: 'Bushido & Powers', query: 'How do Samurai stances, Ninjutsu, and class powers work in Hengband?' },
+            { label: 'Magic Realms', query: 'How do the 10 magic realms work in Hengband?' },
+            { label: 'Towns & Quests', query: 'How do overland towns and quests work in Hengband?' },
+            { label: 'Kanji / EN', query: 'How do I toggle English and Japanese Kanji mode?' },
+            { label: 'Serpent of Chaos', query: 'How do I defeat Oberon and the Serpent of Chaos in Hengband?' }
         ],
         ryod: [
-            { label: '🎲 World Blueprint', query: 'What is the story, boss, and victory goal of this forged RYOD world?' },
-            { label: '✨ Powers [m]', query: 'How do my active powers and monster avatar abilities work?' },
-            { label: '🐾 Pets & Allies', query: 'How do starting pets and captive allies work across floors?' },
-            { label: '🏛️ Sanctuary Town', query: 'What can I do in the Depth 0 Sanctuary Town?' },
-            { label: '💾 Save & Export', query: 'How do SaveRYOD saves and .ryod.json blueprints work together?' }
+            { label: 'World Blueprint', query: 'What is the story, boss, and victory goal of this forged RYOD world?' },
+            { label: 'Powers [m]', query: 'How do my active powers and monster avatar abilities work?' },
+            { label: 'Pets & Allies', query: 'How do starting pets and captive allies work across floors?' },
+            { label: 'Sanctuary Town', query: 'What can I do in the Depth 0 Sanctuary Town?' },
+            { label: 'Save & Export', query: 'How do SaveRYOD saves and .ryod.json blueprints work together?' }
         ]
     };
     let queueTipIndex = 0;
@@ -2524,6 +2532,11 @@ function __initApp() {
         [splashOverlay, mainMenuOverlay, guideModal, loadModal, pauseModal, demoModal, realmModal, cmdPaletteModal, queueModal, pwaModal].forEach(m => {
             if (m && m !== exceptEl) m.classList.add('hidden');
         });
+        const dm = document.getElementById('death-modal');
+        if (dm && dm !== exceptEl) {
+            if (hud && typeof hud.hideDeathModal === 'function') hud.hideDeathModal();
+            else { dm.classList.add('hidden'); if (dm.open && typeof dm.close === 'function') { try { dm.close(); } catch (_) {} } }
+        }
         if (exceptEl !== demoModal && window.demoPlayer && typeof window.demoPlayer.close === 'function') window.demoPlayer.close();
         if (exceptEl !== queueModal) stopQueueTipRotation();
         if (terminalContainer && exceptEl !== terminalContainer) terminalContainer.classList.add('hidden');
@@ -3758,11 +3771,35 @@ function __initApp() {
             }
             if (hud && typeof hud.update === 'function') {
                 hud.update(lastFrame);
+                sanitizeHudLegacyEmojis();
             }
             if (terminal && lastFrame.term && (needsTerminal(lastFrame) || forceTerminal)) {
                 terminal.render(lastFrame.term);
             }
         } catch (_) {}
+    }
+
+    function sanitizeHudLegacyEmojis() {
+        if (typeof document === 'undefined') return;
+        const re = /[\u{1F300}-\u{1FAFF}]\uFE0E?\s*/gu;
+        const ids = ['footer-light', 'footer-gear', 'char-realm-crest', 'btn-hud-realm', 'btn-footer-dpad'];
+        for (let i = 0; i < ids.length; i++) {
+            const el = document.getElementById(ids[i]);
+            if (el && el.textContent && re.test(el.textContent)) {
+                re.lastIndex = 0;
+                if (ids[i] === 'btn-hud-realm') {
+                    const ic = el.querySelector('.realm-icon');
+                    if (ic && re.test(ic.textContent)) ic.textContent = '';
+                } else {
+                    el.textContent = el.textContent.replace(re, '');
+                }
+            }
+        }
+        const mft = document.querySelector('#message-feed-window .message-feed-title');
+        if (mft && mft.textContent && re.test(mft.textContent)) {
+            re.lastIndex = 0;
+            mft.textContent = mft.textContent.replace(re, '').trim();
+        }
     }
 
     function startNewRandomHero() {
@@ -3938,6 +3975,8 @@ function __initApp() {
         if (options && options.seed) window.__bootSeed = String(options.seed);
         syncDailySeedBadge();
         const chosenRealm = options.realm || activeRealm || 'angband';
+        lastSpells = [];
+        window.__deathBellPlayedForLife = false;
         if (chosenRealm === 'ryod') await ensureRyodForgeReady();
         ensureChronicleReady();
         const offlineNow = (typeof navigator !== 'undefined' && navigator.onLine === false);
@@ -4068,6 +4107,11 @@ function __initApp() {
                 }
             }
             // Lazarus Checkpoint Restore: restore pre-death .living.sav on Cloud Vault if online
+            window.__deathBellPlayedForLife = false;
+            if (window.chronicleManager) {
+                window.chronicleManager.characterDied = false;
+                if (window.chronicleManager.filter) window.chronicleManager.filter.hasRecordedDeath = false;
+            }
             try {
                 const cleanSlot = String(currentChar || 'Adventurer').replace(/[^a-zA-Z0-9_.-]/g, '');
                 const ownerTok = localStorage.getItem(`angband3d_owner_${cleanSlot}`) || localStorage.getItem(`angband3d_owner_${currentChar}`) || '';
@@ -4512,20 +4556,21 @@ function __initApp() {
             }
         };
         // # ROOT-CAUSE: Update .sound-icon/.sound-label via .textContent instead of .innerHTML so child spans are never detached during click events and CWE-79 checks pass.
-        const setIconLabel = (btn, iconSel, iconTxt, labelSel, labelTxt) => {
+        const setIconLabel = (btn, iconSel, iconId, labelSel, labelTxt) => {
             if (!btn) return;
             const ic = typeof btn.querySelector === 'function' ? btn.querySelector(iconSel) : null;
             const lb = typeof btn.querySelector === 'function' ? btn.querySelector(labelSel) : null;
-            if (ic && lb) {
-                ic.textContent = iconTxt;
-                lb.textContent = labelTxt;
-            } else {
-                btn.textContent = `${iconTxt} ${labelTxt}`;
+            if (ic) {
+                const useEl = typeof ic.querySelector === 'function' ? ic.querySelector('use') : null;
+                if (useEl) useEl.setAttribute('href', `#${iconId}`);
+                else ic.textContent = '';
             }
+            if (lb) lb.textContent = labelTxt;
+            else if (!ic) btn.textContent = labelTxt;
         };
         const btnSound = document.getElementById('btn-sound');
         if (btnSound) {
-            setIconLabel(btnSound, '.sound-icon', isMuted ? '🔇' : '🔊', '.sound-label', isMuted ? 'Muted' : 'Sound');
+            setIconLabel(btnSound, '.sound-icon', isMuted ? 'ico-mute' : 'ico-audio', '.sound-label', isMuted ? 'Muted' : 'Sound');
             btnSound.title = isMuted ? 'Unmute Sound' : 'Mute Sound';
             btnSound.classList.toggle('muted', isMuted);
         }
@@ -4534,25 +4579,25 @@ function __initApp() {
         const effMusicMuted = isMuted || isMusicMuted;
         const btnTopMusic = document.getElementById('btn-top-music');
         if (btnTopMusic) {
-            setIconLabel(btnTopMusic, '.music-icon', effMusicMuted ? '🔇' : '🎵', '.music-label', effMusicMuted ? 'No Music' : 'Music');
+            setIconLabel(btnTopMusic, '.music-icon', effMusicMuted ? 'ico-mute' : 'ico-spark', '.music-label', effMusicMuted ? 'No Music' : 'Music');
             btnTopMusic.title = effMusicMuted ? 'Unmute Music' : 'Mute Music';
             btnTopMusic.classList.toggle('muted', effMusicMuted);
         }
         setVal('volume-slider', volPct, isMuted);
         setTxt('volume-label', isMuted ? '0%' : `${volPct}%`);
-        setTxt('popover-vol-badge', isMuted ? '🔇 Muted' : `${volPct}%`);
+        setTxt('popover-vol-badge', isMuted ? 'Muted' : `${volPct}%`);
         setVal('popover-volume-slider', volPct, isMuted);
         const btnPopoverMute = document.getElementById('btn-popover-mute');
         if (btnPopoverMute) {
-            btnPopoverMute.textContent = isMuted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
+            btnPopoverMute.textContent = isMuted ? 'Sound: OFF' : 'Sound: ON';
             btnPopoverMute.classList.toggle('muted', isMuted);
         }
         const btnPopoverMusicMute = document.getElementById('btn-popover-music-mute');
         if (btnPopoverMusicMute) {
-            btnPopoverMusicMute.textContent = effMusicMuted ? '🔇 Music: OFF' : '🎵 Music: ON';
+            btnPopoverMusicMute.textContent = effMusicMuted ? 'Music: OFF' : 'Music: ON';
             btnPopoverMusicMute.classList.toggle('muted', effMusicMuted);
         }
-        setTxt('popover-music-badge', effMusicMuted ? '🔇 Muted' : `${musicPct}%`);
+        setTxt('popover-music-badge', effMusicMuted ? 'Muted' : `${musicPct}%`);
         setVal('popover-music-slider', musicPct, effMusicMuted);
         const voiceVol = (window.chronicleManager && window.chronicleManager.audio && typeof window.chronicleManager.audio.getVoiceVolume === 'function')
             ? window.chronicleManager.audio.getVoiceVolume()
@@ -4576,14 +4621,14 @@ function __initApp() {
         });
         const btnPauseMute = document.getElementById('btn-pause-mute');
         if (btnPauseMute) {
-            btnPauseMute.textContent = isMuted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
+            btnPauseMute.textContent = isMuted ? 'Sound: OFF' : 'Sound: ON';
             btnPauseMute.classList.toggle('muted', isMuted);
         }
         setVal('pause-volume-slider', volPct, isMuted);
         setTxt('pause-volume-label', isMuted ? '0%' : `${volPct}%`);
         const btnPauseMusicMute = document.getElementById('btn-pause-music-mute');
         if (btnPauseMusicMute) {
-            btnPauseMusicMute.textContent = effMusicMuted ? '🔇 Music: OFF' : '🎵 Music: ON';
+            btnPauseMusicMute.textContent = effMusicMuted ? 'Music: OFF' : 'Music: ON';
             btnPauseMusicMute.classList.toggle('muted', effMusicMuted);
         }
         setVal('pause-music-slider', musicPct, effMusicMuted);
@@ -4591,13 +4636,15 @@ function __initApp() {
         // # ROOT-CAUSE: Synchronize #btn-term-audio-mute in syncAudioUI() and wire #btn-global-audio-config, #btn-term-audio-mute, #btn-term-audio-config, #btn-load-close-x, and #btn-pause-close-x.
         const btnTermMute = document.getElementById('btn-term-audio-mute');
         if (btnTermMute) {
-            btnTermMute.textContent = isMuted ? '🔇' : '🔊';
+            const tmUse = typeof btnTermMute.querySelector === 'function' ? btnTermMute.querySelector('use') : null;
+            if (tmUse) tmUse.setAttribute('href', isMuted ? '#ico-mute' : '#ico-audio');
+            else btnTermMute.textContent = isMuted ? 'OFF' : 'ON';
             btnTermMute.title = isMuted ? 'Unmute Sound (Ctrl+M)' : 'Mute Sound (Ctrl+M)';
             btnTermMute.classList.toggle('muted', isMuted);
         }
         const btnGlobalSound = document.getElementById('btn-global-sound');
         if (btnGlobalSound) {
-            btnGlobalSound.innerHTML = `<span class="sound-icon">${isMuted ? '🔇' : '🔊'}</span><span class="sound-label">${isMuted ? 'Muted' : 'Sound'}</span>`;
+            setIconLabel(btnGlobalSound, '.sound-icon', isMuted ? 'ico-mute' : 'ico-audio', '.sound-label', isMuted ? 'Muted' : 'Sound');
             btnGlobalSound.title = isMuted ? 'Unmute All Sound (M)' : 'Mute All Sound (M)';
             btnGlobalSound.classList.toggle('muted', isMuted);
         }
@@ -4605,7 +4652,7 @@ function __initApp() {
         setTxt('global-volume-label', isMuted ? '0%' : `${volPct}%`);
         const btnGlobalMusic = document.getElementById('btn-global-music');
         if (btnGlobalMusic) {
-            btnGlobalMusic.innerHTML = `<span class="music-icon">${effMusicMuted ? '🔇' : '🎵'}</span><span class="music-label">${effMusicMuted ? 'Music Off' : 'Music'}</span>`;
+            setIconLabel(btnGlobalMusic, '.music-icon', effMusicMuted ? 'ico-mute' : 'ico-spark', '.music-label', effMusicMuted ? 'Music Off' : 'Music');
             btnGlobalMusic.title = effMusicMuted ? 'Unmute Music' : 'Mute Music';
             btnGlobalMusic.classList.toggle('muted', effMusicMuted);
         }
@@ -4616,11 +4663,11 @@ function __initApp() {
             const npEl = document.getElementById('popover-music-now-playing');
             if (npEl) {
                 const modeBadge = mState.mode === 'auto' ? 'Auto' : (mState.mode === 'shuffle' ? 'Shuffle' : 'Manual');
-                npEl.textContent = effMusicMuted ? '🔇 Music Muted' : `🎶 ${modeBadge}: ${mState.trackTitle || 'YASD Theme Song'}`;
+                npEl.textContent = effMusicMuted ? 'Music Muted' : `${modeBadge}: ${mState.trackTitle || 'YASD Theme Song'}`;
             }
             const credEl = document.getElementById('popover-music-credit');
             if (credEl) {
-                credEl.textContent = `🎵 ${mState.artist || 'HURT RECORD'} • ${mState.license || 'CC-BY / CC0'}`;
+                credEl.textContent = `${mState.artist || 'HURT RECORD'} • ${mState.license || 'CC-BY / CC0'}`;
                 credEl.title = `${mState.trackTitle || ''} — ${mState.artist || ''} (${mState.license || ''})`;
             }
             const playBtn = document.getElementById('btn-music-playpause');
@@ -5441,6 +5488,7 @@ function __initApp() {
         } catch (_) {}
         updateRealmUI();
         // Attune living chronicle tradition and lorekeeper voice profile
+        lastSpells = [];
         if (window.chronicleManager) {
             try {
                 const grounder = window.chronicleManager.grounder || window.ChronicleGrounder;
@@ -5448,6 +5496,9 @@ function __initApp() {
                     ? grounder.getTraditionForRealm(realmKey)
                     : (realmKey === 'frogcomposband' ? 'amber' : realmKey === 'hengband' ? 'easternmythos' : realmKey === 'silq' ? 'beleriand' : 'westmarch');
                 window.chronicleManager.tradition = tradition;
+                if (typeof window.chronicleManager.setActiveRealm === 'function') {
+                    window.chronicleManager.setActiveRealm(realmKey);
+                }
                 if (window.chronicleManager.audio && typeof window.chronicleManager.audio.setTradition === 'function') {
                     window.chronicleManager.audio.setTradition(tradition);
                 }
@@ -5573,7 +5624,8 @@ function __initApp() {
                 hud?.update?.(ef);
                 if (promptMirror?.render) {
                     const nt = needsTerminal(ef) || forceTerminal;
-                    const mm = (!nt && currentPhase === 'play' && !(ef._screenModel?.mirror === 'direction')) ? ef._screenModel : null;
+                    const sanctumStoreOn = Boolean(!(window.YASD_FLAGS && window.YASD_FLAGS.SANCTUM_UI_V1 === false) && ((window.SanctumMerchant && typeof window.SanctumMerchant.isOpen === 'function' && window.SanctumMerchant.isOpen()) || (window.MerchantOverlay3D && typeof window.MerchantOverlay3D.isStoreFrame === 'function' && window.MerchantOverlay3D.isStoreFrame(ef))));
+                    const mm = (!nt && !sanctumStoreOn && currentPhase === 'play' && !(ef._screenModel?.mirror === 'direction')) ? ef._screenModel : null;
                     promptMirror.render(ef, mm, activeRealm, { sendKey: (k) => network?.sendKey(k), onToggleCrt: () => toggleTerminalView() });
                 }
                 input?.updateContextualControls?.(ef);
@@ -5813,21 +5865,7 @@ function __initApp() {
             chipsContainer.innerHTML = chips.map((c) =>
                 `<button type="button" class="chronicle-chip chronicle-topic-chip" data-query="${escapeHtml(c.query)}">${escapeHtml(c.label)}</button>`
             ).join('');
-            chipsContainer.querySelectorAll('.chronicle-topic-chip').forEach((chip) => {
-                chip.addEventListener('click', () => {
-                    const q = chip.getAttribute('data-query');
-                    const inputEl = document.getElementById('chronicle-query-input') || document.getElementById('chronicle-ask-input');
-                    const sendBtn = document.getElementById('btn-chronicle-send') || document.getElementById('btn-chronicle-ask-send');
-                    if (inputEl && q) {
-                        inputEl.value = q;
-                        if (window.chronicleManager && typeof window.chronicleManager.submitUserQuery === 'function') {
-                            window.chronicleManager.submitUserQuery({ instantChip: true });
-                        } else if (sendBtn) {
-                            sendBtn.click();
-                        }
-                    }
-                });
-            });
+            // Clicks handled by single delegated listener in ChronicleManager (avoids double submit)
         }
     }
 
@@ -6132,7 +6170,9 @@ function __initApp() {
                 const badgeSpan = document.createElement('span');
                 badgeSpan.textContent = b.badge !== undefined ? String(b.badge) : `[${String(b.key ?? '')}]`;
                 btn.appendChild(badgeSpan);
-                btn.appendChild(document.createTextNode(' ' + String(b.label ?? '')));
+                const lblSpan = document.createElement('span');
+                lblSpan.textContent = String(b.label ?? '');
+                btn.appendChild(lblSpan);
                 nodes.push(btn);
             }
         } else if (normalized.kind === 'chooser' && normalized.model && normalized.model.item) {
@@ -6239,13 +6279,14 @@ function __initApp() {
         if (termLetterRibbon) termLetterRibbon.style.display = 'none';
         if (!inPlay) {
             if (termExitMenuBtn) {
-                termExitMenuBtn.style.display = 'inline-flex';
+                termExitMenuBtn.style.display = birthReviewActive ? 'none' : 'inline-flex';
                 termExitMenuBtn.textContent = isHeng ? hengLabel('🏠 Main Menu', '🏠 Main Menu (主献立)', '🏠 メインメニュー') : 'Main Menu';
             }
             if (termAdvanceBtn) {
-                termAdvanceBtn.style.display = 'inline-flex';
+                termAdvanceBtn.style.display = birthReviewActive ? 'none' : 'inline-flex';
                 termAdvanceBtn.textContent = isHeng ? hengLabel('Advance (Enter)', 'Advance / 決定 (Enter)', '決定 (Enter)') : 'Advance (Enter)';
             }
+            if (termEscapeBtn) termEscapeBtn.style.display = birthReviewActive ? 'none' : '';
             if (termRerollBtn) termRerollBtn.style.display = 'none';
             termEscapeBtn.textContent = isHeng ? hengLabel('Back (Esc)', 'Back / 戻る (Esc)', '戻る (Esc)') : 'Back (Esc)';
             const bf = legacy.birthFlags || (SC.birthFlags ? SC.birthFlags(screenText, isHeng) : {});
@@ -6315,17 +6356,17 @@ function __initApp() {
                 terminalTitle.textContent = isHeng ? hengTitle('📜 CHARACTER BACKGROUND — Enter to Continue', '📜 生い立ち / BACKGROUND — Enter', '📜 キャラクターの生い立ち — Enter') : '📜 CHARACTER BACKGROUND — Enter to Continue';
                 setCtxActions(renderCtxButtons([{ key: 'enter', badge: '⏎', label: hengLabel('Continue (Enter)', 'Continue / 決定 (Enter)', '決定 (Enter)'), gold: true }, escStepBtn, mmBtn]));
             } else if (bf.isReadyPrompt) {
-                terminalTitle.textContent = isHeng ? hengTitle('🎴 HENGBAND — Begin Game / Embark', '🎴 HENGBAND — ゲーム開始 / Embark', '🎴 HENGBAND — ゲーム開始') : '⚔ READY TO EMBARK — Enter to Begin';
-                if (birthReviewActive && termRerollBtn) termRerollBtn.style.display = 'inline-flex';
-                setCtxActions(renderCtxButtons([
+                terminalTitle.textContent = isHeng ? hengTitle('🎴 HENGBAND — Begin Game / Embark', '🎴 HENGBAND — ゲーム開始 / Embark', '🎴 HENGBAND — ゲーム開始') : 'Ready to Embark — Press Enter to Begin';
+                if (termRerollBtn) termRerollBtn.style.display = 'none';
+                setCtxActions(birthReviewActive ? '' : renderCtxButtons([
                     { key: 'enter', badge: '⏎', label: hengLabel('⚔ Enter Realm', '⚔ ゲーム開始 (Enter Realm)', '⚔ ゲーム開始'), gold: true },
                     { key: 'S', badge: '[S]', label: hengLabel('🔄 Start Over', '🔄 初めから (Start Over)', '🔄 初めから') },
                     { key: 'Q', badge: '[Q]', label: hengLabel('Quit', '終了 (Quit)', '終了') }
                 ]));
             } else if (bf.isReviewScreen) {
                 const hasPrevRoll = screenText.includes("previous roll") || screenText.includes("前の数値") || screenText.includes("for previous");
-                terminalTitle.textContent = isHeng ? hengTitle('🎴 HENGBAND — Review Hero', '🎴 HENGBAND — キャラクター確認 / Review Hero', '🎴 HENGBAND — キャラクター確認') : '⚔ REVIEW YOUR HERO';
-                if (termRerollBtn) termRerollBtn.style.display = 'inline-flex';
+                terminalTitle.textContent = isHeng ? hengTitle('🎴 HENGBAND — Review Hero', '🎴 HENGBAND — キャラクター確認 / Review Hero', '🎴 HENGBAND — キャラクター確認') : 'Review Your Hero';
+                if (termRerollBtn) termRerollBtn.style.display = birthReviewActive ? 'none' : 'inline-flex';
                 if (termAdvanceBtn) termAdvanceBtn.textContent = hengLabel('⚔ Accept & Play (Enter)', '⚔ Accept & Play (決定)', '⚔ 決定して開始 (Enter)');
                 const reviewBtns = [
                     { key: 'enter', badge: '⏎', label: hengLabel('⚔ Accept & Play', '⚔ Accept & Play (決定)', '⚔ 決定して開始'), gold: true },
@@ -6336,7 +6377,7 @@ function __initApp() {
                     { key: 's', badge: '[s]', label: hengLabel('🛠 Custom Create', '🛠 Custom (作成)', '🛠 英雄作成') },
                     escStepBtn, mmBtn
                 );
-                setCtxActions(renderCtxButtons(reviewBtns));
+                setCtxActions(birthReviewActive ? '' : renderCtxButtons(reviewBtns));
             } else {
                 if (bf.isHengSex) terminalTitle.textContent = hengTitle('🎴 HENGBAND — Choose Sex [a-b, *]', '🎴 HENGBAND — 性別 / Choose Sex [a-b, *]', '🎴 HENGBAND — 性別を選んで下さい [a-b, *]');
                 else if (bf.isHengRace) terminalTitle.textContent = hengTitle('🎴 HENGBAND — Choose Race [a-L, *]', '🎴 HENGBAND — 種族 / Choose Race [a-L, *]', '🎴 HENGBAND — 種族を選んで下さい [a-L, *]');
@@ -6816,9 +6857,12 @@ function __initApp() {
         const gMode = (window.RealmGrimoireDeck && window.RealmGrimoireDeck.mode) || 'classic';
         const mrPendObj = (window.MenuRouter && typeof window.MenuRouter.getPending === 'function') ? window.MenuRouter.getPending() : null;
         const mrPending = mrPendObj ? `${mrPendObj.step}:${mrPendObj.item?.key || ''}` : 'none';
-        const inPlay = Boolean(effFrame && effFrame.phase === 'play' && effFrame.map);
+        const inPlay = Boolean(effFrame && effFrame.phase === 'play' && (Boolean(effFrame.map) || (effFrame.player && effFrame.player.name)));
         const skipScraping = !inTermView && inPlay && (ui.overlay || 0) === 0 && ui.awaiting_command && !ui.more && !mrPendObj;
         if (skipScraping) {
+            if (terminalTitle && /CHARACTER CREATION/i.test(terminalTitle.textContent || '')) {
+                terminalTitle.textContent = `${String(curRealm || 'ANGBAND').toUpperCase()} CLASSIC TERMINAL`;
+            }
             const gc = document.getElementById('grimoire-deck-container');
             if (gc && gc.style.display !== 'none' && window.RealmGrimoireDeck && typeof window.RealmGrimoireDeck.hide === 'function') {
                 window.RealmGrimoireDeck.hide(gc);
@@ -7289,6 +7333,7 @@ function __initApp() {
             updateTerminalToolbar,
             needsTerminal,
             updateViewMode,
+            setForceTerminal,
             toggleTerminalView,
             confirmHeroBirth,
             rerollHero,
@@ -7454,10 +7499,10 @@ function __initApp() {
             }
             if (topMessageBanner) {
                 topMessageBanner.style.display = 'flex';
-                const isMobile = window.innerWidth <= 768 || (window.DeviceProfile && window.DeviceProfile.getTier() !== 'desktop');
+                const isMobile = window.innerWidth <= 900 || window.innerHeight <= 500 || (window.DeviceProfile && window.DeviceProfile.getTier() !== 'desktop');
                 const topRightBar = document.getElementById('top-right-bar');
-                if (topRightBar && !isMobile) {
-                    const barWidth = topRightBar.offsetWidth || 165;
+                const barWidth = topRightBar ? (topRightBar.offsetWidth || 165) : 0;
+                if (topRightBar && !isMobile && barWidth > 0 && barWidth < window.innerWidth * 0.65 && topMessageBanner.getBoundingClientRect().top < 24) {
                     topMessageBanner.style.paddingRight = `calc(${barWidth + 14}px + var(--safe-right))`;
                 } else {
                     topMessageBanner.style.paddingRight = '';
@@ -7651,13 +7696,17 @@ function __initApp() {
             const iconEl = btnGraphicsPreset.querySelector('.gfx-icon');
             const p = preset || (window.GRAPHICS_CONFIG && window.GRAPHICS_CONFIG.preset) || 'ultra';
             const presetMap = {
-                ultra: { label: 'GFX: Ultra', icon: '✨', toast: '3D Graphics: Ultra Realism (Dynamic Shadows & Volumetrics)' },
-                enhanced: { label: 'GFX: Enhanced', icon: '🎨', toast: '3D Graphics: Enhanced (60FPS Smooth Shading & Normal Maps)' },
-                classic: { label: 'GFX: Classic', icon: '🕹️', toast: '3D Graphics: Classic (Retro Pixel / Fast Performance)' }
+                ultra: { label: 'GFX: Ultra', iconId: 'ico-spark', toast: '3D Graphics: Ultra Realism (Dynamic Shadows & Volumetrics)' },
+                enhanced: { label: 'GFX: Enhanced', iconId: 'ico-sketch', toast: '3D Graphics: Enhanced (60FPS Smooth Shading & Normal Maps)' },
+                classic: { label: 'GFX: Classic', iconId: 'ico-gamepad', toast: '3D Graphics: Classic (Retro Pixel / Fast Performance)' }
             };
             const info = presetMap[p] || presetMap.ultra;
             if (labelEl) labelEl.textContent = info.label;
-            if (iconEl) iconEl.textContent = info.icon;
+            if (iconEl) {
+                const useEl = typeof iconEl.querySelector === 'function' ? iconEl.querySelector('use') : null;
+                if (useEl) useEl.setAttribute('href', `#${info.iconId}`);
+                else iconEl.textContent = '';
+            }
             return info;
         };
         const currentP = (window.GRAPHICS_CONFIG && window.GRAPHICS_CONFIG.preset) || 'ultra';
@@ -7893,6 +7942,9 @@ function __initApp() {
                 restoreClientSaveToServer(slot, activeRealm);
                 return;
             }
+            if (window.RealmFrameNormalizer && typeof window.RealmFrameNormalizer.normalizeFrame === 'function') {
+                window.RealmFrameNormalizer.normalizeFrame(frame, activeRealm || frame.realm);
+            }
             lastFrame = frame;
             window.__lastFrame = frame;
             if (window.__dungeonRenderer && window.__dungeonRenderer.userPitchOffset) {
@@ -8044,9 +8096,13 @@ function __initApp() {
             }
             // Check if player died or took damage into critical HP range (never while regenerating/resting)
             if (frame.player && frame.player.dead) {
-                if (audio) audio.playDeathBell();
+                if (!window.__deathBellPlayedForLife) {
+                    window.__deathBellPlayedForLife = true;
+                    if (audio) audio.playDeathBell();
+                }
                 window.__lastWarningHp = null;
             } else if (frame.player && frame.player.hp !== undefined && frame.player.hp_max) {
+                window.__deathBellPlayedForLife = false;
                 const prevWarnHp = typeof window.__lastWarningHp === 'number' ? window.__lastWarningHp : frame.player.hp;
                 if (frame.player.hp < prevWarnHp && (frame.player.hp / frame.player.hp_max <= 0.25)) {
                     if (audio) audio.playLowHpWarning();
@@ -8087,9 +8143,11 @@ function __initApp() {
             }
             // Render Terminal if active or in setup phase
             const needsTerm = needsTerminal(frame) || forceTerminal;
+            const dispExecuting = Boolean(dispatcher && (dispatcher.state === 'Running' || dispatcher.state === 'Awaiting' || dispatcher.state === 'Unwinding'));
             if (promptMirror && typeof promptMirror.render === 'function') {
                 try {
-                    const mirrorModel = (!needsTerm && currentPhase === 'play' && !(lastScreenModel && lastScreenModel.mirror === 'direction'))
+                    const sanctumStoreOn = Boolean(!(window.YASD_FLAGS && window.YASD_FLAGS.SANCTUM_UI_V1 === false) && ((window.SanctumMerchant && typeof window.SanctumMerchant.isOpen === 'function' && window.SanctumMerchant.isOpen()) || (window.MerchantOverlay3D && typeof window.MerchantOverlay3D.isStoreFrame === 'function' && window.MerchantOverlay3D.isStoreFrame(frame))));
+                    const mirrorModel = (!dispExecuting && !needsTerm && !sanctumStoreOn && currentPhase === 'play' && !(lastScreenModel && lastScreenModel.mirror === 'direction'))
                         ? lastScreenModel
                         : null;
                     promptMirror.render(frame, mirrorModel, realmForRouter, { sendKey: (k) => network && network.sendKey(k), onToggleCrt: () => toggleTerminalView() });
@@ -8174,6 +8232,7 @@ function __initApp() {
             // Update HUD
             try {
                 hud.update(frame);
+                sanitizeHudLegacyEmojis();
             } catch (err) {
                 console.error('[HUD Error]', err);
             }

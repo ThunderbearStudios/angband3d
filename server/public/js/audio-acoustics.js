@@ -151,7 +151,7 @@
         if (!sound || !sound.enabled || !sound.ctx) return false;
         const ctx = sound.ctx;
         const now = ctx.currentTime;
-        const dest = sound.masterGain || sound.sfxGain || ctx.destination;
+        const dest = sound.sfxGain || sound.masterGain || ctx.destination;
         if (!dest) return false;
         const pitchMod = Math.max(0.84, Math.min(1.18, 1.0 / Math.pow(heightRatio || 1.0, 0.30)));
         const mkNoise = (dur) => {
@@ -178,6 +178,7 @@
                 g.gain.linearRampToValueAtTime(isDeep ? 0.30 : 0.24, now + 0.018);
                 g.gain.exponentialRampToValueAtTime(0.001, now + dur);
                 src.connect(bp); bp.connect(g); g.connect(dest);
+                src.onended = () => { try { src.disconnect(); bp.disconnect(); g.disconnect(); } catch (_) {} };
                 src.start(now); src.stop(now + dur + 0.02);
 
                 const osc = ctx.createOscillator();
@@ -189,6 +190,7 @@
                 og.gain.linearRampToValueAtTime(isDeep ? 0.14 : 0.10, now + 0.04);
                 og.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
                 osc.connect(og); og.connect(dest);
+                osc.onended = () => { try { osc.disconnect(); og.disconnect(); } catch (_) {} };
                 osc.start(now + 0.02); osc.stop(now + 0.18);
                 return true;
             }
@@ -206,6 +208,7 @@
                 g.gain.linearRampToValueAtTime(isHover ? 0.08 : 0.26, now + 0.015);
                 g.gain.exponentialRampToValueAtTime(0.001, now + dur);
                 src.connect(hp); hp.connect(bp); bp.connect(g); g.connect(dest);
+                src.onended = () => { try { src.disconnect(); hp.disconnect(); bp.disconnect(); g.disconnect(); } catch (_) {} };
                 src.start(now); src.stop(now + dur + 0.02);
                 if (!isHover) {
                     const sear = ctx.createOscillator();
@@ -218,6 +221,7 @@
                     sg.gain.setValueAtTime(0.11, now);
                     sg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
                     sear.connect(lp); lp.connect(sg); sg.connect(dest);
+                    sear.onended = () => { try { sear.disconnect(); lp.disconnect(); sg.disconnect(); } catch (_) {} };
                     sear.start(now); sear.stop(now + 0.26);
                 }
                 return true;
@@ -234,6 +238,7 @@
                 g.gain.linearRampToValueAtTime(surface === 'web' ? 0.09 : 0.15, now + 0.012);
                 g.gain.exponentialRampToValueAtTime(0.001, now + dur);
                 src.connect(bp); bp.connect(g); g.connect(dest);
+                src.onended = () => { try { src.disconnect(); bp.disconnect(); g.disconnect(); } catch (_) {} };
                 src.start(now); src.stop(now + dur + 0.02);
                 return true;
             }
@@ -247,6 +252,7 @@
                 g.gain.linearRampToValueAtTime(0.035, now + 0.03);
                 g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
                 osc.connect(g); g.connect(dest);
+                osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch (_) {} };
                 osc.start(now); osc.stop(now + 0.16);
                 return true;
             }
@@ -255,9 +261,19 @@
     }
 
     function syncProximityLoops(sound, prox) {
-        if (!sound || !sound.enabled || !sound.ctx || !sound.unlocked || !prox) return;
+        if (!sound || !sound.ctx || !sound.unlocked) return;
         const ctx = sound.ctx;
-        const dest = sound.masterGain || sound.sfxGain || ctx.destination;
+        if (!sound.enabled || !prox) {
+            if (sound._proxLoops) {
+                const now = ctx.currentTime;
+                try {
+                    sound._proxLoops.waterGain.gain.setTargetAtTime(0, now, 0.12);
+                    sound._proxLoops.lavaGain.gain.setTargetAtTime(0, now, 0.12);
+                } catch (_) {}
+            }
+            return;
+        }
+        const dest = sound.sfxGain || sound.masterGain || ctx.destination;
         if (!dest) return;
         if (!sound._proxLoops) {
             try {
@@ -274,9 +290,14 @@
                     gain.gain.value = 0.0;
                     src.connect(flt); flt.connect(gain); gain.connect(dest);
                     src.start();
-                    return gain;
+                    return { src, flt, gain };
                 };
-                sound._proxLoops = { waterGain: mkLoop(680, 1.4), lavaGain: mkLoop(2200, 1.2) };
+                const wL = mkLoop(680, 1.4);
+                const lL = mkLoop(2200, 1.2);
+                sound._proxLoops = {
+                    waterSrc: wL.src, waterFlt: wL.flt, waterGain: wL.gain,
+                    lavaSrc: lL.src, lavaFlt: lL.flt, lavaGain: lL.gain
+                };
             } catch (_) {
                 sound._proxLoops = null;
                 return;
@@ -293,7 +314,7 @@
 
     function playRyodStoryStinger(sound, kind) {
         if (!sound || !sound.enabled || !sound.ctx || !sound.unlocked) return false;
-        const ctx = sound.ctx, dest = sound.masterGain || sound.sfxGain || ctx.destination;
+        const ctx = sound.ctx, dest = sound.sfxGain || sound.masterGain || ctx.destination;
         if (!dest) return false;
         const MOTIFS = {
             act_chapter:     { type: 'triangle', notes: [220, 277.18, 329.63, 440], step: 0.14, gain: 0.08 },
@@ -318,6 +339,23 @@
         } catch (_) { return false; }
     }
 
+    function dispose(sound) {
+        if (!sound || !sound._proxLoops) return;
+        const pl = sound._proxLoops;
+        for (const k of ['waterSrc', 'lavaSrc']) {
+            if (pl[k]) {
+                try { pl[k].stop(); } catch (_) {}
+                try { pl[k].disconnect(); } catch (_) {}
+            }
+        }
+        for (const k of ['waterFlt', 'waterGain', 'lavaFlt', 'lavaGain']) {
+            if (pl[k]) {
+                try { pl[k].disconnect(); } catch (_) {}
+            }
+        }
+        sound._proxLoops = null;
+    }
+
     return {
         IR_PROFILES,
         RYOD_BIOME_PROFILE,
@@ -328,6 +366,7 @@
         syncFromFrame,
         playSurfaceFootstep,
         playRyodStoryStinger,
-        syncProximityLoops
+        syncProximityLoops,
+        dispose
     };
 });

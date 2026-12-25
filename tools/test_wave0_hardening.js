@@ -116,4 +116,21 @@ function check(cond, msg) {
     check(ryodSysSrc.includes('usedAnvils'), 'RYOD anvil smithing must be limited to one temper per anvil');
 }
 
+// 6. Phase 1 Security & Ironman / Rogue / Sanctum regressions
+{
+    const svrRoutesSrc = read('server/src/save-vault-routes.js');
+    check(svrRoutesSrc.includes('sanitizeFilename(stripUnixUidPrefix(String(charName)))'), 'handleRestoreCheckpoint must sanitize charName');
+    check(svrRoutesSrc.includes('livingOwnerRec.hasOwnerFile'), 'handleRestoreCheckpoint must verify owner token on .living.sav');
+    check(svrRoutesSrc.includes('Ironman permadeath active: cannot resurrect dead save'), 'upload/sync must block resurrecting dead Ironman saves');
+    check(svrRoutesSrc.includes('(destExists || existingOwnerRec.hasOwnerFile)'), 'upload/sync must check owner file even before savefile exists');
+    check(svrRoutesSrc.includes('createOwnerTokenAsync(destPath, vaultId, { exclusive: true })'), 'upload/sync must create owner token exclusively before rename');
+    const srvSrc = read('server/src/server.js');
+    check(srvSrc.includes('const singleVaultId = extractVaultId(request) || parseOwnerTokens(reqToken)[0]'), 'WS session creation must pass single vaultId to createOwnerTokenAsync');
+    const rogueSrc = read('variants/rogue/bin/rogue-bridge.js');
+    check(rogueSrc.includes("this.state.phase === 'play' && this.state.menuMode === 'none'"), 'Rogue frozen/held handler must only intercept movement in active play');
+    const sanctumUiSrc = read('server/public/js/sanctum-ui.js');
+    check(sanctumUiSrc.includes("resolveRealmVerbKey('song', null, 's'), sp.key"), 'SanctumUI song fallback must include realm verb key');
+    check(sanctumUiSrc.includes('if ((app && typeof app.isForceTerminal'), 'SanctumUI.show must guard force-terminal/phase/dead');
+}
+
 console.log(`[PASS] Wave 0 hardening suite: ${passed} assertions passed.`);
