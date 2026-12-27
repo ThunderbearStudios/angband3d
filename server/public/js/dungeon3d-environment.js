@@ -199,7 +199,8 @@ Dungeon3DProto._loadPolyHavenTreeModel = function _loadPolyHavenTreeModel() {
 };
 
 Dungeon3DProto._loadPolyHavenEnvironmentModels = function _loadPolyHavenEnvironmentModels(opts) {
-    const needTrees = Boolean(opts && opts.outdoors);
+    const curRealmEarly = String(this.realm || '').toLowerCase();
+    const needTrees = Boolean(opts && opts.outdoors && !(curRealmEarly === 'angband' && Number(this.lastDepth || 0) === 0));
     if (needTrees) {
         this._loadPolyHavenTreeModel();
     }
@@ -244,8 +245,8 @@ Dungeon3DProto._loadPolyHavenEnvironmentModels = function _loadPolyHavenEnvironm
         const pos = geo.attributes.position;
         const col = geo.attributes.color.array;
         for (let i = 0; i < pos.count; i++) {
-            const ao = 0.34 + 0.48 * Math.pow(Math.min(1, Math.max(0, pos.getY(i) / maxH)), 0.65);
-            col[i * 3] = ao * 0.94; col[i * 3 + 1] = ao * 0.95; col[i * 3 + 2] = ao;
+            const ao = 0.58 + 0.38 * Math.pow(Math.min(1, Math.max(0, pos.getY(i) / maxH)), 0.65);
+            col[i * 3] = ao * 0.96; col[i * 3 + 1] = ao * 0.96; col[i * 3 + 2] = ao;
         }
         geo.attributes.color.needsUpdate = true;
     };
@@ -266,8 +267,8 @@ Dungeon3DProto._loadPolyHavenEnvironmentModels = function _loadPolyHavenEnvironm
             const wx = sx * ca - sz * sa + ox, wz = sx * sa + sz * ca + oz;
             p.setXYZ(i, wx, sy + oy, wz);
             if (uvAttr) uvAttr.setXY(i, (wx + wz) * 0.45, sy * 0.55);
-            const ao = 0.40 + 0.52 * Math.pow(t, 0.7);
-            col[i * 3] = ao * 0.88; col[i * 3 + 1] = ao * 0.90; col[i * 3 + 2] = ao * 0.94;
+            const ao = 0.68 + 0.32 * Math.pow(t, 0.7);
+            col[i * 3] = ao * 0.94; col[i * 3 + 1] = ao * 0.94; col[i * 3 + 2] = ao * 0.96;
         }
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         return g;

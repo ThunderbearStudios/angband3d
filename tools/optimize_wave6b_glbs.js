@@ -310,6 +310,7 @@ async function encodeGlbSidecarKtx2(srcPath, dstKtxPath, ioKtx, encodeToKTX2, sh
         const meta = await sharp(Buffer.from(img)).metadata();
         const isNormal = role === 'normal';
         const needsUastc = isNormal || Boolean(meta.hasAlpha);
+        const isHeroOrBoss = /\/characters\/|(?:lich_king|balrog_lord|morgoth|clockwork_owl|Dragon|demon_skull)\.glb$/i.test(String(srcPath || '').replace(/\\/g, '/'));
 
         const opts = isNormal ? {
             isKTX2File: true,
@@ -343,8 +344,8 @@ async function encodeGlbSidecarKtx2(srcPath, dstKtxPath, ioKtx, encodeToKTX2, sh
             generateMipmap: true,
             isPerceptual: role === 'color',
             isSetKTX2SRGBTransferFunc: role === 'color',
-            qualityLevel: role === 'color' ? 140 : 192,
-            compressionLevel: 2,
+            qualityLevel: role === 'color' ? (isHeroOrBoss ? 245 : 140) : 192,
+            compressionLevel: isHeroOrBoss ? 3 : 2,
             imageDecoder: imageDecoder512
         });
 

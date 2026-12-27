@@ -209,8 +209,11 @@
                 const rawName = m[2].trim().replace(/^[,!~\\(\[\]=?\-\/|"']\s+/, '');
                 const isAvgPrice = Boolean(m[4] && /\bavg\b/i.test(ln.slice(Math.max(0, ln.length - 16))));
                 const priceNum = m[4] && /^\d+$/.test(m[4]) ? Number(m[4]) : 0;
+                const weightStr = m[3] ? m[3].trim() : '';
+                const weightVal = weightStr ? parseFloat(weightStr) : 0;
                 wares.push({
                     key: m[1],
+                    weight: Number.isFinite(weightVal) ? weightVal : 0,
                     name: rawName,
                     weight: m[3] ? Number(m[3]) : null,
                     price: priceNum,
@@ -565,17 +568,18 @@
                         startStoreTx(buyVerbKey, w.key, parsed.subPrompt === 'buy');
                     });
                 }
+                const examVerbKey = (String(_state.realm || '').toLowerCase() === 'angband') ? 'l' : 'x';
                 const examBtn = el('button', 'sm-act-btn', 'Inspect');
                 examBtn.type = 'button';
                 examBtn.addEventListener('click', (ev) => {
                     if (ev && ev.stopPropagation) ev.stopPropagation();
-                    startStoreTx('x', w.key, parsed.subPrompt === 'inspect');
+                    startStoreTx(examVerbKey, w.key, parsed.subPrompt === 'inspect');
                 });
                 acts.append(buyBtn, examBtn);
                 row.appendChild(acts);
                 row.addEventListener('click', (e) => {
                     if (parsed.subPrompt === 'inspect') {
-                        startStoreTx('x', w.key, true);
+                        startStoreTx(examVerbKey, w.key, true);
                     } else if ((parsed.subPrompt === 'buy' || (e && e.ctrlKey)) && affordable) {
                         startStoreTx(buyVerbKey, w.key, parsed.subPrompt === 'buy');
                     }
@@ -588,6 +592,11 @@
         _refs.packHint.textContent = parsed.isHome ? 'Drop items to store' : 'Select item to sell';
         clearEl(_refs.packList);
         const sellVerbKey = parsed.isHome ? 'd' : 's';
+        const packInteractive = parsed.subPrompt !== 'item_command' && parsed.subPrompt !== 'more';
+        if (_refs.packList && _refs.packList.style) {
+            _refs.packList.style.pointerEvents = packInteractive ? '' : 'none';
+            _refs.packList.style.opacity = packInteractive ? '' : '0.6';
+        }
         if (pack.length === 0) {
             _refs.packList.appendChild(el('div', 'sanctum-empty', 'Your pack is empty.'));
         } else {
@@ -643,7 +652,7 @@
                                 { lbl: parsed.isHome ? 'Get [g]' : 'Buy [p]', k: buyVerbKey, prim: true },
                                 { lbl: parsed.isHome ? 'Drop [d]' : 'Sell [s]', k: sellVerbKey },
                                 ...(hasPaging ? [{ lbl: 'Prev [-]', k: '-' }, { lbl: 'Next [Space]', k: ' ' }] : []),
-                                { lbl: 'Inspect [x]', k: 'x' },
+                                { lbl: `Inspect [${(String(_state.realm || '').toLowerCase() === 'angband') ? 'l' : 'x'}]`, k: (String(_state.realm || '').toLowerCase() === 'angband') ? 'l' : 'x' },
                                 { lbl: 'Exit [Esc]', k: 'escape' }
                             ];
         for (let i = 0; i < quickActions.length; i++) {
@@ -704,6 +713,7 @@
         const active = typeof document !== 'undefined' ? document.activeElement : null;
         if (active && active.tagName === 'INPUT') {
             if (e.key === 'Escape') { active.blur(); e.preventDefault(); return true; }
+            if (e.key === 'Tab') { e.preventDefault(); switchToClassicCrt(); return true; }
             return true;
         }
         if (e.key === 'Tab' || (e.altKey && (e.key === 't' || e.key === 'T'))) {
@@ -712,7 +722,7 @@
             return true;
         }
         if (e.key === 'Escape') {
-            if (_state.parsed && _state.parsed.subPrompt === 'more') { sendKey(' '); sendKey('escape'); }
+            if (_state.parsed && _state.parsed.subPrompt === 'more') sendKey(' ');
             else sendKey('escape');
             e.preventDefault();
             return true;

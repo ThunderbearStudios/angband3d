@@ -436,7 +436,7 @@ function createDomMock() {
         capabilities: { getMaxAnisotropy: () => 4 },
         domElement: { parentElement: dom.document.body, width: 1280, height: 720, clientWidth: 1280, clientHeight: 720 },
         compileCalls: 0, compile() { this.compileCalls++; }, setPixelRatio() {}, setSize() {}, render() {},
-        shadowMap: { enabled: false, autoUpdate: true, needsUpdate: false }, toneMappingExposure: 1
+        shadowMap: { enabled: true, autoUpdate: true, needsUpdate: false }, toneMappingExposure: 1
     };
     d.renderBudget = { gpuTier: 'discrete', enableFillLight: true };
     d._enableDynamicShadows = true;

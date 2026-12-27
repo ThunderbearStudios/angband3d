@@ -143,6 +143,7 @@
             return 't';
         }
         if (typeof target === 'string') return target;
+        if (target && typeof target === 'object' && typeof target.key === 'string') return target.key;
         return 't';
     }
     function classifyFrame(frame, realm, deps) {
@@ -393,8 +394,8 @@
         if (intent.verb === 'more') {
             return [{
                 send: 'space',
-                expect: (model, fr) => !fr.ui.more,
-                repeatWhile: (model, fr) => fr.ui && fr.ui.more,
+                expect: (model, fr) => !(fr && fr.ui && fr.ui.more),
+                repeatWhile: (model, fr) => Boolean(fr && fr.ui && fr.ui.more),
                 desc: 'dismiss-more'
             }];
         }
@@ -402,7 +403,7 @@
             return [
                 {
                     send: 'space',
-                    expect: (model, fr) => !fr.ui.more && fr.ui.awaiting_command,
+                    expect: (model, fr) => Boolean(fr && fr.ui && !fr.ui.more && fr.ui.awaiting_command),
                     desc: 'dismiss-more'
                 },
                 {
@@ -419,7 +420,7 @@
             return [
                 { send: 'i', expect: () => true, desc: 'open-inven' },
                 { send: 'w', expect: () => true, desc: 'inven-wield' },
-                { send: itemLetter, expect: (model, fr) => model.isIdle || fr.ui.more, desc: `select-item:${itemLetter}` }
+                { send: itemLetter, expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more), desc: `select-item:${itemLetter}` }
             ];
         }
         if (intent.verb === 'item_context_menu') {
@@ -474,23 +475,23 @@
         const vLower = typeof intent.verb === 'string' ? intent.verb.trim().toLowerCase() : '';
         if (vLower === 'engrave' && typeof intent.text === 'string' && !intent.item && !intent.dir) {
             const eKey = intent.key || this.resolveVerbKey('engrave', r) || 'E';
-            const eSteps = [{ send: eKey, expect: (model, fr) => model.isIdle || !fr.ui.awaiting_command || (model.prompt && model.prompt.kind === 'string'), desc: 'open:engrave' }];
+            const eSteps = [{ send: eKey, expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && !fr.ui.awaiting_command) || (model.prompt && model.prompt.kind === 'string'), desc: 'open:engrave' }];
             for (const ch of intent.text) eSteps.push({ send: normalizeKey(ch), expect: () => true, desc: `engrave-char:${ch}` });
-            eSteps.push({ send: 'enter', expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: 'engrave-confirm' });
+            eSteps.push({ send: 'enter', expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more), desc: 'engrave-confirm' });
             return eSteps;
         }
         if (vLower === 'explore') {
             if (r === 'angband' || r === 'dcss' || r === 'brogue') {
                 const nk = this.resolveVerbKey('explore', r);
-                if (nk && nk !== 'Alt+E') return [{ send: nk, expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: `${r}-explore` }];
+                if (nk && nk !== 'Alt+E') return [{ send: nk, expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more), desc: `${r}-explore` }];
             }
             const expKey = intent.key || this.resolveVerbKey('explore', r) || 'Alt+E';
             return [{ send: expKey, clientAction: 'explore', desc: 'client-auto-explore' }];
         }
         if (vLower === 'recall' && intent.glyph) {
             return [
-                { send: '/', expect: (model, fr) => !fr.ui.awaiting_command || (model.prompt && model.prompt.kind === 'string') || model.isIdle, desc: 'recall-prefix' },
-                { send: String(intent.glyph).slice(0, 1), expect: (model, fr) => model.isIdle || (fr.ui && (fr.ui.overlay > 0 || fr.ui.more)), desc: `recall-glyph:${intent.glyph}` }
+                { send: '/', expect: (model, fr) => Boolean(fr && fr.ui && !fr.ui.awaiting_command) || (model.prompt && model.prompt.kind === 'string') || model.isIdle, desc: 'recall-prefix' },
+                { send: String(intent.glyph).slice(0, 1), expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && (fr.ui.overlay > 0 || fr.ui.more)), desc: `recall-glyph:${intent.glyph}` }
             ];
         }
         if ((vLower.startsWith('#') ||
@@ -542,65 +543,69 @@
                 {
                     send: restKey,
                     expect: (model, fr) => (model.prompt && (model.prompt.kind === 'rest' || model.prompt.kind === 'quantity')) ||
-                                           !fr.ui.awaiting_command || (fr.player && fr.player.resting),
+                                           Boolean(fr && fr.ui && !fr.ui.awaiting_command) || Boolean(fr && fr.player && fr.player.resting),
                     desc: 'open-rest-prompt'
                 },
                 {
                     send: qtyKey,
-                    expect: (model, fr) => model.isIdle || (fr.player && fr.player.resting) || (fr.ui && fr.ui.more),
+                    expect: (model, fr) => model.isIdle || Boolean(fr && fr.player && fr.player.resting) || Boolean(fr && fr.ui && fr.ui.more),
                     desc: `confirm-rest:${qtyKey}`
                 }
             ];
         }
         if (intent.verb === 'song') {
-            const songKey = this.resolveVerbKey('song', r) || 's';
+            const songKey = this.resolveVerbKey('song', r);
+            if (!songKey) return [];
             const songLetter = intent.spell || intent.song;
-            if (!songLetter) return [{ send: songKey, expect: (model, fr) => !fr.ui.awaiting_command || model.isIdle || (fr.ui && fr.ui.overlay > 0), desc: 'open-song-menu' }];
+            if (!songLetter) return [{ send: songKey, expect: (model, fr) => Boolean(fr && fr.ui && (!fr.ui.awaiting_command || fr.ui.overlay > 0)) || model.isIdle, desc: 'open-song-menu' }];
             return [
-                { send: songKey, expect: (model, fr) => !fr.ui.awaiting_command || (fr.ui && fr.ui.overlay > 0) || (model.prompt && model.prompt.kind === 'spell'), desc: 'open-song-menu' },
-                { send: songLetter, expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: `select-song:${songLetter}` }
+                { send: songKey, expect: (model, fr) => Boolean(fr && fr.ui && (!fr.ui.awaiting_command || fr.ui.overlay > 0)) || (model.prompt && model.prompt.kind === 'spell'), desc: 'open-song-menu' },
+                { send: songLetter, expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more), desc: `select-song:${songLetter}` }
             ];
         }
         if (intent.verb === 'power') {
-            const pKey = this.resolveVerbKey('power', r) || 'U';
+            const pKey = this.resolveVerbKey('power', r);
+            if (!pKey) return [];
             const powerLetter = intent.spell || intent.power;
             if (!powerLetter && !intent.dir && !intent.target) {
-                return [{ send: pKey, expect: (model, fr) => !fr.ui.awaiting_command || model.isIdle || (fr.ui && fr.ui.overlay > 0), desc: 'open-power-menu' }];
+                return [{ send: pKey, expect: (model, fr) => Boolean(fr && fr.ui && (!fr.ui.awaiting_command || fr.ui.overlay > 0)) || model.isIdle, desc: 'open-power-menu' }];
             }
             const pLetter = powerLetter || 'a';
             const steps = [
-                { send: pKey, expect: (model, fr) => !fr.ui.awaiting_command || (fr.ui && fr.ui.overlay > 0) || (model.prompt && (model.prompt.kind === 'spell' || model.prompt.kind === 'menu')), desc: 'open-power-menu' },
+                { send: pKey, expect: (model, fr) => Boolean(fr && fr.ui && (!fr.ui.awaiting_command || fr.ui.overlay > 0)) || (model.prompt && (model.prompt.kind === 'spell' || model.prompt.kind === 'menu')), desc: 'open-power-menu' },
                 {
                     send: pLetter,
-                    expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more) || Boolean((intent.dir || intent.target) && (model.prompt && model.prompt.kind === 'direction' || !fr.ui.awaiting_command)),
+                    expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more) || Boolean((intent.dir || intent.target) && ((model.prompt && model.prompt.kind === 'direction') || Boolean(fr && fr.ui && !fr.ui.awaiting_command))),
                     desc: `select-power:${pLetter}`
                 }
             ];
             if (intent.dir || intent.target) {
                 const targetKey = intent.dir || resolveTargetKey(r, intent.target);
-                steps.push({ send: targetKey, expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: `target:${targetKey}` });
+                steps.push({ send: targetKey, expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more), desc: `target:${targetKey}` });
             }
             return steps;
         }
         if (intent.verb === 'cast') {
-            const castKey = this.resolveVerbKey('cast', r) || 'm';
+            const castKey = this.resolveVerbKey('cast', r);
+            if (!castKey) return [];
+            const bookLetter = intent.book || (intent.item ? (typeof intent.item === 'string' ? intent.item : (intent.item.letter || intent.item.label || (r === 'angband' && typeof intent.item.slot === 'number' ? getVanillaLetter(intent.item.slot) : null))) : null);
+            const isBareCast = !bookLetter && !intent.spell && !intent.dir && !intent.target;
             const steps = [
                 {
                     send: castKey,
-                    expect: (model, fr) => Boolean((model.prompt && (model.prompt.kind === 'book' || model.prompt.kind === 'spell' || model.prompt.kind === 'item')) || (fr.ui && !fr.ui.awaiting_command)),
+                    expect: (model, fr) => Boolean((model.prompt && (model.prompt.kind === 'book' || model.prompt.kind === 'spell' || model.prompt.kind === 'item')) || (fr && fr.ui && (!fr.ui.awaiting_command || fr.ui.overlay > 0 || (isBareCast && fr.ui.more))) || (isBareCast && model.isIdle)),
                     desc: 'open-cast'
                 }
             ];
-            const bookLetter = intent.book || (intent.item ? (typeof intent.item === 'string' ? intent.item : (intent.item.letter || intent.item.label || (r === 'angband' && typeof intent.item.slot === 'number' ? getVanillaLetter(intent.item.slot) : null))) : null);
             if (bookLetter) {
-                steps.push({ send: bookLetter, expect: (model, fr) => Boolean((model.prompt && model.prompt.kind === 'spell') || (fr.ui && (!fr.ui.awaiting_command || fr.ui.overlay > 0))), desc: `select-book:${bookLetter}` });
+                steps.push({ send: bookLetter, expect: (model, fr) => Boolean((model.prompt && model.prompt.kind === 'spell') || (fr && fr.ui && (!fr.ui.awaiting_command || fr.ui.overlay > 0))), desc: `select-book:${bookLetter}` });
             }
             if (intent.spell) {
-                steps.push({ send: intent.spell, expect: (model, fr) => (intent.dir || intent.target) ? Boolean((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || !fr.ui.awaiting_command) : (model.isIdle || (fr.ui && fr.ui.more)), desc: `select-spell:${intent.spell}` });
+                steps.push({ send: intent.spell, expect: (model, fr) => (intent.dir || intent.target) ? Boolean((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || (fr && fr.ui && !fr.ui.awaiting_command)) : (model.isIdle || Boolean(fr && fr.ui && fr.ui.more)), desc: `select-spell:${intent.spell}` });
             }
             if (intent.dir || intent.target) {
                 const targetKey = intent.dir || resolveTargetKey(r, intent.target);
-                steps.push({ send: targetKey, expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: `target:${targetKey}` });
+                steps.push({ send: targetKey, expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more), desc: `target:${targetKey}` });
             }
             return steps;
         }
@@ -613,12 +618,12 @@
             const steps = [
                 {
                     send: verbKey,
-                    expect: (model, fr) => (intent.dir ? Boolean((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || !fr.ui.awaiting_command) : ((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || model.isIdle || Boolean(fr && fr.ui && (fr.ui.more || !fr.ui.awaiting_command)))),
+                    expect: (model, fr) => (intent.dir ? Boolean((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || (fr && fr.ui && !fr.ui.awaiting_command)) : ((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || model.isIdle || Boolean(fr && fr.ui && (fr.ui.more || !fr.ui.awaiting_command)))),
                     desc: `verb:${intent.verb}`
                 }
             ];
             if (intent.dir) {
-                steps.push({ send: intent.dir, expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: `dir:${intent.dir}` });
+                steps.push({ send: intent.dir, expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more), desc: `dir:${intent.dir}` });
             }
             return steps;
         }
@@ -645,6 +650,55 @@
             if (!targetLetter && r === 'angband' && intent.item && typeof intent.item.slot === 'number') { targetLetter = getVanillaLetter(intent.item.slot); }
             if (targetLetter) {
                 const normItemTxt = (s) => String(s || '').toLowerCase().replace(/^\d+\s+|^an?\s+/, '').replace(/\{[^}]*\}|\([^)]*\)/g, '').replace(/(?:es|s)\b/g, '').replace(/\s+/g, ' ').trim();
+                const rawItemSrc = String(intent.source || (intent.item && typeof intent.item === 'object' && intent.item.source) || '').toLowerCase();
+                const normItemSrc = (rawItemSrc === 'gear' || rawItemSrc === 'equip' || rawItemSrc === 'equipment' || rawItemSrc === 'slot')
+                    ? 'equip'
+                    : ((rawItemSrc === 'ground' || rawItemSrc === 'floor') ? 'floor' : (rawItemSrc === 'quiver' ? 'quiver' : (rawItemSrc === 'pack' || rawItemSrc === 'inven' || rawItemSrc === 'inventory' ? 'pack' : '')));
+                const isAngbandFamily = (r === 'angband' || r === 'frogcomposband' || r === 'hengband' || r === 'silq');
+                const expectItemName = (intent.item && typeof intent.item === 'object' && intent.item.name) ? String(intent.item.name).toLowerCase() : '';
+                if (isAngbandFamily && normItemSrc && !['takeoff', 'remove', 'pickup'].includes(vLower)) {
+                    steps.push({
+                        dynamic: (model, fr) => {
+                            const row0 = ((fr && fr.term && fr.term.rows && fr.term.rows[0] && fr.term.rows[0].g) || '').toLowerCase();
+                            const pTxt = String((model && model.prompt && model.prompt.text) || row0).toLowerCase();
+                            const cleanHdr = pTxt.replace(/\/?\s*(?:for|to see)\s+(?:equip|inven|quiver|equipment|inventory)\b|\|\s*(?:for|to see)\s+quiver\b|-\s*(?:for|to see)\s+floor\b|\/?\s*装備品/g, '');
+                            const hasEquipHdr = /(?:^|\s|\()(?:\(?equip:|equipped gear|装備:|装備：)|\bequip:/i.test(cleanHdr) || /(?:どれを装備からはず|どれを外しますか)/i.test(pTxt);
+                            const hasQuiverHdr = /\(?quiver:|矢筒/i.test(cleanHdr);
+                            const hasFloorHdr = /(?:^|\s|\()(?:\(?floor:|on ground|床の上|足元)/i.test(cleanHdr);
+                            const hasInvenHdr = /(?:^|\s|\()(?:\(?inven:|inventory pack|持ち物)/i.test(cleanHdr);
+                            const lk = (model && model.legacy && model.legacy.listKind) || '';
+                            let curSrc = '';
+                            if (hasEquipHdr && !hasInvenHdr) curSrc = 'equip';
+                            else if (hasQuiverHdr && !hasInvenHdr && !hasEquipHdr) curSrc = 'quiver';
+                            else if (hasFloorHdr && !hasInvenHdr && !hasEquipHdr) curSrc = 'floor';
+                            else if (hasInvenHdr && !hasEquipHdr) curSrc = 'pack';
+                            else if (lk === 'equip' || lk === 'equipment') curSrc = 'equip';
+                            else if (lk === 'quiver') curSrc = 'quiver';
+                            else if (lk === 'floor' || lk === 'ground') curSrc = 'floor';
+                            else if (lk === 'inven' || lk === 'inventory') curSrc = 'pack';
+                            const visible = (model && Array.isArray(model.items) && model.items.length) ? model.items : ((model && model.legacy && Array.isArray(model.legacy.items)) ? model.legacy.items : []);
+                            const normExp = normItemTxt(expectItemName);
+                            const foundInVisible = Boolean(expectItemName && visible.some((it) => {
+                                const nm = String((it && (it.name || it.rowLabel || (it.label && it.label.length > 1 ? it.label : '') || '')) || '').toLowerCase();
+                                if (!nm) return false;
+                                if (nm.includes(expectItemName) || (nm.length >= 6 && expectItemName.includes(nm))) return true;
+                                const nn = normItemTxt(nm);
+                                return Boolean(normExp && nn && (nn.includes(normExp) || normExp.includes(nn)));
+                            }));
+                            let switchKey = '';
+                            if (normItemSrc === 'equip' && curSrc !== 'equip' && !foundInVisible) switchKey = '/';
+                            else if (normItemSrc === 'pack' && (curSrc === 'equip' || curSrc === 'quiver' || curSrc === 'floor') && !foundInVisible) switchKey = '/';
+                            else if (normItemSrc === 'floor' && curSrc !== 'floor' && !foundInVisible) switchKey = '-';
+                            else if (normItemSrc === 'quiver' && r !== 'silq' && curSrc !== 'quiver' && !foundInVisible) switchKey = '|';
+                            if (!switchKey) return [];
+                            return [{
+                                send: switchKey,
+                                expect: (m, f) => Boolean((m && m.prompt && (m.prompt.kind === 'item' || m.prompt.kind === 'select' || m.prompt.kind === 'menu')) || (m && m.legacy && (m.legacy.promptKind === 'select' || m.legacy.isItemPrompt)) || (f && f.ui && (!f.ui.awaiting_command || f.ui.more))),
+                                desc: `switch-source:${normItemSrc}`
+                            }];
+                        }
+                    });
+                }
                 steps.push({ send: targetLetter, itemObj: typeof intent.item === 'object' ? intent.item : null, verify: (model) => { const visible = (model.items && model.items.length) ? model.items : (model.legacy && model.legacy.items) || []; if (visible.length > 0) { const match = visible.find(it => (it.key || it.letter) === targetLetter); const expectName = (intent.item && intent.item.name) ? intent.item.name.toLowerCase() : ''; const nameOf = (it) => String((it && (it.name || it.rowLabel || (it.label && it.label.length > 1 ? it.label : '') || '')) || '').toLowerCase(); if (r === 'frogcomposband' && expectName) { const matchesExpect = (s) => { const low = String(s || '').toLowerCase(); return Boolean(low && (low.includes(expectName) || (low.length >= 6 && expectName.includes(low)))); }; if (!match || (!matchesExpect(nameOf(match)) && !matchesExpect(match.rowLabel))) { const reindexed = visible.find(it => matchesExpect(it.name) || matchesExpect(it.rowLabel) || matchesExpect(it.label)); if (reindexed && (reindexed.key || reindexed.letter)) { const curStep = this.plan && this.plan[this.stepIndex]; if (curStep) curStep.send = reindexed.key || reindexed.letter; return true; } } } if (!match) return 'handoff'; if (expectName) { const actualName = nameOf(match); const ne = normItemTxt(expectName), na = normItemTxt(actualName); if (actualName && !actualName.includes(expectName) && !(actualName.length >= 6 && expectName.includes(actualName)) && !(ne && na && (na.includes(ne) || ne.includes(na)))) { return 'handoff'; } } } return true; }, expect: (model, fr) => { if (r === 'frogcomposband' && (intent.verb === 'wield' || intent.verb === 'wear') && /choose an equipment slot/i.test((model && model.prompt && model.prompt.text) || '')) { return true; } if (intent.verb === 'browse' || intent.verb === 'study' || intent.verb === 'inscribe') { return Boolean((model.prompt && (model.prompt.kind === 'spell' || model.prompt.kind === 'string' || model.prompt.kind === 'screen')) || (fr && fr.ui && (fr.ui.overlay > 0 || !fr.ui.awaiting_command || fr.ui.more)) || model.isIdle); } if (intent.verb === 'drop' && intent.qty !== undefined) { return Boolean((model.prompt && model.prompt.kind === 'quantity') || (model.legacy && model.legacy.isQuantityPrompt) || (fr && fr.ui && !fr.ui.awaiting_command)); } if (intent.verb === 'aim' || intent.verb === 'zap' || intent.verb === 'throw' || intent.verb === 'fire') { return (intent.dir || intent.target) ? Boolean((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || (fr && fr.ui && !fr.ui.awaiting_command)) : (model.isIdle || (fr.ui && fr.ui.more) || Boolean(model.prompt && model.prompt.kind === 'direction') || Boolean(model.legacy && model.legacy.isTargeting)); } return model.isIdle || (fr.ui && fr.ui.more); }, desc: `item:${targetLetter}` });
                 if (r === 'frogcomposband' && (intent.verb === 'wield' || intent.verb === 'wear')) {
                     steps.push({
@@ -660,14 +714,14 @@
             for (const d of qtyStr) {
                 steps.push({ send: d, expect: () => true, desc: `drop-qty-digit:${d}` });
             }
-            steps.push({ send: 'enter', expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: 'drop-confirm-qty' });
+            steps.push({ send: 'enter', expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more), desc: 'drop-confirm-qty' });
         }
         if (intent.dir || (intent.target && !['quaff', 'eat', 'read', 'wield', 'wear', 'puton', 'takeoff', 'remove', 'drop', 'ignore', 'examine', 'inscribe', 'uninscribe', 'refill', 'browse', 'study', 'look', 'target', 'pickup'].includes(vLower))) {
             const targetKey = intent.dir || resolveTargetKey(r, intent.target);
-            steps.push({ send: targetKey, expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: `target:${targetKey}` });
+            steps.push({ send: targetKey, expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more), desc: `target:${targetKey}` });
         }
         if (intent.verb === 'ignore' && intent.confirm) {
-            steps.push({ send: intent.confirm, expect: (model, fr) => model.isIdle || (fr.ui && fr.ui.more), desc: `confirm-ignore:${intent.confirm}` });
+            steps.push({ send: intent.confirm, expect: (model, fr) => model.isIdle || Boolean(fr && fr.ui && fr.ui.more), desc: `confirm-ignore:${intent.confirm}` });
         }
         return steps;
     };
@@ -695,6 +749,7 @@
             this.state = 'Unwinding';
             this.unwindCount = 0;
             this.pendingIntent = intent;
+            this._pendingRealm = (opts && opts.realm) || this.getRealm();
             this.onEvent('dispatcher:unwinding', { intent });
             const key = (frame && frame.ui && frame.ui.more) ? 'space' : 'escape';
             this.sendKey(key);
@@ -738,7 +793,8 @@
                 const intent = this.pendingIntent;
                 this.pendingIntent = null;
                 this.state = 'Running';
-                const plan = this.compilePlan(intent, frame, this.getRealm());
+                const plan = this.compilePlan(intent, frame, this._pendingRealm || this.getRealm());
+                this._pendingRealm = null;
                 if (!plan || plan.length === 0) {
                     this._finish('Failed', 'compilation-failed');
                     return;

@@ -87,9 +87,7 @@
         _recentIds.unshift(id);
         if (_recentIds.length > 25) _recentIds.pop();
     }
-    function getRecentCommands() {
-        return _recentIds.slice();
-    }
+    function getRecentCommands() { return _recentIds.slice(); }
 
     function listForRealm(realmKey, lang, frame) {
         const r = (realmKey || 'angband').toLowerCase();
@@ -197,7 +195,7 @@
         if (!list) return;
         const app = (typeof window !== 'undefined' && window.__app) ? window.__app : null;
         const wasdOn = Boolean(app && app.input && app.input.wasdMode);
-        const curRealm = (app && typeof app.getActiveRealm === 'function' ? app.getActiveRealm() : (window.activeRealm || 'angband'));
+        const curRealm = (app && typeof app.getActiveRealm === 'function' ? app.getActiveRealm() : ((typeof window !== 'undefined' && window.activeRealm) || 'angband'));
         const curLang = (typeof window !== 'undefined' && window.__langMode) || 'en';
         const liveFrame = (app && app.lastFrame && app.lastFrame.phase === 'play') ? app.lastFrame : null;
         const rawCommands = listForRealm(curRealm, curLang, liveFrame);
@@ -207,7 +205,7 @@
         const realmItems = isGrouped ? rawItems.filter((c) => c.isRealmExclusive) : [];
         const items = (isGrouped && realmItems.length > 0) ? [...realmItems, ...rawItems.filter((c) => !c.isRealmExclusive)] : rawItems;
         _renderedItems = items;
-        if (selectedCmdIndex >= items.length) selectedCmdIndex = Math.max(0, items.length - 1);
+        selectedCmdIndex = Math.max(0, Math.min(selectedCmdIndex, Math.max(0, items.length - 1)));
         list.innerHTML = '';
         if (items.length === 0) {
             list.innerHTML = '<div style="text-align:center;padding:24px;color:#94a3b8;font-size:14px;">No currently available actions match this filter.</div>';
@@ -229,7 +227,7 @@
             const hasAtlas = Boolean(typeof window !== 'undefined' && window.__itemAtlasLoaded);
             if (hasAtlas && cmd.itemSample && app && typeof app.getShockboltSpriteStyle === 'function') {
                 const spStyle = app.getShockboltSpriteStyle(cmd.itemSample);
-                if (spStyle) iconHtml = `<span class="shockbolt-icon" style="${spStyle}"></span>`;
+                if (spStyle) iconHtml = `<span class="shockbolt-icon" style="${escapeHtml(spStyle)}"></span>`;
             }
             const descHtml = cmd.desc ? `<span class="cmd-row-desc">${escapeHtml(cmd.desc)}</span>` : '';
             row.innerHTML = `<div class="cmd-row-left"><span class="cmd-row-icon">${iconHtml}</span><div class="cmd-row-text"><span class="cmd-row-name">${escapeHtml(cmd.name)} ${badgeHtml}</span>${descHtml}</div></div><div class="cmd-row-right"><kbd class="cmd-kbd">${escapeHtml(cmd.keyDisplay)}</kbd></div>`;
@@ -237,6 +235,8 @@
             frag.appendChild(row);
         });
         list.appendChild(frag);
+        const selEl = list.querySelector('.cmd-row.selected');
+        if (selEl && typeof selEl.scrollIntoView === 'function') selEl.scrollIntoView({ block: 'nearest' });
     }
 
     function executePaletteCommand(cmd) {
@@ -253,27 +253,31 @@
 
     function showCommandPalette(fromState = 'game') {
         if (typeof document === 'undefined') return;
+        const sanctumRealm = (typeof window !== 'undefined' && window.__app && (typeof window.__app.getActiveRealm === 'function' ? window.__app.getActiveRealm() : window.__app.realm)) || 'angband';
+        const showClassic = () => {
+            const modal = document.getElementById('command-palette-modal');
+            cmdPalettePreviousState = fromState;
+            if (typeof window !== 'undefined' && window.__app) { window.__app.appState = 'cmdPaletteModal'; if (window.__app.setAppState) window.__app.setAppState('cmdPaletteModal'); }
+            cmdPaletteFilter = ''; selectedCmdIndex = 0;
+            const inputEl = document.getElementById('cmd-search-input');
+            if (inputEl) { inputEl.value = ''; setTimeout(() => inputEl.focus(), 50); }
+            renderCommandPalette();
+            if (modal) modal.classList.remove('hidden');
+            const audio = (typeof window !== 'undefined' && window.__app && window.__app.audio) ? window.__app.audio : ((typeof window !== 'undefined' && window.audio) || null);
+            if (audio && typeof audio.playMenuOpen === 'function') audio.playMenuOpen();
+        };
         if (fromState === 'game' && typeof window !== 'undefined' && (!window.YASD_FLAGS || window.YASD_FLAGS.SANCTUM_UI_V1 !== false)) {
-            if (window.SanctumUI && typeof window.SanctumUI.show === 'function') { window.SanctumUI.show(window.__app && window.__app.lastFrame, (window.__app && window.__app.realm) || 'angband', null, 'commands'); return; }
-            if (typeof window.__ensureSanctumUI === 'function') { window.__ensureSanctumUI().then(() => { if (window.SanctumUI) window.SanctumUI.show(window.__app && window.__app.lastFrame, (window.__app && window.__app.realm) || 'angband', null, 'commands'); }); return; }
+            if (window.SanctumUI && typeof window.SanctumUI.show === 'function') { window.SanctumUI.show(window.__app && window.__app.lastFrame, sanctumRealm, null, 'commands'); return; }
+            if (typeof window.__ensureSanctumUI === 'function') { window.__ensureSanctumUI().then(() => { if (window.SanctumUI) window.SanctumUI.show(window.__app && window.__app.lastFrame, sanctumRealm, null, 'commands'); }).catch(showClassic); return; }
         }
-        const modal = document.getElementById('command-palette-modal');
-        cmdPalettePreviousState = fromState;
-        if (typeof window !== 'undefined' && window.__app) { window.__app.appState = 'cmdPaletteModal'; if (window.__app.setAppState) window.__app.setAppState('cmdPaletteModal'); }
-        cmdPaletteFilter = ''; selectedCmdIndex = 0;
-        const inputEl = document.getElementById('cmd-search-input');
-        if (inputEl) { inputEl.value = ''; setTimeout(() => inputEl.focus(), 50); }
-        renderCommandPalette();
-        if (modal) modal.classList.remove('hidden');
-        const audio = (typeof window !== 'undefined' && window.__app && window.__app.audio) ? window.__app.audio : (window.audio || null);
-        if (audio && typeof audio.playMenuOpen === 'function') audio.playMenuOpen();
+        showClassic();
     }
 
     function hideCommandPalette() {
         if (typeof document === 'undefined') return;
         const modal = document.getElementById('command-palette-modal');
         if (!modal || modal.classList.contains('hidden')) return; else modal.classList.add('hidden');
-        const audio = (typeof window !== 'undefined' && window.__app && window.__app.audio) ? window.__app.audio : (window.audio || null);
+        const audio = (typeof window !== 'undefined' && window.__app && window.__app.audio) ? window.__app.audio : ((typeof window !== 'undefined' && window.audio) || null);
         if (audio && typeof audio.playMenuNav === 'function') audio.playMenuNav();
         const app = (typeof window !== 'undefined' && window.__app) ? window.__app : null;
         if (cmdPalettePreviousState === 'splash' && app && typeof app.showSplash === 'function') app.showSplash();
@@ -285,30 +289,22 @@
     function setupCommandPaletteEvents() {
         if (typeof document === 'undefined') return;
         const modal = document.getElementById('command-palette-modal'), btnClose = document.getElementById('btn-cmd-palette-close');
+        if (modal && modal._cmdBound) return;
+        if (modal) modal._cmdBound = true;
         if (btnClose) btnClose.addEventListener('click', () => hideCommandPalette());
-        if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) hideCommandPalette(); });
-        const inputEl = document.getElementById('cmd-search-input');
-        if (inputEl) {
-            inputEl.addEventListener('input', (e) => { cmdPaletteFilter = e.target.value; selectedCmdIndex = 0; renderCommandPalette(); });
-            inputEl.addEventListener('keydown', (e) => {
+        if (modal) {
+            modal.addEventListener('click', (e) => { if (e.target === modal) hideCommandPalette(); });
+            modal.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') { e.preventDefault(); hideCommandPalette(); }
-                else if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (_renderedItems.length > 0) executePaletteCommand(_renderedItems[selectedCmdIndex] || _renderedItems[0]);
-                } else if (e.key === 'ArrowDown') { e.preventDefault(); selectedCmdIndex++; renderCommandPalette(); }
-                else if (e.key === 'ArrowUp') { e.preventDefault(); if (selectedCmdIndex > 0) selectedCmdIndex--; renderCommandPalette(); }
+                else if (e.key === 'ArrowDown') { e.preventDefault(); if (selectedCmdIndex < _renderedItems.length - 1) { selectedCmdIndex++; renderCommandPalette(); } }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); if (selectedCmdIndex > 0) { selectedCmdIndex--; renderCommandPalette(); } }
+                else if (e.key === 'Enter' && (!e.target || e.target.id === 'cmd-search-input')) { e.preventDefault(); if (_renderedItems.length > 0) executePaletteCommand(_renderedItems[selectedCmdIndex] || _renderedItems[0]); }
             });
         }
+        const inputEl = document.getElementById('cmd-search-input');
+        if (inputEl) inputEl.addEventListener('input', (e) => { cmdPaletteFilter = e.target.value; selectedCmdIndex = 0; renderCommandPalette(); });
         const catPills = document.querySelectorAll('.cmd-cat-pill');
-        catPills.forEach((pill) => {
-            pill.addEventListener('click', () => {
-                catPills.forEach((p) => p.classList.remove('active'));
-                pill.classList.add('active');
-                activeCmdCategory = pill.dataset.cat || 'all';
-                selectedCmdIndex = 0;
-                renderCommandPalette();
-            });
-        });
+        catPills.forEach((pill) => { pill.addEventListener('click', () => { catPills.forEach((p) => p.classList.remove('active')); pill.classList.add('active'); activeCmdCategory = pill.dataset.cat || 'all'; selectedCmdIndex = 0; renderCommandPalette(); }); });
     }
 
     return Object.freeze({

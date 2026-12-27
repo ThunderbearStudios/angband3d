@@ -567,7 +567,7 @@ class WebTerminal {
         const regions = this.extractRowRegions(line);
         if (regions.length > 0) {
             if (col >= 0 && regions.length > 1) {
-                const matchedRegion = regions.find(r => col >= r.startCol - 1 && col <= Math.min(r.endCol, r.startCol + (r.rawLabel ? r.rawLabel.length : 28) + 6));
+                const matchedRegion = regions.find(r => col >= r.startCol - 1 && col <= r.endCol);
                 if (matchedRegion && matchedRegion.key) { selectOrSendRowKey(matchedRegion.key); return; }
                 return;
             }
@@ -716,11 +716,13 @@ class WebTerminal {
             }
         }
         for (const entry of rowExtracted) {
+            const isSplit = Boolean(entry.rowObj && typeof entry.rowObj.g === 'string' && entry.rowObj.g.includes('|') && entry.regs.length >= 2);
             for (const reg of entry.regs) {
                 if (!reg || !reg.key) continue;
                 if (hasBirthRightColDup && reg.startCol < 16) continue;
-                if (seenKeys.has(reg.key)) continue;
-                seenKeys.add(reg.key);
+                const dKey = isSplit ? `${reg.startCol >= 38 ? 'R' : 'L'}:${reg.key}` : reg.key;
+                if (seenKeys.has(dKey)) continue;
+                seenKeys.add(dKey);
                 const isEngineSelected = (this.parseAttr(entry.rowObj?.a || '', reg.startCol) === 14 || this.parseAttr(entry.rowObj?.a || '', reg.startCol + 1) === 14);
                 if (isEngineSelected && engineSelectedIdx === -1) engineSelectedIdx = this.selectableRegions.length;
                 this.selectableRegions.push({ row: entry.rowObj.y !== undefined ? entry.rowObj.y : entry.r, key: reg.key, label: reg.label, glyph: reg.glyph || null, startCol: reg.startCol, endCol: reg.endCol, isEngineSelected });
@@ -855,12 +857,8 @@ class WebTerminal {
             for (let c = 0; c < text.length && screenCol < this.cols; c++) {
                 const code = text.codePointAt(c);
                 const isSurrogate = (code > 0xffff);
-                const isFullWidthCJK = (
-                    (code >= 0x1100 && code <= 0x115f) || (code >= 0x2e80 && code <= 0xa4cf) ||
-                    (code >= 0xac00 && code <= 0xd7a3) || (code >= 0xf900 && code <= 0xfaff) ||
-                    (code >= 0xfe30 && code <= 0xfe4f) || (code >= 0xff01 && code <= 0xff60) ||
-                    (code >= 0xffe0 && code <= 0xffe6) || (code >= 0x20000 && code <= 0x3fffd)
-                );
+                const scWide = (typeof window !== 'undefined' && window.ScreenContext && window.ScreenContext.isWideCharCode);
+                const isFullWidthCJK = scWide ? scWide(code) : ((code >= 0x1100 && code <= 0x115f) || (code >= 0x2e80 && code <= 0xa4cf) || (code >= 0xac00 && code <= 0xd7a3) || (code >= 0xf900 && code <= 0xfaff) || (code >= 0xfe30 && code <= 0xfe4f) || (code >= 0xff01 && code <= 0xff60) || (code >= 0xffe0 && code <= 0xffe6) || (code >= 0x20000 && code <= 0x3fffd));
                 const attrInfo = (TerminalLexer && TerminalLexer.decodeCellAttr)
                     ? TerminalLexer.decodeCellAttr(attrs, screenCol)
                     : { fgIdx: this.parseAttr(attrs, screenCol), bgHighlight: false };

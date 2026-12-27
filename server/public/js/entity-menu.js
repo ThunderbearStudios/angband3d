@@ -65,8 +65,9 @@
             if (r === 'silq') actions.push({ id: 'song', label: 'Song at', key: 's' });
             else if (r === 'frogcomposband' || r === 'hengband') actions.push({ id: 'cast', label: 'Cast at', key: 'm' }, { id: 'power', label: 'Power at', key: 'U' });
             else if (r !== 'brogue' && r !== 'rogue') actions.push({ id: 'cast', label: 'Cast at', key: keyFor('cast', 'm') });
-            if (r === 'dcss' || r === 'brogue') actions.push({ id: 'examine', label: 'Examine', key: 'x' });
-            else if (r !== 'rogue') actions.push({ id: 'recall', label: 'Recall', key: '/' });
+            if (r === 'dcss') actions.push({ id: 'examine', label: 'Examine', key: 'v' });
+            else if (r === 'brogue') actions.push({ id: 'examine', label: 'Examine', key: 'x' });
+            else if (r === 'angband' || r === 'silq' || r === 'frogcomposband' || r === 'hengband') actions.push({ id: 'recall', label: 'Recall', key: '/' });
             return actions;
         }
         if (type === 'item') return [{ id: 'walk_to', label: 'Walk to', key: null }, { id: 'pickup', label: 'Pick up', key: keyFor('pickup', 'g') }, { id: 'examine', label: 'Examine', key: (r === 'silq' ? 'x' : keyFor('examine', 'I')) }];
@@ -83,7 +84,8 @@
             if (r === 'dcss') return [{ id: 'pray', label: 'Pray / Join God', key: 'p' }, { id: 'power', label: 'Divine Ability', key: 'a' }];
             if (r === 'ryod') return [{ id: 'pray', label: 'Pray at Altar', key: 'p' }];
             if (r === 'brogue') return [{ id: 'pickup', label: 'Take from Altar', key: 'g' }];
-            return [{ id: 'pray', label: 'Pray', key: '#pray' }, { id: 'offer', label: 'Offer Sacrifice', key: '#offer' }];
+            if (r === 'nethack') return [{ id: 'pray', label: 'Pray', key: '#pray' }, { id: 'offer', label: 'Offer Sacrifice', key: '#offer' }];
+            return [{ id: 'look', label: 'Inspect Altar', key: keyFor('look', 'l') }];
         }
         if (type === 'fountain') {
             if (r !== 'nethack') return [{ id: 'quaff', label: 'Drink Fountain', key: keyFor('quaff', 'q') }];
@@ -187,11 +189,21 @@
                     else window.chronicleManager?.inspectEntity?.(entity);
                     return;
                 }
-                const rx = String(realm || 'angband').toLowerCase();
-                if ((act.id === 'fire' || act.id === 'throw' || act.id === 'cast' || act.id === 'power') && entity && typeof entity.x === 'number' && typeof entity.y === 'number' && rx !== 'silq' && rx !== 'nethack') {
-                    window.__app?.network?.sendTargetXY?.(entity.x, entity.y);
+                const rx = String(realm || (frame && frame.realm) || 'angband').toLowerCase();
+                const hasXY = Boolean(entity && typeof entity.x === 'number' && typeof entity.y === 'number');
+                let sentXY = false;
+                if ((act.id === 'fire' || act.id === 'throw' || act.id === 'cast' || act.id === 'power' || act.id === 'target' || act.id === 'look') && hasXY && rx !== 'silq' && rx !== 'nethack') {
+                    sentXY = Boolean(window.__app?.network?.sendTargetXY?.(entity.x, entity.y));
+                    if (act.id === 'target' && sentXY) return;
                 }
-                if (d && typeof d.run === 'function') d.run({ verb: act.id, key: act.key, target: entity, x: entity.x, y: entity.y, glyph });
+                const targetArg = (sentXY && (act.id === 'fire' || act.id === 'throw' || act.id === 'cast' || act.id === 'power')) ? '5' : entity;
+                const onPlayerTile = Boolean(entity && frame && frame.player && entity.x === frame.player.x && entity.y === frame.player.y);
+                const intentObj = { verb: act.id, key: act.key, target: targetArg, x: entity.x, y: entity.y, glyph };
+                if (String(entity && (entity.type || entity.kind) || '').toLowerCase() === 'item' && act.id === 'examine' && onPlayerTile) {
+                    intentObj.source = 'floor';
+                    intentObj.item = entity;
+                }
+                if (d && typeof d.run === 'function') d.run(intentObj);
                 else if (act.key) ((typeof window !== 'undefined' && (window.__app?.network || window.network)) || null)?.sendKey?.(act.key);
             });
             container.appendChild(btn);

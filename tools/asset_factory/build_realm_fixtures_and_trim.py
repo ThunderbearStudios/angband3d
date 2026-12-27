@@ -37,38 +37,42 @@ QA_JSON = REPO_ROOT / "assets_src" / "qa" / "wave06_fixtures_trim_qa.json"
 
 def build_fixture_iron_cresset() -> KitBuilder:
     kb = KitBuilder("fixture_iron_cresset", y_min=-0.22, y_max=0.22, uv_scale=1.2)
-    iron = (0.24, 0.23, 0.26)
-    dark_iron = (0.16, 0.16, 0.19)
-    brass = (0.58, 0.44, 0.24)
-    ember = (0.94, 0.34, 0.08)
+    iron = (0.18, 0.18, 0.20)
+    dark_iron = (0.11, 0.11, 0.13)
+    rivet = (0.28, 0.27, 0.26)
+    charred = (0.09, 0.07, 0.06)
 
-    # Tapered trefoil gothic iron backplate & forged rivets (z ~ 0.016)
-    kb.add_box((0.0, -0.02, 0.016), (0.12, 0.26, 0.028), iron, bevel=0.008)
-    kb.add_box((0.0, 0.125, 0.018), (0.075, 0.065, 0.026), iron, rot_deg=(0.0, 0.0, 45.0), bevel=0.006)
-    kb.add_frustum((0.0, 0.095, 0.028), 0.014, 0.010, 0.016, 6, brass, rot_deg=(90.0, 0.0, 0.0))
-    kb.add_frustum((0.0, -0.115, 0.028), 0.014, 0.010, 0.016, 6, brass, rot_deg=(90.0, 0.0, 0.0))
+    # Recessed shadow-AO backing plate flush on the wall + sculpted beveled gothic spearhead backplate at z=0.014
+    kb.add_box((0.0, -0.02, 0.004), (0.14, 0.31, 0.006), (0.03, 0.03, 0.04), bevel=0.002)
+    kb.add_box((0.0, -0.02, 0.014), (0.105, 0.26, 0.024), iron, bevel=0.006)
+    kb.add_box((0.0, 0.125, 0.015), (0.068, 0.068, 0.022), iron, rot_deg=(0.0, 0.0, 45.0), bevel=0.005)
+    kb.add_box((0.0, -0.165, 0.015), (0.056, 0.056, 0.022), iron, rot_deg=(0.0, 0.0, 45.0), bevel=0.005)
+    kb.add_frustum((0.0, 0.095, 0.026), 0.012, 0.009, 0.014, 8, rivet, rot_deg=(90.0, 0.0, 0.0))
+    kb.add_frustum((0.0, -0.125, 0.026), 0.012, 0.009, 0.014, 8, rivet, rot_deg=(90.0, 0.0, 0.0))
 
-    # Forged arm + diagonal lower scroll brace + basket collar
-    kb.add_box((0.0, -0.02, 0.115), (0.044, 0.042, 0.19), dark_iron, bevel=0.007)
-    kb.add_box((0.0, -0.085, 0.095), (0.030, 0.155, 0.030), dark_iron, rot_deg=(-40.0, 0.0, 0.0), bevel=0.005)
-    kb.add_frustum((0.0, 0.01, 0.20), 0.046, 0.056, 0.036, 8, brass, bevel=0.004)
+    # Curved wrought-iron scroll arm + lower volute brace projecting to z=0.22
+    kb.add_box((0.0, -0.025, 0.105), (0.036, 0.034, 0.19), dark_iron, rot_deg=(-8.0, 0.0, 0.0), bevel=0.005)
+    kb.add_box((0.0, -0.078, 0.088), (0.024, 0.145, 0.026), dark_iron, rot_deg=(-38.0, 0.0, 0.0), bevel=0.004)
+    kb.add_box((0.0, -0.115, 0.125), (0.024, 0.065, 0.024), dark_iron, rot_deg=(12.0, 0.0, 0.0), bevel=0.004)
+    kb.add_frustum((0.0, 0.002, 0.215), 0.044, 0.052, 0.034, 10, iron, bevel=0.004)
 
-    # Flared 8-bar iron fire-basket cage + rim + ember dish around (0, 0.06, 0.20)
-    kb.add_frustum((0.0, 0.045, 0.20), 0.048, 0.086, 0.072, 8, dark_iron, bevel=0.005)
+    # Flared open-rib iron cresset basket + hammered top collar ring + charred coal bed
+    kb.add_frustum((0.0, 0.042, 0.215), 0.044, 0.082, 0.064, 10, dark_iron, bevel=0.004)
     kb.add_lathe(
-        [(0.074, 0.0), (0.092, 0.006), (0.092, 0.022), (0.076, 0.026)],
-        10,
-        (0.0, 0.105, 0.20),
+        [(0.074, 0.0), (0.094, 0.005), (0.094, 0.020), (0.076, 0.024)],
+        12,
+        (0.0, 0.108, 0.215),
         iron,
     )
     bar_count = 8
     for idx in range(bar_count):
         ang = (float(idx) / float(bar_count)) * math.pi * 2.0
         bx = math.cos(ang) * 0.076
-        bz = 0.20 + math.sin(ang) * 0.076
+        bz = 0.215 + math.sin(ang) * 0.076
         ry_deg = -math.degrees(ang)
-        kb.add_box((bx, 0.078, bz), (0.014, 0.092, 0.014), iron, rot_deg=(0.0, ry_deg, -14.0), bevel=0.003)
-    kb.add_frustum((0.0, 0.090, 0.20), 0.044, 0.070, 0.034, 8, ember)
+        kb.add_box((bx, 0.076, bz), (0.012, 0.092, 0.012), iron, rot_deg=(0.0, ry_deg, -16.0), bevel=0.002)
+    kb.add_frustum((0.0, 0.078, 0.215), 0.042, 0.066, 0.028, 10, charred)
+    kb.add_frustum((0.0, 0.088, 0.215), 0.032, 0.048, 0.016, 10, (0.42, 0.12, 0.02))
     return kb
 
 
@@ -124,7 +128,7 @@ def build_fixture_sanctuary_brass() -> KitBuilder:
     kb = KitBuilder("fixture_sanctuary_brass", y_min=-0.18, y_max=0.20, uv_scale=1.2)
     brass = (0.84, 0.68, 0.30)
     gold = (0.94, 0.78, 0.38)
-    ember = (0.96, 0.48, 0.14)
+    ember = (0.12, 0.08, 0.07)
 
     # First-Age sculpted 8-point star medallion rosette at z=0.016
     kb.add_frustum((0.0, 0.0, 0.016), 0.092, 0.088, 0.028, 12, brass, rot_deg=(90.0, 0.0, 0.0), bevel=0.004)
@@ -157,7 +161,7 @@ def build_fixture_abyssal_brazier() -> KitBuilder:
     kb = KitBuilder("fixture_abyssal_brazier", y_min=-0.20, y_max=0.22, uv_scale=1.2)
     obsidian = (0.16, 0.14, 0.18)
     charred = (0.24, 0.18, 0.20)
-    crimson = (0.98, 0.26, 0.06)
+    crimson = (0.14, 0.07, 0.07)
 
     # Horned blackened-obsidian wall crest at z=0.018
     kb.add_box((0.0, -0.01, 0.018), (0.12, 0.26, 0.032), obsidian, bevel=0.008)
@@ -281,19 +285,21 @@ def build_door_broken() -> KitBuilder:
 
 
 def build_door_lock() -> KitBuilder:
-    kb = KitBuilder("shared_door_lock", y_min=0.8, y_max=1.5, uv_scale=1.2)
-    bright_metal = (0.96, 0.96, 0.96)
-    recess_metal = (0.72, 0.72, 0.74)
+    kb = KitBuilder("shared_door_lock", y_min=0.95, y_max=1.35, uv_scale=1.2)
+    backing = (0.22, 0.22, 0.24)
+    padlock = (0.52, 0.47, 0.36)
+    shackle = (0.48, 0.48, 0.52)
 
-    # Heavy beveled sliding lock bar spanning door faces (instance tint colors brass vs jammed red-iron)
-    kb.add_box((0.0, 1.18, 0.0), (1.36, 0.135, 0.21), bright_metal, bevel=0.014)
-    kb.add_box((-0.56, 1.18, 0.0), (0.10, 0.22, 0.24), recess_metal, bevel=0.010)
-    kb.add_box((0.04, 1.18, 0.0), (0.10, 0.22, 0.24), recess_metal, bevel=0.010)
-    # Dual-sided escutcheon plate & sculpted padlock bodies on both sides
-    for side_z in (-0.125, 0.125):
-        kb.add_box((0.44, 1.12, side_z), (0.18, 0.24, 0.05), bright_metal, bevel=0.012)
-        kb.add_box((0.44, 1.07, side_z * 1.18), (0.14, 0.15, 0.055), bright_metal, bevel=0.012)
-        kb.add_frustum((0.44, 1.18, side_z * 1.16), 0.055, 0.055, 0.028, 10, recess_metal, rot_deg=(90.0, 0.0, 0.0))
+    # Compact forged medieval latch escutcheon + iron hasp + staple bar + antique padlock on latch side (x=0.34..0.52)
+    for side_z in (-0.08, 0.08):
+        sgn = -1.0 if side_z < 0 else 1.0
+        kb.add_box((0.43, 1.15, side_z), (0.19, 0.24, 0.030), backing, bevel=0.007)
+        kb.add_box((0.39, 1.18, side_z + sgn * 0.020), (0.14, 0.048, 0.018), backing, bevel=0.004)
+        kb.add_box((0.43, 1.155, side_z + sgn * 0.028), (0.048, 0.064, 0.024), shackle, bevel=0.004)
+        kb.add_box((0.43, 1.140, side_z + sgn * 0.036), (0.022, 0.042, 0.028), shackle, bevel=0.003)
+        kb.add_box((0.43, 1.07, side_z + sgn * 0.036), (0.115, 0.130, 0.046), padlock, bevel=0.009)
+        kb.add_box((0.43, 1.06, side_z + sgn * 0.060), (0.024, 0.042, 0.012), backing, bevel=0.002)
+        kb.add_frustum((0.43, 1.145, side_z + sgn * 0.036), 0.042, 0.042, 0.022, 10, shackle, rot_deg=(90.0, 0.0, 0.0))
     return kb
 
 

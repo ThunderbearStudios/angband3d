@@ -513,6 +513,7 @@
                 'uniform sampler2D uTex2Diff;',
                 isV2 ? 'uniform sampler2D uTex2Nor;\nuniform sampler2D uTex3Diff;' : '',
                 'uniform float uUseWebGl1Srgb;',
+                'uniform vec3 uOutdoorHorizonCol;',
                 'vec3 yOutDecode(vec3 c) { return (uUseWebGl1Srgb > 0.5) ? pow(max(c, vec3(0.0)), vec3(2.2)) : c; }',
                 'float yasdOHash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }',
                 'float yasdOValueNoise(vec2 p) {',
@@ -530,53 +531,67 @@
                     'vec2 yRotUv = vec2(vOutWp.x * 0.80 - vOutWp.z * 0.60, vOutWp.x * 0.60 + vOutWp.z * 0.80) * 0.19;',
                     'float yMacro = yasdOFbm2(vOutWp.xz * 0.16);',
                     'vec3 yC0 = diffuseColor.rgb;',
+                    'float yDetailN = yasdOValueNoise(vOutWp.xz * 1.15 + vec2(4.7, 9.1));',
                     '#ifdef USE_MAP',
+                    'if (vSplat.x > 0.015) {',
                     '    vec2 yStoneUvA = vec2(vOutWp.x * 0.94 + vOutWp.z * 0.34, -vOutWp.x * 0.34 + vOutWp.z * 0.94) * 0.25;',
                     '    vec2 yStoneUvB = yRotUv * 1.38;',
                     '    vec3 yC0A = yOutDecode(texture2D(map, yStoneUvA).rgb);',
                     '    vec3 yC0B = yOutDecode(texture2D(map, yStoneUvB).rgb);',
                     '    yC0 = mix(yC0A, yC0B, smoothstep(0.18, 0.82, yMacro));',
+                    '}',
                     '#endif',
-                    'yC0 *= mix(0.92, 1.07, yMacro);',
+                    'yC0 *= mix(0.90, 1.09, yMacro);',
                     'vec3 yC1 = vec3(0.0);',
                     'vec3 yC2 = vec3(0.0);',
                     'vec3 yC3 = vec3(0.0);',
                     'float yStoneW = 1.0;',
                     'float maxSp = max(max(vSplat.x, vSplat.y), max(vSplat.z, vSplat.w));',
-                    'if (vSplat.x < 0.995) {',
+                    'if (vSplat.x < 0.985) {',
                     isV2
-                        ? '    if (vSplat.y > 0.01) { yC1 = mix(yOutDecode(texture2D(uTex1Diff, ySplatUv).rgb), yOutDecode(texture2D(uTex1Diff, yRotUv).rgb), 0.32 + 0.24 * yMacro) * vec3(0.84, 1.04, 0.76); float gM = yasdOFbm2(vOutWp.xz * 0.095); yC1 *= mix(vec3(0.86, 0.93, 0.82), vec3(1.06, 1.04, 0.92), gM); }'
-                        : '    if (vSplat.y > 0.01 || vSplat.w > 0.01) yC1 = mix(yOutDecode(texture2D(uTex1Diff, ySplatUv).rgb), yOutDecode(texture2D(uTex1Diff, yRotUv).rgb), 0.32 + 0.24 * yMacro);',
-                    '    if (vSplat.z > 0.01) yC2 = mix(yOutDecode(texture2D(uTex2Diff, ySplatUv * 1.12).rgb), yOutDecode(texture2D(uTex2Diff, yRotUv * 1.18).rgb), 0.30 + 0.22 * yMacro);',
+                        ? '    if (vSplat.y > 0.015) { yC1 = mix(yOutDecode(texture2D(uTex1Diff, ySplatUv).rgb), yOutDecode(texture2D(uTex1Diff, yRotUv).rgb), 0.32 + 0.24 * yMacro) * vec3(0.86, 1.04, 0.78); yC1 *= mix(vec3(0.88, 0.94, 0.84), vec3(1.07, 1.05, 0.93), yMacro); }'
+                        : '    if (vSplat.y > 0.015 || vSplat.w > 0.015) yC1 = mix(yOutDecode(texture2D(uTex1Diff, ySplatUv).rgb), yOutDecode(texture2D(uTex1Diff, yRotUv).rgb), 0.32 + 0.24 * yMacro);',
+                    '    if (vSplat.z > 0.015) yC2 = mix(yOutDecode(texture2D(uTex2Diff, ySplatUv * 1.12).rgb), yOutDecode(texture2D(uTex2Diff, yRotUv * 1.18).rgb), 0.30 + 0.22 * yMacro) * vec3(1.04, 0.98, 0.88);',
                     isV2
-                        ? '    if (vSplat.w > 0.01) yC3 = mix(yOutDecode(texture2D(uTex3Diff, ySplatUv * 0.85).rgb), yOutDecode(texture2D(uTex3Diff, yRotUv * 0.92).rgb), 0.28);'
-                        : '    if (vSplat.w > 0.01) yC3 = yC1 * vec3(0.76, 0.84, 0.72);',
-                    '    float h0 = (vSplat.x > 0.01) ? dot(yC0, vec3(0.3, 0.59, 0.11)) : 0.0;',
-                    '    float h1 = (vSplat.y > 0.01) ? dot(yC1, vec3(0.3, 0.59, 0.11)) : 0.0;',
-                    '    float h2 = (vSplat.z > 0.01) ? dot(yC2, vec3(0.3, 0.59, 0.11)) : 0.0;',
-                    '    float h3 = (vSplat.w > 0.01) ? dot(yC3, vec3(0.3, 0.59, 0.11)) : 0.0;',
-                    '    float warpN = yasdOFbm2(vOutWp.xz * 0.55) * 0.62 + yasdOFbm2(vOutWp.xz * 1.45 + vec2(4.7, 9.1)) * 0.38;',
-                    '    float seamWarp = (maxSp < 0.985) ? ((warpN - 0.5) * 0.92 * smoothstep(0.02, 0.45, 1.0 - maxSp)) : 0.0;',
-                    '    vec4 sw = max(vSplat + vec4(-seamWarp, seamWarp * 0.72, seamWarp * 0.45, -seamWarp * 0.25), vec4(0.001));',
-                    '    float topH = max(max(sw.x + h0 * 0.38, sw.y + h1 * 0.38), max(sw.z + h2 * 0.38, sw.w + h3 * 0.38)) - 0.16;',
-                    '    vec4 hb = max(vec4(sw.x + h0 * 0.38, sw.y + h1 * 0.38, sw.z + h2 * 0.38, sw.w + h3 * 0.38) - vec4(topH), vec4(0.001));',
+                        ? '    if (vSplat.w > 0.015) yC3 = mix(yOutDecode(texture2D(uTex3Diff, ySplatUv * 0.85).rgb), yOutDecode(texture2D(uTex3Diff, yRotUv * 0.92).rgb), 0.28) * vec3(0.98, 1.02, 0.90);'
+                        : '    if (vSplat.w > 0.015) yC3 = yC1 * vec3(0.78, 0.86, 0.74);',
+                    '    if (vSplat.y > 0.985) { diffuseColor.rgb = yC1; yStoneW = 0.0; }',
+                    '    else if (vSplat.z > 0.985) { diffuseColor.rgb = yC2; yStoneW = 0.0; }',
+                    '    else if (vSplat.w > 0.985) { diffuseColor.rgb = yC3; yStoneW = 0.0; }',
+                    '    else {',
+                    '    float h0 = (vSplat.x > 0.015) ? dot(yC0, vec3(0.3, 0.59, 0.11)) : 0.0;',
+                    '    float h1 = (vSplat.y > 0.015) ? dot(yC1, vec3(0.3, 0.59, 0.11)) : 0.0;',
+                    '    float h2 = (vSplat.z > 0.015) ? dot(yC2, vec3(0.3, 0.59, 0.11)) : 0.0;',
+                    '    float h3 = (vSplat.w > 0.015) ? dot(yC3, vec3(0.3, 0.59, 0.11)) : 0.0;',
+                    '    float warpN = yMacro * 0.58 + yDetailN * 0.42;',
+                    '    float seamWarp = (maxSp < 0.985) ? ((warpN - 0.5) * 0.38 * smoothstep(0.02, 0.50, 1.0 - maxSp)) : 0.0;',
+                    '    vec4 sw = max(vSplat + vec4(-seamWarp, seamWarp * 0.70, seamWarp * 0.45, -seamWarp * 0.25), vec4(0.001));',
+                    '    float topH = max(max(sw.x + h0 * 0.28, sw.y + h1 * 0.28), max(sw.z + h2 * 0.28, sw.w + h3 * 0.28)) - 0.36;',
+                    '    vec4 hb = max(vec4(sw.x + h0 * 0.28, sw.y + h1 * 0.28, sw.z + h2 * 0.28, sw.w + h3 * 0.28) - vec4(topH), vec4(0.001));',
                     '    hb /= (hb.x + hb.y + hb.z + hb.w);',
                     '    yStoneW = hb.x;',
-                    '    diffuseColor.rgb = yC0 * hb.x + yC1 * hb.y + yC2 * hb.z + yC3 * hb.w;',
+                    '    vec3 blendCol = yC0 * hb.x + yC1 * hb.y + yC2 * hb.z + yC3 * hb.w;',
+                    '    float gDirtEdge = smoothstep(0.08, 0.48, hb.y) * smoothstep(0.08, 0.48, hb.z);',
+                    '    diffuseColor.rgb = mix(blendCol, blendCol * vec3(0.88, 0.85, 0.74), gDirtEdge * 0.38);',
+                    '    }',
                     '} else {',
                     '    diffuseColor.rgb = yC0;',
                     '}',
                     'diffuseColor.rgb *= mix(0.86, 1.12, yOutSample.a);',
                     'float soilPlinth = 1.0 - smoothstep(0.0, 0.72, yOutSample.r);',
-                    'diffuseColor.rgb *= mix(1.0, 0.68, soilPlinth * 0.65);',
-                    'diffuseColor.rgb *= mix(vec3(0.46, 0.50, 0.60), vec3(1.0, 0.99, 0.97), clamp(yOutSample.r, 0.0, 1.0));',
+                    'diffuseColor.rgb *= mix(1.0, 0.54, soilPlinth * 0.78);',
+                    'diffuseColor.rgb *= mix(vec3(0.42, 0.46, 0.56), vec3(1.0, 0.99, 0.97), clamp(yOutSample.r, 0.0, 1.0));',
                     'float medallion = smoothstep(0.78, 0.98, yOutSample.g) * yStoneW;',
-                    'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.10, 1.06, 0.96), medallion * 0.35);',
-                    'float bankNoiseP = (yasdOFbm2(vOutWp.xz * 0.95) - 0.5) * 0.032;',
+                    'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.10, 1.05, 0.94), medallion * 0.42);',
+                    'float gutterBand = (1.0 - smoothstep(0.50, 0.86, yOutSample.r)) * yStoneW;',
+                    'float cobPuddle = smoothstep(0.58, 0.80, yMacro * 0.65 + yDetailN * 0.35) * yStoneW;',
+                    'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.75, 0.80), gutterBand * 0.46);',
+                    'diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 0.76, uOutdoorHorizonCol * 0.34, 0.24), cobPuddle * 0.32);',
+                    'float bankNoiseP = (yDetailN - 0.5) * 0.032;',
                     'float nearWat = smoothstep(0.18, 0.65, yOutSample.b);',
                     'float wetBank = (1.0 - smoothstep(-0.125 + bankNoiseP, -0.056 + bankNoiseP, vOutWp.y)) * nearWat;',
                     'float subBed = (1.0 - smoothstep(-0.22, -0.085, vOutWp.y)) * nearWat;',
-                    'vec3 pebbleCol = mix(vec3(0.22, 0.20, 0.15), vec3(0.12, 0.12, 0.10), yasdOFbm2(vOutWp.xz * 2.2));',
+                    'vec3 pebbleCol = mix(vec3(0.22, 0.20, 0.15), vec3(0.12, 0.12, 0.10), yDetailN);',
                     'diffuseColor.rgb = mix(diffuseColor.rgb, pebbleCol, wetBank * 0.72);',
                     'diffuseColor.rgb *= mix(1.0, 0.65, subBed);'
                 ].join('\n');
@@ -587,7 +602,10 @@
                 const rBlock = [
                     '#include <roughnessmap_fragment>',
                     'float yShoreH = (1.0 - smoothstep(-0.14, -0.056, vOutWp.y)) * smoothstep(0.18, 0.65, yOutSample.b);',
-                    'roughnessFactor = mix(roughnessFactor, 0.62, yShoreH * 0.65);'
+                    'float yPuddleR = smoothstep(0.58, 0.80, yMacro * 0.65 + yDetailN * 0.35) * yStoneW;',
+                    'float yGutterR = (1.0 - smoothstep(0.50, 0.86, yOutSample.r)) * yStoneW;',
+                    'roughnessFactor = mix(roughnessFactor, 0.18, max(yPuddleR * 0.82, yGutterR * 0.42));',
+                    'roughnessFactor = mix(roughnessFactor, 0.58, yShoreH * 0.65);'
                 ].join('\n');
                 frag = frag.replace('#include <roughnessmap_fragment>', rBlock);
             }
@@ -595,10 +613,10 @@
             if (frag.includes('#include <normal_fragment_maps>')) {
                 const nBlock = [
                     '#include <normal_fragment_maps>',
-                    'if (vSplat.y > 0.01 || vSplat.z > 0.01) {',
+                    'if (vSplat.y > 0.015 || vSplat.z > 0.015) {',
                     '    vec3 nBlend = vec3(0.0);',
-                    '    if (vSplat.y > 0.01) nBlend += (texture2D(uTex1Nor, vOutWp.xz * 0.44).xyz * 2.0 - 1.0) * vSplat.y;',
-                    isV2 ? '    if (vSplat.z > 0.01) nBlend += (texture2D(uTex2Nor, vOutWp.xz * 0.49).xyz * 2.0 - 1.0) * vSplat.z;' : '',
+                    '    if (vSplat.y > 0.015) nBlend += (texture2D(uTex1Nor, vOutWp.xz * 0.44).xyz * 2.0 - 1.0) * vSplat.y;',
+                    isV2 ? '    if (vSplat.z > 0.015) nBlend += (texture2D(uTex2Nor, vOutWp.xz * 0.49).xyz * 2.0 - 1.0) * vSplat.z;' : '',
                     '    normal = normalize(normal + (vOutTanX * nBlend.x + vOutTanZ * nBlend.y) * 0.32);',
                     '}'
                 ].join('\n');
@@ -1184,7 +1202,7 @@
         geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
         geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         geo.computeBoundingSphere();
-        const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0, fog: true, side: THREE.DoubleSide });
+        const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true, side: THREE.FrontSide });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.name = 'OutdoorHorizonSkirt';
         mesh.castShadow = false;
@@ -1229,7 +1247,13 @@
     function updateOutdoorMap(d3d, map, w, h, outdoors, biome) {
         if (!d3d || !d3d.scene || typeof THREE === 'undefined') return false;
         if (!outdoors || !map || !Array.isArray(map.rows) || w <= 0 || h <= 0) {
-            if (d3d._outdoorGroup) d3d._outdoorGroup.visible = false;
+            if (d3d._outdoorGroup) {
+                d3d._outdoorGroup.visible = false;
+                if (d3d._outdoorGroup.parent && typeof d3d._outdoorGroup.parent.remove === 'function') {
+                    d3d._outdoorGroup.parent.remove(d3d._outdoorGroup);
+                    d3d._outdoorGroup._detachedFromScene = true;
+                }
+            }
             d3d._outdoorActive = false;
             d3d._outdoorHasWater = false;
             syncLegacyWaterVisibility(d3d);
@@ -1249,6 +1273,10 @@
         }
         const sig = `${d3d.realm || 'angband'}|${w}x${h}|${Boolean(d3d._hasTrueTown)}|${(fHash >>> 0).toString(36)}:${(biome && biome.name) || ''}`;
         if (d3d._outdoorGroup && d3d._outdoorSig === sig) {
+            if ((d3d._outdoorGroup._detachedFromScene || !d3d._outdoorGroup.parent) && d3d.scene && typeof d3d.scene.add === 'function') {
+                d3d.scene.add(d3d._outdoorGroup);
+                d3d._outdoorGroup._detachedFromScene = false;
+            }
             d3d._outdoorGroup.visible = true;
             d3d._outdoorHasWater = Boolean(d3d._outdoorGroup.getObjectByName && d3d._outdoorGroup.getObjectByName('OutdoorWaterSurface'));
             syncLegacyWaterVisibility(d3d);

@@ -13,25 +13,25 @@
     'use strict';
 
     const REALM_SLATE_FOG = Object.freeze({
-        angband: 0x1e1820,
-        silq: 0x152436,
-        frogcomposband: 0x241634,
-        hengband: 0x2b171b,
-        nethack: 0x16242a,
-        dcss: 0x241d29,
-        brogue: 0x102826,
-        rogue: 0x241b14,
-        ryod: 0x221734
+        angband: 0x08090b,
+        silq: 0x090a0c,
+        frogcomposband: 0x08070f,
+        hengband: 0x090609,
+        nethack: 0x09090b,
+        dcss: 0x07090b,
+        brogue: 0x050a0c,
+        rogue: 0x090705,
+        ryod: 0x08060d
     });
 
     const REALM_TOWN_SKIES = Object.freeze({
-        angband:        { horizon: 0xc2cfe0, zenith: 0x1b457d, fog: 0xa4b8ce, sun: 0xffdba4, hemiSky: 0xaec6e6, hemiGround: 0x2d3240, fogDensity: 0.0038, moteColor: 0xffd599, sunPos: [-24, 18, 22] },
-        silq:           { horizon: 0x94acc4, zenith: 0x162b4d, fog: 0x7e96b0, sun: 0xffcca0, hemiSky: 0xa4bcd8, hemiGround: 0x242c3c, fogDensity: 0.0052, moteColor: 0xdbeafe, sunPos: [-26, 17, 18] },
-        hengband:       { horizon: 0xd8bab8, zenith: 0x1c3a70, fog: 0xb0a9be, sun: 0xffc88a, hemiSky: 0xd8c2cc, hemiGround: 0x2f2834, fogDensity: 0.0038, moteColor: 0xff9eb8, sunPos: [24, 17, 20] },
-        frogcomposband: { horizon: 0xb2d0e6, zenith: 0x1a4b8a, fog: 0xa4bcc8, sun: 0xffe0a8, hemiSky: 0xb2d0eb, hemiGround: 0x2a3629, fogDensity: 0.0036, moteColor: 0xf5d0fe, sunPos: [-22, 19, 20] },
-        nethack:        { horizon: 0xbed0de, zenith: 0x1b4475, fog: 0xa0b7cc, sun: 0xffd6a5, hemiSky: 0xb4cbe6, hemiGround: 0x2e2d34, fogDensity: 0.0040, moteColor: 0xfde68a, sunPos: [-24, 18, 20] },
-        dcss:           { horizon: 0xbaccde, zenith: 0x1b3f6e, fog: 0x9ab0c8, sun: 0xffd6a5, hemiSky: 0xb0c6e2, hemiGround: 0x2d2c36, fogDensity: 0.0040, moteColor: 0xfef08a, sunPos: [-24, 18, 20] },
-        brogue:         { horizon: 0xa0cac2, zenith: 0x164248, fog: 0x82aca8, sun: 0xffe4b8, hemiSky: 0xa6d2be, hemiGround: 0x24342a, fogDensity: 0.0046, moteColor: 0x7ef2d4, sunPos: [-22, 18, 21] },
+        angband:        { horizon: 0xc9d2de, zenith: 0x163d7a, fog: 0xaab9cb, sun: 0xffd28c, hemiSky: 0x86b2e8, hemiGround: 0x3b3025, fogDensity: 0.0036, moteColor: 0xffd599, sunPos: [-28, 14, 18] },
+        silq:           { horizon: 0x94acc4, zenith: 0x14294a, fog: 0x7e96b0, sun: 0xffc694, hemiSky: 0x84aad6, hemiGround: 0x262e3e, fogDensity: 0.0048, moteColor: 0xdbeafe, sunPos: [-28, 13, 18] },
+        hengband:       { horizon: 0xd8bab8, zenith: 0x19376e, fog: 0xb0a9be, sun: 0xffc47e, hemiSky: 0xc8b8d4, hemiGround: 0x362a2e, fogDensity: 0.0036, moteColor: 0xff9eb8, sunPos: [28, 14, 18] },
+        frogcomposband: { horizon: 0xb8d4e8, zenith: 0x154484, fog: 0x9bb7c8, sun: 0xffdca0, hemiSky: 0x8abbe8, hemiGround: 0x323d28, fogDensity: 0.0034, moteColor: 0xf5d0fe, sunPos: [-26, 15, 18] },
+        nethack:        { horizon: 0xc2d0de, zenith: 0x173f72, fog: 0xa0b7cc, sun: 0xffd092, hemiSky: 0x8cb5e4, hemiGround: 0x362e28, fogDensity: 0.0038, moteColor: 0xfde68a, sunPos: [-28, 14, 18] },
+        dcss:           { horizon: 0xbecdde, zenith: 0x173a6b, fog: 0x9ab0c8, sun: 0xffd092, hemiSky: 0x8bb0e0, hemiGround: 0x352e2b, fogDensity: 0.0038, moteColor: 0xfef08a, sunPos: [-28, 14, 18] },
+        brogue:         { horizon: 0xa4cec4, zenith: 0x143e46, fog: 0x82aca8, sun: 0xffdfa8, hemiSky: 0x88c8b8, hemiGround: 0x26362b, fogDensity: 0.0042, moteColor: 0x7ef2d4, sunPos: [-26, 14, 19] },
         rogue:          { horizon: 0xc5ceda, zenith: 0x1d4270, fog: 0xa8b5c8, sun: 0xffcfa0, hemiSky: 0xb8c8e2, hemiGround: 0x302b28, fogDensity: 0.0039, moteColor: 0xfcd34d, sunPos: [-24, 18, 20] },
         ryod:           { horizon: 0xc0bad6, zenith: 0x1a2f64, fog: 0xa0a6c4, sun: 0xffd0a0, hemiSky: 0xbeb8dc, hemiGround: 0x2b2438, fogDensity: 0.0042, moteColor: 0xe9d5ff, sunPos: [-23, 17, 22] }
     });
@@ -80,7 +80,7 @@
             const isWilderness = outdoors && Boolean(d3d._outdoorLayerFlags && d3d._outdoorLayerFlags.grass);
             const skyColor = isDaylight ? skyProf.horizon : ((biome && biome.bgColor !== undefined) ? biome.bgColor : 0x121b2d);
             const fogColor = isDaylight ? skyProf.fog : ((biome && biome.fogColor !== undefined) ? biome.fogColor : 0x121b2d);
-            const baseDayDensity = isWilderness ? Math.max(skyProf.fogDensity, 0.0076) : skyProf.fogDensity;
+            const baseDayDensity = isWilderness ? Math.max(skyProf.fogDensity, 0.0048) : skyProf.fogDensity;
             const density = isDaylight ? baseDayDensity : ((biome && biome.fogDensity) ? biome.fogDensity : 0.012);
             if (d3d.scene.background) d3d.scene.background.setHex(skyColor);
             if (!(d3d.scene.fog instanceof THREE.FogExp2)) {
@@ -92,7 +92,7 @@
             if (d3d.hemiLight) {
                 d3d.hemiLight.color.setHex(isDaylight ? skyProf.hemiSky : 0x5c7098);
                 d3d.hemiLight.groundColor.setHex(isDaylight ? skyProf.hemiGround : 0x1e1820);
-                const hemiTarget = isDaylight ? 0.32 : 0.22;
+                const hemiTarget = isDaylight ? 0.34 : 0.22;
                 if (window.Dungeon3DCompat) window.Dungeon3DCompat.setLightIntensity(d3d.hemiLight, 'hemi', hemiTarget);
                 else d3d.hemiLight.intensity = hemiTarget;
             }
@@ -106,7 +106,7 @@
             fogCol.lerp(new THREE.Color(biome.fogColor), 0.35);
         }
         const rawDensity = (biome && biome.fogDensity) ? biome.fogDensity : 0.012;
-        const dungeonDensity = Math.min(0.042, Math.max(0.025, rawDensity * 2.0));
+        const dungeonDensity = Math.min(0.026, Math.max(0.015, rawDensity * 1.25));
 
         if (d3d.scene.background) d3d.scene.background.copy(fogCol);
         if (!(d3d.scene.fog instanceof THREE.FogExp2)) {
@@ -294,12 +294,12 @@
         if (d3d._sconceHaloSystem) return d3d._sconceHaloSystem;
 
         const maxHalos = 64;
-        const geo = new THREE.PlaneGeometry(0.95, 0.95);
+        const geo = new THREE.PlaneGeometry(0.42, 0.42);
         const mat = new THREE.ShaderMaterial({
             uniforms: {
-                uColor: { value: new THREE.Color(0xff9b3d) },
+                uColor: { value: new THREE.Color(0xff8a24) },
                 uTime: { value: 0 },
-                uOpacity: { value: 0.36 }
+                uOpacity: { value: 0.085 }
             },
             vertexShader: [
                 'uniform float uTime;',
@@ -317,6 +317,7 @@
                 '  #endif',
                 '  float pulse = 0.92 + 0.08 * sin(uTime * 5.2 + vSeed * 19.0);',
                 '  mvPos.xy += position.xy * pulse;',
+                '  mvPos.z += 0.16;',
                 '  gl_Position = projectionMatrix * mvPos;',
                 '}'
             ].join('\n'),
@@ -326,11 +327,11 @@
                 'varying vec2 vUv;',
                 'void main() {',
                 '  float d = length(vUv - vec2(0.5)) * 2.0;',
-                '  float core = exp(-d * d * 4.2);',
-                '  float rim = (1.0 - smoothstep(0.0, 1.0, d)) * 0.35;',
-                '  float alpha = (core * 0.78 + rim) * uOpacity * (1.0 - smoothstep(0.55, 1.0, d));',
-                '  if (alpha < 0.008) discard;',
-                '  vec3 tint = mix(uColor, vec3(1.0, 0.92, 0.72), core * 0.55);',
+                '  float core = exp(-d * d * 5.8);',
+                '  float rim = (1.0 - smoothstep(0.0, 1.0, d)) * 0.25;',
+                '  float alpha = (core * 0.78 + rim) * uOpacity * (1.0 - smoothstep(0.52, 1.0, d));',
+                '  if (alpha < 0.006) discard;',
+                '  vec3 tint = mix(uColor, vec3(1.0, 0.88, 0.58), core * 0.45);',
                 '  gl_FragColor = vec4(tint, alpha);',
                 '}'
             ].join('\n'),
@@ -371,9 +372,13 @@
         for (let i = 0; i < limit; i++) {
             const s = sconces[i];
             if (!s) continue;
-            const sx = Number.isFinite(s.mountX) ? s.mountX : s.x;
-            const sy = Number.isFinite(s.mountY) ? s.mountY : (Number.isFinite(s.y) ? s.y : 1.98);
-            const sz = Number.isFinite(s.mountZ) ? s.mountZ : s.z;
+            const yaw = Number.isFinite(s.yaw) ? s.yaw : 0;
+            const mx = Number.isFinite(s.mountX) ? s.mountX : s.x;
+            const my = Number.isFinite(s.mountY) ? s.mountY : (Number.isFinite(s.y) ? s.y : 1.82);
+            const mz = Number.isFinite(s.mountZ) ? s.mountZ : s.z;
+            const sx = Number.isFinite(s.lightX) ? s.lightX : (Number.isFinite(mx) ? mx + Math.sin(yaw) * 0.22 : NaN);
+            const sy = (Number.isFinite(s.lightY) ? s.lightY : my) + 0.22;
+            const sz = Number.isFinite(s.lightZ) ? s.lightZ : (Number.isFinite(mz) ? mz + Math.cos(yaw) * 0.22 : NaN);
             if (!Number.isFinite(sx) || !Number.isFinite(sz)) continue;
             sys.matrix.makeTranslation(sx, sy, sz);
             sys.mesh.setMatrixAt(emitted++, sys.matrix);
@@ -1868,7 +1873,7 @@
 
         // 8. Low Floor Rolling Cold Draft Wisps
         let draftCount = 0;
-        const draftCap = lowTier ? 3 : MAX_DRAFTS;
+        const draftCap = lowTier ? 0 : MAX_DRAFTS;
         if (floorSpots.length > 0 && (!outdoors || isNight || realm === 'silq' || realm === 'brogue')) {
             const stride = Math.max(1, Math.floor(floorSpots.length / draftCap));
             for (let i = 0; i < floorSpots.length && draftCount < draftCap; i += stride) {

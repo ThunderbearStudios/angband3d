@@ -19,7 +19,7 @@
 
     const FALLBACK_KEYS = Object.freeze({
         angband: { quaff: 'q', read: 'r', use_staff: 'u', aim: 'z', fire: 'f', throw: 'v', wield: 'w', drop: 'd', cast: 'm', rest: 'R', open: 'o', disarm: 'D', tunnel: 'T', look: 'l', map: 'M', char_sheet: 'C' },
-        silq: { quaff: 'q', read: null, use_staff: 'a', aim: 'z', fire: 'f', throw: 't', wield: 'w', drop: 'd', cast: null, rest: '%', open: 'o', disarm: 'D', tunnel: 'T', look: 'l', map: 'M', char_sheet: 'C' },
+        silq: { quaff: 'q', read: null, use_staff: 'a', aim: null, fire: 'f', throw: 't', wield: 'w', drop: 'd', cast: null, rest: '%', open: 'o', disarm: 'D', tunnel: 'T', look: 'l', map: 'M', char_sheet: '@' },
         frogcomposband: { quaff: 'q', read: 'r', use_staff: 'u', aim: 'z', fire: 'f', throw: 'v', wield: 'w', drop: 'd', cast: 'm', rest: 'R', open: 'o', disarm: 'D', tunnel: 'T', look: 'l', map: 'M', char_sheet: 'C' },
         hengband: { quaff: 'q', read: 'r', use_staff: 'u', aim: 'z', fire: 'f', throw: 'v', wield: 'w', drop: 'd', cast: 'm', rest: 'R', open: 'o', disarm: 'D', tunnel: 'T', look: 'l', map: 'M', char_sheet: 'C' },
         nethack: { quaff: 'q', read: 'r', use_staff: 'a', aim: 'z', fire: 'f', throw: 't', wield: 'w', drop: 'd', cast: 'Z', rest: '.', open: 'o', disarm: null, tunnel: null, look: ';', map: null, char_sheet: '@' },
@@ -109,26 +109,15 @@
     function angleToWedgeIndex(dx, dy, deadzone = 0.28) {
         const mag = Math.hypot(dx, dy);
         if (mag < deadzone) return null;
-
         let deg = (Math.atan2(dy, dx) * 180 / Math.PI) + 90;
         if (deg < 0) deg += 360;
-
         return Math.floor(((deg + 22.5) % 360) / 45);
     }
-
     class RadialMenu {
         constructor(options = {}) {
-            this.options = options;
-            this.mode = options.mode || 'toggle'; // 'toggle' | 'hold' (XAG 107)
-            this.realm = options.realm || null;
-            this.activeRing = options.ring === 1 || options.ring === 'outer' ? 1 : 0;
-            this.isOpen = false;
-            this.selectedIndex = null;
-            this.el = null;
-
-            if (typeof document !== 'undefined') {
-                this._initDom();
-            }
+            this.options = options; this.mode = options.mode || 'toggle'; this.realm = options.realm || null;
+            this.activeRing = options.ring === 1 || options.ring === 'outer' ? 1 : 0; this.isOpen = false; this.selectedIndex = null; this.el = null;
+            if (typeof document !== 'undefined') this._initDom();
         }
 
         _initDom() {
@@ -154,8 +143,24 @@
                     const w = e.target && e.target.closest ? e.target.closest('.radial-wedge[data-index]') : null;
                     if (w) this._setSelectedIndex(Number(w.getAttribute('data-index')));
                 });
+                if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                    window.addEventListener('keydown', (e) => {
+                        if (!this.isOpen) return;
+                        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.close(); }
+                        else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); this.setRing(this.activeRing ? 0 : 1); }
+                        else if (/^[1-8]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); this.selectWedge(Number(e.key) - 1); }
+                        else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); this._stepSelected(1); }
+                        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); this._stepSelected(-1); }
+                        else if ((e.key === 'Enter' || e.key === ' ') && this.selectedIndex !== null) { e.preventDefault(); e.stopPropagation(); this.selectWedge(this.selectedIndex); }
+                    }, true);
+                }
             }
             this.el = root;
+        }
+
+        _stepSelected(delta) {
+            const cur = (this.selectedIndex === null) ? (delta > 0 ? -1 : 0) : this.selectedIndex;
+            this._setSelectedIndex((cur + delta + 8) % 8);
         }
 
         _setSelectedIndex(idx) {
@@ -196,9 +201,10 @@
             if (!disc) return;
             const r = this.realm || (typeof window !== 'undefined' && window.__app && window.__app.getActiveRealm ? window.__app.getActiveRealm() : 'angband');
             const wedges = buildWedges(r, this.activeRing);
+            const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             disc.innerHTML = wedges.map((w, idx) => {
                 const cls = `radial-wedge${w.disabled ? ' wedge-disabled' : ''}${idx === this.selectedIndex ? ' wedge-selected' : ''}`;
-                return `<div class="${cls}" data-index="${idx}" style="--wedge-angle: ${w.angle}deg;"><span class="radial-icon">${w.icon}</span><span class="radial-label">${w.label}</span>${w.key ? `<kbd class="radial-key">${w.key}</kbd>` : ''}</div>`;
+                return `<div class="${cls}" role="menuitem" aria-disabled="${w.disabled}" data-index="${idx}" style="--wedge-angle: ${w.angle}deg;"><span class="radial-icon">${esc(w.icon)}</span><span class="radial-label">${esc(w.label)}</span>${w.key ? `<kbd class="radial-key">${esc(w.key)}</kbd>` : ''}</div>`;
             }).join('');
         }
 
@@ -211,7 +217,7 @@
             } else if (typeof window !== 'undefined') {
                 const disp = (window.__app && window.__app.dispatcher) || window.CommandDispatcher || null;
                 if (disp && typeof disp.run === 'function') disp.run({ verb: wedge.id });
-                else if (wedge.key && window.__app && window.__app.network) window.__app.network.sendKey(wedge.key);
+                else if (wedge.key && window.__app && window.__app.network && typeof window.__app.network.sendKey === 'function') window.__app.network.sendKey(wedge.key);
             }
             this.close();
             return true;

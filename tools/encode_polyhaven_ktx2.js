@@ -97,7 +97,7 @@ async function main() {
                     generateMipmap: true,
                     isPerceptual: true,
                     isSetKTX2SRGBTransferFunc: true,
-                    qualityLevel: 128,
+                    qualityLevel: 210,
                     compressionLevel: 2,
                     imageDecoder: dec1024
                 };
@@ -120,7 +120,7 @@ async function main() {
                     needSupercompression: true,
                     uastcLDRQualityLevel: 1,
                     enableRDO: true,
-                    rdoQualityLevel: 2.0,
+                    rdoQualityLevel: 1.0,
                     isNormalMap: true,
                     isYFlip: true,
                     generateMipmap: true,

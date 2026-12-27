@@ -8865,6 +8865,9 @@ body.grimoire-primary-open #entity-inspect-popover { display:none!important; }
     min-height: 84px;
     max-height: 80vh;
 }
+#hud-overlay #message-feed-window:not([data-custom-pos="1"]) {
+    left: max(290px, calc(var(--charpanel-w, 240px) + 36px));
+}
 
 
 #hud-overlay #message-feed-window.expanded { height: 180px; max-height: 80vh; }

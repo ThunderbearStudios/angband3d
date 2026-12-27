@@ -191,7 +191,9 @@
         }
 
         cands.sort((a, b) => a.distSq - b.distSq);
-        const count = Math.min(MAX_LIGHTS, cands.length);
+        const gpuTier = d3d.renderBudget && String(d3d.renderBudget.gpuTier || '').toLowerCase();
+        const tierCap = (gpuTier === 'integrated' || gpuTier === 'mobile-saver') ? 8 : MAX_LIGHTS;
+        const count = Math.min(tierCap, cands.length);
         st.countUniform.value = count;
         for (let i = 0; i < count; i++) {
             const c = cands[i];
@@ -275,6 +277,7 @@
             '        vec4 lp = uYasdLightPos[li];',
             '        vec3 toL = lp.xyz - vWorldPos;',
             '        float d2 = dot(toL, toL);',
+            '        if (d2 * lp.w >= 1.0) continue;',
             '        float att = clamp(1.0 - d2 * lp.w, 0.0, 1.0);',
             '        att = (att * att) / (1.0 + d2 * 0.28);',
             '        if (att > 0.002) {',

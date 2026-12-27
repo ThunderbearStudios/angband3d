@@ -57,7 +57,7 @@ class DeviceProfile {
             } catch (_) {}
             const isIntegrated = /(Intel\(R\)\s*(UHD|HD)\s*Graphics|Intel\s*(UHD|HD)\s*Graphics|Radeon\(TM\)\s*Vega|Mali-|Adreno|PowerVR|SwiftShader|Basic\s*Render)/i.test(rendererName);
             this._gpuProfile = isIntegrated
-                ? { gpuTier: 'integrated', rendererName, dprCap: 1.0, antialias: false, farDistance: 115, fogDensity: 0.014, maxPointLights: 1, enableFillLight: false, proceduralTexSize: 512, anisotropy: 2, fullPbrMaps: true, nameplatePoolCap: 64, _fromFallback: true }
+                ? { gpuTier: 'integrated', rendererName, dprCap: 1.0, antialias: true, farDistance: 115, fogDensity: 0.014, maxPointLights: 1, enableFillLight: false, proceduralTexSize: 512, anisotropy: 8, fullPbrMaps: true, nameplatePoolCap: 64, _fromFallback: true }
                 : { gpuTier: 'discrete', rendererName, dprCap: 2.0, antialias: true, farDistance: 135, fogDensity: 0.009, maxPointLights: 2, enableFillLight: true, proceduralTexSize: 512, anisotropy: 12, fullPbrMaps: true, nameplatePoolCap: 96, _fromFallback: true };
         }
         try {

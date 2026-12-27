@@ -96,8 +96,8 @@
             const px = clampTo(128 + Math.cos(ang) * rad * 0.94, 30, 224);
             const py = clampTo(128 + Math.sin(ang) * rad * 0.88, 30, 224);
             const dNorm = rad / 82;
-            const fill = dNorm < 0.38 ? '#2b471e' : (dNorm < 0.72 ? '#4d7732' : '#6c9942');
-            const hi = dNorm > 0.52 ? '#92be5e' : null;
+            const fill = dNorm < 0.38 ? '#3b5c2b' : (dNorm < 0.72 ? '#59823c' : '#7aa44e');
+            const hi = dNorm > 0.52 ? '#9cc46a' : null;
             drawLeafBlob(px, py, 19 + (i % 4) * 4, 13 + (i % 3) * 3, ang + 0.5, fill, hi);
         }
 
@@ -119,8 +119,8 @@
             const px = clampTo(128 + Math.cos(ang) * rad * 0.92, 30, 224);
             const py = clampTo(384 + Math.sin(ang) * rad * 0.88, 286, 480);
             const inner = rad < 36;
-            const fill = isSakura ? (inner ? '#7a2e46' : '#b85472') : (inner ? '#4e2a0e' : '#8a4f1c');
-            const hi = inner ? null : (isSakura ? '#d67e98' : '#b5732b');
+            const fill = isSakura ? (inner ? '#8c3d55' : '#bf627e') : (inner ? '#663a18' : '#965d29');
+            const hi = inner ? null : (isSakura ? '#dc8aa4' : '#be823d');
             drawLeafBlob(px, py, 17 + (i % 4) * 3, 13 + (i % 3) * 3, ang, fill, hi);
         }
 
@@ -539,7 +539,7 @@
             const aKey = `${realm}|${w}x${h}`;
             if (d3d._foliageAnchorKey !== aKey ||
                 !Number.isFinite(d3d._foliageAnchorX) || !Number.isFinite(d3d._foliageAnchorY) ||
-                Math.abs(px - d3d._foliageAnchorX) > 10 || Math.abs(py - d3d._foliageAnchorY) > 10) {
+                Math.abs(px - d3d._foliageAnchorX) > 16 || Math.abs(py - d3d._foliageAnchorY) > 16) {
                 d3d._foliageAnchorX = Math.round(px);
                 d3d._foliageAnchorY = Math.round(py);
                 d3d._foliageAnchorKey = aKey;
@@ -556,6 +556,7 @@
         const grassStep = isLow ? 2 : 1;
         const grassMax = isLow ? 160 : 800;
         const trees = [];
+        const aoSpots = [];
         const grassCoords = [];
         const OutMod = (root && root.Dungeon3DOutdoor) || (typeof Dungeon3DOutdoor !== 'undefined' ? Dungeon3DOutdoor : null);
 
@@ -759,8 +760,77 @@
         d3d._foliageGroup = grp;
         d3d._foliageSig = sig;
         d3d._foliageHasTrees = trees.length > 0;
-        if (trees.length > 0 && d3d.treeTrunkMesh) {
+                    if (trees.length > 0 && d3d.treeTrunkMesh) {
             d3d.treeTrunkMesh.visible = false;
+        }
+        // Single InstancedMesh soft radial Contact AO disc pass grounding trunks & boulders
+        if (typeof THREE.InstancedMesh === 'function' && typeof THREE.PlaneGeometry === 'function') {
+            for (const tr of trees) aoSpots.push({ x: tr.x, y: tr.y, z: tr.z, r: 1.55 * tr.s, a: 0.42 });
+            if (aoSpots.length < 380) {
+                for (let ry = 0; ry < h && aoSpots.length < 380; ry++) {
+                    for (let rx = 0; rx < w && aoSpots.length < 380; rx++) {
+                        const rf = readFeat(d3d, map, rx, ry, w, h);
+                        if (rf !== 16 && rf !== 30 && !(rf === 24 && readGlyph(d3d, map, rx, ry) !== 'T')) continue;
+                        const awx = rx * cs, awz = ry * cs;
+                        const awy = (OutMod && typeof OutMod.sampleTerrainHeight === 'function') ? OutMod.sampleTerrainHeight(d3d, awx, awz) : 0;
+                        aoSpots.push({ x: awx, y: awy, z: awz, r: rf === 30 ? 2.1 : (rf === 16 ? 1.15 : 1.05), a: rf === 30 ? 0.34 : 0.38 });
+                    }
+                }
+            }
+            if (aoSpots.length > 0) {
+                if (!d3d._contactAoTex && typeof document !== 'undefined') {
+                    const ac = document.createElement('canvas');
+                    ac.width = 64; ac.height = 64;
+                    const ax = ac.getContext('2d');
+                    if (ax) {
+                        const ag = ax.createRadialGradient(32, 32, 2, 32, 32, 31);
+                        ag.addColorStop(0.0, 'rgba(8, 10, 12, 0.72)');
+                        ag.addColorStop(0.45, 'rgba(10, 12, 15, 0.36)');
+                        ag.addColorStop(0.78, 'rgba(12, 14, 16, 0.10)');
+                        ag.addColorStop(1.0, 'rgba(12, 14, 16, 0.0)');
+                        ax.fillStyle = ag;
+                        ax.fillRect(0, 0, 64, 64);
+                    }
+                    const atex = new THREE.CanvasTexture(ac);
+                    atex._sharedTexture = true;
+                    d3d._contactAoTex = atex;
+                }
+                if (!d3d._contactAoGeo) {
+                    const ag = new THREE.PlaneGeometry(1, 1);
+                    ag.rotateX(-Math.PI / 2);
+                    ag._sharedGeometry = true;
+                    d3d._contactAoGeo = ag;
+                }
+                if (!d3d._contactAoMat) {
+                    const am = new THREE.MeshBasicMaterial({
+                        map: d3d._contactAoTex || null,
+                        color: 0xffffff,
+                        transparent: true,
+                        opacity: 0.72,
+                        depthWrite: false,
+                        polygonOffset: true,
+                        polygonOffsetFactor: -1,
+                        polygonOffsetUnits: -1
+                    });
+                    am._sharedMaterial = true;
+                    d3d._contactAoMat = am;
+                }
+                const aoInst = new THREE.InstancedMesh(d3d._contactAoGeo, d3d._contactAoMat, aoSpots.length);
+                aoInst.name = 'OutdoorContactAoDiscs';
+                aoInst.castShadow = false;
+                aoInst.receiveShadow = false;
+                aoInst.renderOrder = 1;
+                for (let ai = 0; ai < aoSpots.length; ai++) {
+                    const sp = aoSpots[ai];
+                    dummy.position.set(sp.x, sp.y + 0.028, sp.z);
+                    dummy.rotation.set(0, 0, 0);
+                    dummy.scale.set(sp.r, 1.0, sp.r);
+                    dummy.updateMatrix();
+                    aoInst.setMatrixAt(ai, dummy.matrix);
+                }
+                aoInst.instanceMatrix.needsUpdate = true;
+                grp.add(aoInst);
+            }
         }
         return trees.length > 0;
     }
@@ -784,6 +854,9 @@
             d3d._foliageAtlasTex.dispose();
             d3d._foliageAtlasTex = null;
         }
+        if (d3d && d3d._contactAoGeo) { d3d._contactAoGeo._sharedGeometry = false; d3d._contactAoGeo.dispose(); d3d._contactAoGeo = null; }
+        if (d3d && d3d._contactAoMat) { d3d._contactAoMat._sharedMaterial = false; d3d._contactAoMat.dispose(); d3d._contactAoMat = null; }
+        if (d3d && d3d._contactAoTex) { d3d._contactAoTex._sharedTexture = false; d3d._contactAoTex.dispose(); d3d._contactAoTex = null; }
     }
 
     return {

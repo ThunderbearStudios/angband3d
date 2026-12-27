@@ -277,15 +277,15 @@
         const fasciaBot = -0.13;
         const gableBot = -0.15;
         const darkSoffit = [roofRGB[0] * 0.36, roofRGB[1] * 0.33, roofRGB[2] * 0.30];
-        const fasciaCol = [roofRGB[0] * 0.44, roofRGB[1] * 0.40, roofRGB[2] * 0.36];
+        const fasciaCol = [roofRGB[0] * 0.34, roofRGB[1] * 0.31, roofRGB[2] * 0.28];
         const ridgeCapCol = [Math.min(1, roofRGB[0] * 0.58), Math.min(1, roofRGB[1] * 0.58), Math.min(1, roofRGB[2] * 0.62)];
 
         const pushWatertightFasciaAndSoffit = (uMaxVal, vExtVal, topY = 0) => {
             // Vertical fascia skirt around all 4 eaves (closes roof overhang volume cleanly up to eaveLift)
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, fasciaBot, hd], [hw, fasciaBot, hd], [hw, topY, hd], [-hw, topY, hd], fasciaCol, [0, 0], [uMaxVal, 0], [uMaxVal, 0.15], [0, 0.15]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, fasciaBot, -hd], [-hw, fasciaBot, -hd], [-hw, topY, -hd], [hw, topY, -hd], fasciaCol, [0, 0], [uMaxVal, 0], [uMaxVal, 0.15], [0, 0.15]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, fasciaBot, -hd], [-hw, fasciaBot, hd], [-hw, topY, hd], [-hw, topY, -hd], fasciaCol, [0, 0], [vExtVal, 0], [vExtVal, 0.15], [0, 0.15]);
-            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, fasciaBot, hd], [hw, fasciaBot, -hd], [hw, topY, -hd], [hw, topY, hd], fasciaCol, [0, 0], [vExtVal, 0], [vExtVal, 0.15], [0, 0.15]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, fasciaBot, hd], [hw, fasciaBot, hd], [hw, topY, hd], [-hw, topY, hd], fasciaCol, [0, 0], [uMaxVal, 0], [uMaxVal, 0.28], [0, 0.28]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, fasciaBot, -hd], [-hw, fasciaBot, -hd], [-hw, topY, -hd], [hw, topY, -hd], fasciaCol, [0, 0], [uMaxVal, 0], [uMaxVal, 0.28], [0, 0.28]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, fasciaBot, -hd], [-hw, fasciaBot, hd], [-hw, topY, hd], [-hw, topY, -hd], fasciaCol, [0, 0], [vExtVal, 0], [vExtVal, 0.28], [0, 0.28]);
+            pushQuad(roofPos, roofNorm, roofCol, roofUv, [hw, fasciaBot, hd], [hw, fasciaBot, -hd], [hw, topY, -hd], [hw, topY, hd], fasciaCol, [0, 0], [vExtVal, 0], [vExtVal, 0.28], [0, 0.28]);
             // Closed bottom soffit plate with explicit (0, -1, 0) downward normals
             pushQuad(roofPos, roofNorm, roofCol, roofUv, [-hw, fasciaBot, hd], [-hw, fasciaBot, -hd], [hw, fasciaBot, -hd], [hw, fasciaBot, hd], darkSoffit, [0, 0], [0, vExtVal], [uMaxVal, vExtVal], [uMaxVal, 0]);
         };
@@ -1279,14 +1279,15 @@
         const styleKey = isEastern ? 'eastern' : 'western';
         const isNightTown = Boolean(d3d && d3d.lastFrame && (d3d.lastFrame.is_night || (d3d.lastFrame.player && d3d.lastFrame.player.is_night)));
         if (mats.windowMat) {
-            mats.windowMat.emissiveIntensity = isNightTown ? 0.94 : 0.02;
+            mats.windowMat.emissiveIntensity = isNightTown ? 0.94 : 0.22;
             if (mats.windowMat.color && typeof mats.windowMat.color.setHex === 'function') {
-                mats.windowMat.color.setHex(isNightTown ? 0x4a2a12 : 0x161c24);
+                mats.windowMat.color.setHex(isNightTown ? 0x4a2a12 : 0x1c2633);
             }
-            mats.windowMat.roughness = isNightTown ? 0.28 : 0.28;
-            mats.windowMat.metalness = isNightTown ? 0.24 : 0.18;
+            mats.windowMat.roughness = isNightTown ? 0.24 : 0.12;
+            mats.windowMat.metalness = isNightTown ? 0.28 : 0.55;
+            if (mats.windowMat.envMapIntensity !== undefined) mats.windowMat.envMapIntensity = isNightTown ? 0.85 : 1.25;
         }
-        if (mats.lanternMat) mats.lanternMat.emissiveIntensity = isNightTown ? 1.35 : 0.08;
+        if (mats.lanternMat) mats.lanternMat.emissiveIntensity = isNightTown ? 1.35 : 0.40;
 
         const v2p = (typeof root !== 'undefined' && root.Dungeon3DV2Pipeline) || null;
         const patchArch = (m, kind) => {
@@ -1490,7 +1491,10 @@
             color: 0xffffff,
             roughness: 0.76,
             metalness: 0.06,
-            vertexColors: true
+            vertexColors: true,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1
         });
         roofMat._sharedMaterial = true;
 
@@ -1499,11 +1503,11 @@
             map: (d3d && d3d.wallMaterial && d3d.wallMaterial.map) || (d3d && d3d.wallTex) || null,
             normalMap: (d3d && d3d.wallMaterial && d3d.wallMaterial.normalMap) || (d3d && d3d.wallNormal) || null,
             roughnessMap: (d3d && d3d.wallMaterial && d3d.wallMaterial.roughnessMap) || (d3d && d3d._neutralRoughnessTex) || null,
-            normalScale: typeof THREE.Vector2 === 'function' ? new THREE.Vector2(0.85, 0.85) : undefined,
+            normalScale: typeof THREE.Vector2 === 'function' ? new THREE.Vector2(1.18, 1.18) : undefined,
             roughness: 0.86,
             metalness: 0.04,
             vertexColors: true,
-            side: THREE.DoubleSide
+            side: THREE.FrontSide
         });
         gableMat._sharedMaterial = true;
 
@@ -1810,13 +1814,19 @@
         mix(w); mix(h); mix(depth);
         const rStr = String(realm || (d3d && d3d.realm) || 'angband');
         for (let i = 0; i < rStr.length; i++) mix(rStr.charCodeAt(i));
+        const rows = map.rows;
         for (let y = 0; y < h; y++) {
-            const row = map.rows[y];
-            const gStr = row && row.g;
-            for (let x = 0; x < w; x++) {
-                const feat = readRawFeat(d3d, map, x, y);
-                const glyph = (gStr && x < gStr.length) ? gStr[x] : ((d3d && typeof d3d.getGlyphAt === 'function') ? d3d.getGlyphAt(map, x, y) : ' ');
-                const bldg = isTownRoofClusterTile(feat, glyph) ? 1 : 0;
+            const row = rows[y];
+            const fStr = row && row.f;
+            if (!fStr) continue;
+            const gStr = row.g;
+            const maxX = Math.min(w, fStr.length >> 1);
+            for (let x = 0; x < maxX; x++) {
+                const c0 = fStr.charCodeAt(x * 2);
+                const c1 = fStr.charCodeAt(x * 2 + 1);
+                const feat = (((c0 & 15) + (c0 > 64 ? 9 : 0)) << 4) | ((c1 & 15) + (c1 > 64 ? 9 : 0));
+                if (feat === 30 || ((feat === 21 || feat === 22) && gStr && gStr.charCodeAt(x) === 94)) continue;
+                const bldg = (feat === 21 || feat === 22 || (feat >= 7 && feat <= 14) || (feat >= 32 && feat <= 40)) ? 1 : 0;
                 const openSt = (feat === 1 || (feat >= 25 && feat <= 29) || feat === 31) ? 2 : 0;
                 if (bldg || openSt) mix(((y & 255) << 12) | ((x & 255) << 4) | bldg | openSt | (isStoreFeat(feat) ? 4 : 0) | (feat === 22 ? 8 : 0));
             }
@@ -1826,7 +1836,13 @@
 
     function prepareTownFacadeCache(d3d, map, w, h, depth, realm) {
         if (!d3d || depth !== 0 || !map || !map.rows || w <= 4 || h <= 4) return null;
+        if (d3d._townFacadeMapRef === map && d3d._townFacadeMapDepth === depth && d3d._townFacadeMapRealm === realm && d3d._townClusterCache) {
+            return d3d._townClusterCache;
+        }
         const staticKey = computeTownStaticLayoutKey(map, w, h, d3d, depth, realm);
+        d3d._townFacadeMapRef = map;
+        d3d._townFacadeMapDepth = depth;
+        d3d._townFacadeMapRealm = realm;
         if (d3d._townClusterCache && d3d._townClusterCache.key === staticKey && d3d._townClusterCache.facadeGrid) {
             return d3d._townClusterCache;
         }
@@ -1928,6 +1944,32 @@
         }
     }
 
+    function syncTownOccupancyVisibility(d3d, curPx, curPy, curFeat) {
+        const grp = d3d && d3d._townArchGroup;
+        if (!grp || !Array.isArray(grp._occupancyEntries) || grp._occupancyEntries.length === 0) return;
+        const occKey = `${curPx},${curPy}:${curFeat === 6 ? 1 : 0}`;
+        if (grp._lastOccKey === occKey) return;
+        grp._lastOccKey = occKey;
+        const entries = grp._occupancyEntries;
+        let touched = false;
+        for (let i = 0; i < entries.length; i++) {
+            const e = entries[i];
+            const shouldHide = (e.gx === curPx && e.gy === curPy) && (e.kind === 'gatehouse' ? curFeat === 6 : isStoreFeat(curFeat));
+            const vis = !shouldHide;
+            if (e.visible === vis) continue;
+            e.visible = vis;
+            if (e.batch && typeof e.batch.setVisibleAt === 'function') {
+                e.batch.setVisibleAt(e.iid, vis);
+                touched = true;
+            } else if (e.obj) {
+                e.obj.visible = vis;
+            }
+        }
+        if (touched && d3d.renderGovernor && typeof d3d.renderGovernor.wake === 'function') {
+            d3d.renderGovernor.wake(180);
+        }
+    }
+
     function buildTownArchitecture(d3d, map, w, h, depth, realm, px, py, maxTileDist) {
         if (!d3d || !d3d.scene || typeof THREE === 'undefined') return false;
         if (d3d.treeTrunkMesh) {
@@ -1955,11 +1997,18 @@
         const curPx = Number.isFinite(d3d.playerGridX) ? d3d.playerGridX : px;
         const curPy = Number.isFinite(d3d.playerGridY) ? d3d.playerGridY : py;
         const curFeat = (Number.isFinite(curPx) && Number.isFinite(curPy)) ? readRawFeat(d3d, map, curPx, curPy) : 0;
-        const onStair = Boolean(kit && curFeat === 6);
-        const occStoreKey = isStoreFeat(curFeat) ? `${curPx},${curPy}` : '';
         const useKitRadius = Boolean(kit && Number.isFinite(curPx) && Number.isFinite(curPy) && (w > 70 || h > 40));
-        const kitQpx = useKitRadius ? (Math.floor(curPx / 12) * 12 + 6) : curPx;
-        const kitQpy = useKitRadius ? (Math.floor(curPy / 12) * 12 + 6) : curPy;
+        if (useKitRadius) {
+            const kaKey = `${rLow}:${depth}:${w}x${h}`;
+            if (d3d._townKitAnchorKey !== kaKey || !Number.isFinite(d3d._townKitAnchorX) || !Number.isFinite(d3d._townKitAnchorY) ||
+                Math.abs(curPx - d3d._townKitAnchorX) > 16 || Math.abs(curPy - d3d._townKitAnchorY) > 16) {
+                d3d._townKitAnchorX = curPx;
+                d3d._townKitAnchorY = curPy;
+                d3d._townKitAnchorKey = kaKey;
+            }
+        }
+        const kitQpx = useKitRadius ? d3d._townKitAnchorX : curPx;
+        const kitQpy = useKitRadius ? d3d._townKitAnchorY : curPy;
         const kitRadiusSig = useKitRadius ? `:kr${kitQpx},${kitQpy}` : '';
         const hasCull = Number.isFinite(px) && Number.isFinite(py) && Number.isFinite(maxTileDist) && maxTileDist > 0;
         const cache = prepareTownFacadeCache(d3d, map, w, h, depth, realm);
@@ -1969,8 +2018,9 @@
         const effMaxDist = hasCull ? (maxTileDist + 22) : Infinity;
         const maxDistSq = hasCull ? (effMaxDist * effMaxDist) : Infinity;
         const cullSig = hasCull ? `:${qpx},${qpy}@${Math.round(maxTileDist)}` : '';
-        const sig = `${staticKey}${cullSig}${kitRadiusSig}:${kit ? kit.family : 'proc'}:${onStair ? 'onStair' : 'offStair'}:${occStoreKey}`;
+        const sig = `${staticKey}${cullSig}${kitRadiusSig}:${kit ? kit.family : 'proc'}`;
         if (d3d._townArchSig === sig && d3d._townArchGroup) {
+            syncTownOccupancyVisibility(d3d, curPx, curPy, curFeat);
             syncTownSharedMaterials(d3d, THREE, realm);
             syncTownKitVisibility(d3d, Boolean(kit));
             syncOutdoorProps(d3d, map, w, h, depth);
@@ -2050,10 +2100,10 @@
         const upperStoryGeo = createUpperStoryGeometry(THREE, isEastern);
         const dormerGeo = createDormerGeometry(THREE, isEastern);
         const shopBackGeo = mergeBoxDescriptors(THREE, [
-            [0, wallH * 0.5, -0.34, 1.98, wallH, 1.32],
-            [-0.88, wallH * 0.5, 0.24, 0.22, wallH, 0.36],
-            [0.88, wallH * 0.5, 0.24, 0.22, wallH, 0.36],
-            [0, wallH - 0.24, 0.24, 1.98, 0.48, 0.36]
+            [0, wallH * 0.5, -0.53, 1.98, wallH, 0.94],
+            [-0.88, wallH * 0.5, 0.08, 0.24, wallH, 0.28],
+            [0.88, wallH * 0.5, 0.08, 0.24, wallH, 0.28],
+            [0, wallH - 0.34, 0.08, 1.98, 0.68, 0.28]
         ]);
         const shopBackTransforms = [];
         const shopInteriorTransforms = [];
@@ -2421,21 +2471,22 @@
                 for (let ti = 0; ti < cl.tiles.length; ti++) {
                     const t = cl.tiles[ti];
                     if (!withinCullTile(t.x, t.y)) continue;
-                    if (!withinKitRadius(t.x, t.y, 1156)) continue;
+                    if (!withinKitRadius(t.x, t.y, 1296)) continue;
                     const wx = t.x * cs, wz = t.y * cs;
                     if (isStoreFeat(t.feat) && kit.geos.shop && kit.mat) {
-                        if (curPx === t.x && curPy === t.y) continue;
                         const doorYaw = (typeof d3d.determineShopDoorOrientation === 'function')
                             ? d3d.determineShopDoorOrientation(map, t.x, t.y, w, h)
                             : 0;
                         meshyPlacements.push({
                             kind: 'shop',
+                            gx: t.x,
+                            gy: t.y,
                             x: wx + Math.sin(doorYaw) * 0.46,
                             y: 0,
                             z: wz + Math.cos(doorYaw) * 0.46,
                             yaw: doorYaw
                         });
-                        shopBackTransforms.push({ x: wx, y: 0, z: wz, yaw: doorYaw });
+                        shopBackTransforms.push({ gx: t.x, gy: t.y, x: wx, y: 0, z: wz, yaw: doorYaw });
                         continue;
                     }
                     if (t.feat !== 21 && t.feat !== 22) continue;
@@ -2451,10 +2502,10 @@
                                 yaw
                             });
                         }
-                        if (eaveRafterGeo && withinKitRadius(t.x, t.y, 784)) {
+                        if (eaveRafterGeo && withinKitRadius(t.x, t.y, 900)) {
                             eaveRafterTransforms.push({
                                 x: wx + dx * 1.00,
-                                y: wallH + 0.02,
+                                y: wallH - 0.14,
                                 z: wz + dy * 1.00,
                                 yaw
                             });
@@ -2472,7 +2523,7 @@
                                 z: wz + sy * 1.00,
                                 yaw: cYaw
                             });
-                        } else if (logCornerGeo && withinKitRadius(t.x, t.y, 784)) {
+                        } else if (logCornerGeo && withinKitRadius(t.x, t.y, 900)) {
                             logCornerTransforms.push({
                                 x: wx + sx * 0.98,
                                 y: 0,
@@ -2485,8 +2536,7 @@
             }
             if (kit.geos.gatehouse && kit.mat && gatehouseTransforms.length > 0) {
                 for (const gh of gatehouseTransforms) {
-                    if (gh.gx === curPx && gh.gy === curPy) continue;
-                    meshyPlacements.push({ kind: 'gatehouse', x: gh.x, y: 0, z: gh.z, yaw: gh.yaw });
+                    meshyPlacements.push({ kind: 'gatehouse', gx: gh.gx, gy: gh.gy, x: gh.x, y: 0, z: gh.z, yaw: gh.yaw });
                 }
                 gatehouseTransforms.length = 0;
             }
@@ -2743,8 +2793,19 @@
             for (const c of chimneyTransforms) addS(cGid, c.x, c.y, c.z, 0, 1, 1, 1);
             for (const tw of towerPlacements) addS(tGid, tw.x, tw.y, tw.z, 0, watchScaleXZ, 1, watchScaleXZ);
             for (const pil of pilasterTransforms) addS(pilGid, pil.x, pil.y, pil.z, 0, 1, 1, 1);
-            for (const gh of gatehouseTransforms) addS(gateGid, gh.x, gh.y, gh.z, gh.yaw, 1, 1, 1);
-            for (const sb of shopBackTransforms) addS(sbGid, sb.x, sb.y, sb.z, sb.yaw, 1, 1, 1);
+            grp._occupancyEntries = grp._occupancyEntries || [];
+            for (const gh of gatehouseTransforms) {
+                const iid = batchedStone.addInstance(gateGid);
+                dummy.position.set(gh.x, gh.y, gh.z); dummy.rotation.set(0, gh.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+                batchedStone.setMatrixAt(iid, dummy.matrix);
+                grp._occupancyEntries.push({ kind: 'gatehouse', gx: gh.gx, gy: gh.gy, batch: batchedStone, iid, visible: true });
+            }
+            for (const sb of shopBackTransforms) {
+                const iid = batchedStone.addInstance(sbGid);
+                dummy.position.set(sb.x, sb.y, sb.z); dummy.rotation.set(0, sb.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+                batchedStone.setMatrixAt(iid, dummy.matrix);
+                if (Number.isFinite(sb.gx)) grp._occupancyEntries.push({ kind: 'shop', gx: sb.gx, gy: sb.gy, batch: batchedStone, iid, visible: true });
+            }
             batchedStone.computeBoundingSphere();
             grp.add(batchedStone);
             grp._ownedDisposables.push(batchedStone);
@@ -2895,14 +2956,19 @@
 
         // Warm weathered cedar notched log corners on FrogComposband cabins (matches frontier_cabin_bay palette)
         if (logCornerGeo && logCornerTransforms.length > 0 && typeof THREE.InstancedMesh === 'function') {
-            const cedarMat = new THREE.MeshStandardMaterial({
-                color: 0xa68966,
-                map: d3d.doorTex || d3d.wallTex || null,
-                normalMap: d3d.treeBarkNormal || d3d.wallNormal || null,
-                roughness: 0.88,
-                metalness: 0.02,
-                vertexColors: true
-            });
+            if (!d3d._townFrontierCedarMat) {
+                const cm = new THREE.MeshStandardMaterial({
+                    color: 0xa68966,
+                    map: d3d.doorTex || d3d.wallTex || null,
+                    normalMap: d3d.treeBarkNormal || d3d.wallNormal || null,
+                    roughness: 0.88,
+                    metalness: 0.02,
+                    vertexColors: true
+                });
+                cm._sharedMaterial = true;
+                d3d._townFrontierCedarMat = cm;
+            }
+            const cedarMat = d3d._townFrontierCedarMat;
             const logInst = new THREE.InstancedMesh(logCornerGeo, cedarMat, logCornerTransforms.length);
             logInst.name = 'TownFrontierLogCorners';
             logInst.castShadow = false;
@@ -2917,7 +2983,7 @@
             }
             logInst.instanceMatrix.needsUpdate = true;
             grp.add(logInst);
-            grp._ownedDisposables.push(logInst, cedarMat);
+            grp._ownedDisposables.push(logInst);
         }
 
         // Warm Textured Timber Shop Interior Alcove & Counter when standing inside a store
@@ -3014,6 +3080,10 @@
                             else instCol.setRGB(0.88, 0.86, 0.83);
                             meshyBatch.setColorAt(iid, instCol);
                         }
+                        if ((mp.kind === 'gatehouse' || mp.kind === 'shop') && Number.isFinite(mp.gx)) {
+                            grp._occupancyEntries = grp._occupancyEntries || [];
+                            grp._occupancyEntries.push({ kind: mp.kind, gx: mp.gx, gy: mp.gy, batch: meshyBatch, iid, visible: true });
+                        }
                     }
                     meshyBatch.computeBoundingSphere();
                     grp.add(meshyBatch);
@@ -3079,6 +3149,8 @@
         d3d.scene.add(grp);
         d3d._townArchGroup = grp;
         d3d._townArchSig = sig;
+        grp._lastOccKey = '';
+        syncTownOccupancyVisibility(d3d, curPx, curPy, curFeat);
         syncTownKitVisibility(d3d, Boolean(kit));
         syncOutdoorProps(d3d, map, w, h, depth);
         if (d3d.renderer && d3d.renderer.shadowMap && d3d.renderer.shadowMap.enabled) {

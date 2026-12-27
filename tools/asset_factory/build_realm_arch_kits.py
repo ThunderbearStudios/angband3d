@@ -59,11 +59,12 @@ def _write_png_rgba(path: Path, width: int, height: int, rgba_bytes: bytes) -> N
 class KitBuilder:
     """Accumulates tagged bmesh parts with metric UVs, edge bevels, and baked vertex AO."""
 
-    def __init__(self, name: str, y_min: float = 0.0, y_max: float = 3.0, uv_scale: float = 0.5) -> None:
+    def __init__(self, name: str, y_min: float = 0.0, y_max: float = 3.0, uv_scale: float = 0.5, rotate_uv_90: bool = False) -> None:
         self.name = name
         self.y_min = y_min
         self.y_max = y_max
         self.uv_scale = uv_scale
+        self.rotate_uv_90 = rotate_uv_90
         self.bm = bmesh.new()
         self.col_layer = self.bm.loops.layers.color.new("Col")
         self.uv_layer = self.bm.loops.layers.uv.new("UVMap")
@@ -274,6 +275,8 @@ class KitBuilder:
                     u, v = co.y * self.uv_scale, co.z * self.uv_scale
                 else:
                     u, v = co.x * self.uv_scale, co.z * self.uv_scale
+                if self.rotate_uv_90:
+                    u, v = v, -u
                 loop[self.uv_layer].uv = (u, v)
 
                 ty = co.z
@@ -303,6 +306,14 @@ class KitBuilder:
             bpy.ops.object.modifier_apply(modifier=mod.name)
         for p in obj.data.polygons:
             p.use_smooth = True
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        es = obj.modifiers.new(name="EdgeSplitSharp", type="EDGE_SPLIT")
+        es.use_edge_angle = True
+        es.split_angle = math.radians(38.0)
+        es.use_edge_sharp = True
+        bpy.ops.object.modifier_apply(modifier=es.name)
         return obj
 
 
@@ -329,14 +340,12 @@ def build_door_frame(family: str) -> KitBuilder:
 
     elif family == "first_age_delve":
         for sx in (-1, 1):
-            kb.add_box((sx * 0.86, 0.16, 0.0), (0.36, 0.32, 0.96), (0.58, 0.62, 0.68), bevel=0.022)
-            kb.add_box((sx * 0.84, 1.32, 0.0), (0.30, 2.02, 0.88), (0.68, 0.72, 0.78), (0, 0, sx * 2.5), bevel=0.020)
-            kb.add_box((sx * 0.74, 2.24, 0.0), (0.24, 0.24, 0.92), (0.54, 0.58, 0.64), (0, 0, sx * 38.0), bevel=0.016)
-            kb.add_box((sx * 0.84, 1.32, 0.44), (0.14, 0.16, 0.06), iron, bevel=0.008)
-            kb.add_box((sx * 0.84, 1.32, -0.44), (0.14, 0.16, 0.06), iron, bevel=0.008)
-        kb.add_box((0.0, 2.70, 0.0), (2.00, 0.72, 0.92), (0.62, 0.66, 0.72), bevel=0.022)
-        kb.add_box((0.0, 2.38, 0.0), (1.36, 0.16, 0.95), (0.76, 0.82, 0.90), bevel=0.016)
-        kb.add_box((0.0, -0.01, 0.0), (1.46, 0.08, 0.92), (0.58, 0.62, 0.68), bevel=0.014)
+            kb.add_box((sx * 0.86, 0.16, 0.0), (0.36, 0.32, 0.96), (0.60, 0.62, 0.65), bevel=0.020)
+            kb.add_box((sx * 0.84, 1.32, 0.0), (0.30, 2.02, 0.88), (0.64, 0.66, 0.68), (0, 0, sx * 2.0), bevel=0.018)
+            kb.add_box((sx * 0.80, 2.24, 0.0), (0.34, 0.16, 0.94), (0.62, 0.64, 0.66), bevel=0.016)
+        kb.add_box((0.0, 2.70, 0.0), (2.00, 0.72, 0.92), (0.62, 0.64, 0.66), bevel=0.020)
+        kb.add_box((0.0, 2.38, 0.0), (1.36, 0.16, 0.95), (0.68, 0.70, 0.72), bevel=0.016)
+        kb.add_box((0.0, -0.01, 0.0), (1.46, 0.08, 0.92), (0.60, 0.62, 0.65), bevel=0.014)
 
     elif family == "sengoku_shogunate":
         for sx in (-1, 1):
@@ -367,49 +376,68 @@ def build_door_frame(family: str) -> KitBuilder:
 
 def build_door_leaf(family: str) -> KitBuilder:
     """Hinge-pivoted at local x = 0.0, spanning x in [0.0, 1.42], y in [0.01, 2.31]."""
-    kb = KitBuilder(f"{family}_door_leaf", 0.0, 2.32, 0.55)
-    oak = (0.88, 0.76, 0.64)
-    dark_wood = (0.58, 0.44, 0.32)
-    iron = (0.26, 0.26, 0.28)
-    brass = (0.78, 0.62, 0.28)
+    kb = KitBuilder(f"{family}_door_leaf", 0.0, 2.32, 0.55, rotate_uv_90=True)
+    oak = (0.86, 0.72, 0.56)
+    oak_alt = (0.78, 0.64, 0.49)
+    dark_wood = (0.54, 0.40, 0.28)
+    iron = (0.18, 0.18, 0.20)
+    rivet = (0.30, 0.29, 0.30)
+    brass = (0.52, 0.40, 0.20)
 
     if family == "iron_gothic":
-        for p in range(4):
-            px = 0.18 + p * 0.35
-            kb.add_box((px, 1.16, 0.0), (0.33, 2.28, 0.10), oak if p % 2 == 0 else (0.82, 0.70, 0.58), bevel=0.012)
-        for hy in (0.48, 1.16, 1.84):
-            kb.add_box((0.68, hy, 0.0), (1.36, 0.10, 0.135), iron, bevel=0.008)
-            for rx in (0.22, 0.68, 1.16):
-                kb.add_box((rx, hy, 0.0), (0.04, 0.04, 0.155), (0.42, 0.40, 0.38), bevel=0.005)
-        for sz in (-0.08, 0.08):
-            kb.add_frustum((1.16, 1.12, sz), 0.065, 0.065, 0.03, 12, brass, (90, 0, 0))
+        for p in range(5):
+            px = 0.15 + p * 0.28
+            kb.add_box((px, 1.16, 0.0), (0.284, 2.28, 0.10), oak if p % 2 == 0 else oak_alt, bevel=0.008)
+        for sx in (0.04, 1.38):
+            kb.add_box((sx, 1.16, 0.0), (0.08, 2.28, 0.118), dark_wood, bevel=0.008)
+        for hy in (0.38, 1.16, 1.94):
+            kb.add_box((0.68, hy, 0.0), (1.36, 0.095, 0.132), iron, bevel=0.007)
+            for rx in (0.18, 0.48, 0.78, 1.12):
+                kb.add_frustum((rx, hy, 0.0), 0.022, 0.015, 0.156, 8, rivet, (90, 0, 0))
+        for hy in (0.38, 1.94):
+            kb.add_frustum((0.05, hy, 0.0), 0.036, 0.036, 0.155, 8, iron)
+        for sz in (-0.075, 0.075):
+            kb.add_frustum((1.16, 1.12, sz), 0.056, 0.056, 0.022, 12, iron, (90, 0, 0))
+            kb.add_box((1.16, 1.04, sz * 1.16), (0.085, 0.095, 0.018), brass, bevel=0.004)
 
     elif family == "first_age_delve":
-        kb.add_box((0.71, 1.16, 0.0), (1.42, 2.28, 0.11), (0.46, 0.48, 0.52), bevel=0.014)
-        for hy in (0.32, 1.16, 2.00):
-            kb.add_box((0.71, hy, 0.0), (1.40, 0.13, 0.14), iron, bevel=0.008)
-        kb.add_box((0.71, 1.16, 0.0), (0.14, 1.72, 0.135), iron, (0, 0, 26), bevel=0.008)
-        kb.add_box((0.71, 1.16, 0.0), (0.14, 1.72, 0.135), iron, (0, 0, -26), bevel=0.008)
-        for sz in (-0.085, 0.085):
-            kb.add_box((1.18, 1.12, sz), (0.04, 0.24, 0.04), (0.72, 0.76, 0.84), bevel=0.006)
+        matte_iron = (0.14, 0.14, 0.16)
+        frame_oak = (0.44, 0.36, 0.30)
+        for p in range(4):
+            px = 0.19 + p * 0.347
+            kb.add_box((px, 1.16, 0.0), (0.352, 2.18, 0.104), (0.56, 0.46, 0.38) if p % 2 == 0 else (0.50, 0.41, 0.34), bevel=0.008)
+        # Top and bottom horizontal oak frame rails so planks seat cleanly inside the doorway
+        kb.add_box((0.71, 2.23, 0.0), (1.40, 0.12, 0.118), frame_oak, bevel=0.008)
+        kb.add_box((0.71, 0.09, 0.0), (1.40, 0.12, 0.118), frame_oak, bevel=0.008)
+        for hy in (0.34, 1.16, 1.98):
+            kb.add_box((0.71, hy, 0.0), (1.40, 0.115, 0.136), matte_iron, bevel=0.007)
+            for rx in (0.18, 0.52, 0.88, 1.22):
+                kb.add_frustum((rx, hy, 0.0), 0.022, 0.015, 0.158, 8, rivet, (90, 0, 0))
+        for hy in (0.34, 1.98):
+            kb.add_frustum((0.05, hy, 0.0), 0.036, 0.036, 0.158, 8, matte_iron)
+        for sz in (-0.078, 0.078):
+            kb.add_frustum((1.18, 1.10, sz), 0.052, 0.052, 0.022, 12, matte_iron, (90, 0, 0))
+            kb.add_box((1.18, 1.03, sz * 1.18), (0.068, 0.068, 0.018), rivet, bevel=0.004)
 
     elif family == "sengoku_shogunate":
-        kb.add_box((0.71, 0.58, 0.0), (1.40, 1.14, 0.09), dark_wood, bevel=0.012)
-        kb.add_box((0.10, 1.16, 0.0), (0.16, 2.28, 0.12), (0.48, 0.32, 0.22), bevel=0.010)
-        kb.add_box((1.32, 1.16, 0.0), (0.16, 2.28, 0.12), (0.48, 0.32, 0.22), bevel=0.010)
-        kb.add_box((0.71, 2.20, 0.0), (1.40, 0.16, 0.12), (0.48, 0.32, 0.22), bevel=0.010)
-        kb.add_box((0.71, 1.18, 0.0), (1.40, 0.14, 0.125), iron, bevel=0.008)
+        kb.add_box((0.71, 0.58, 0.0), (1.40, 1.14, 0.09), dark_wood, bevel=0.010)
+        kb.add_box((0.10, 1.16, 0.0), (0.16, 2.28, 0.12), (0.44, 0.30, 0.20), bevel=0.008)
+        kb.add_box((1.32, 1.16, 0.0), (0.16, 2.28, 0.12), (0.44, 0.30, 0.20), bevel=0.008)
+        kb.add_box((0.71, 2.20, 0.0), (1.40, 0.16, 0.12), (0.44, 0.30, 0.20), bevel=0.008)
+        kb.add_box((0.71, 1.18, 0.0), (1.40, 0.13, 0.125), iron, bevel=0.007)
         for sx in range(5):
             kb.add_box((0.30 + sx * 0.20, 1.70, 0.0), (0.055, 0.88, 0.075), oak, bevel=0.006)
         for sz in (-0.075, 0.075):
-            kb.add_frustum((1.16, 1.08, sz), 0.055, 0.055, 0.03, 10, brass, (90, 0, 0))
+            kb.add_frustum((1.16, 1.08, sz), 0.050, 0.050, 0.024, 10, brass, (90, 0, 0))
 
     else:
-        kb.add_box((0.71, 1.16, 0.0), (1.42, 2.28, 0.10), (0.76, 0.68, 0.56), bevel=0.012)
-        kb.add_box((0.71, 1.16, 0.0), (1.20, 2.04, 0.115), (0.64, 0.56, 0.46), bevel=0.010)
+        for p in range(4):
+            px = 0.19 + p * 0.347
+            kb.add_box((px, 1.16, 0.0), (0.352, 2.28, 0.10), oak if p % 2 == 0 else oak_alt, bevel=0.008)
+        kb.add_box((0.71, 1.16, 0.0), (1.18, 2.04, 0.114), dark_wood, bevel=0.009)
         for hy in (0.46, 1.86):
-            kb.add_box((0.71, hy, 0.0), (1.36, 0.09, 0.135), brass, bevel=0.008)
-        kb.add_frustum((0.71, 1.16, 0.0), 0.22, 0.22, 0.14, 16, brass, (90, 0, 0))
+            kb.add_box((0.71, hy, 0.0), (1.36, 0.088, 0.134), iron, bevel=0.007)
+        kb.add_frustum((0.71, 1.16, 0.0), 0.18, 0.18, 0.132, 16, brass, (90, 0, 0))
 
     return kb
 

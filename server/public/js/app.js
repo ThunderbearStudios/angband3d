@@ -524,6 +524,9 @@ function __initApp() {
     const setForceTerminal = (val) => {
         forceTerminal = Boolean(val);
         window.__manualTerminalOpen = forceTerminal;
+        if (!forceTerminal && window.MerchantOverlay3D && typeof window.MerchantOverlay3D.sync === 'function' && lastFrame) {
+            try { window.MerchantOverlay3D.sync(lastFrame); } catch (_) {}
+        }
         const focusEl = document.getElementById(forceTerminal ? 'terminal-canvas' : 'viewport-canvas');
         if (window.YasdPrimitives && typeof window.YasdPrimitives.runViewTransition === 'function') {
             window.YasdPrimitives.runViewTransition(() => updateViewMode(), { focusTarget: focusEl });
@@ -1388,15 +1391,13 @@ function __initApp() {
                     if (window.MenuRouter && typeof window.MenuRouter.clearPending === 'function') {
                         window.MenuRouter.clearPending();
                         updateTerminalToolbar(lastFrame);
+                        if (lastFrame && lastFrame.term) terminal.render(lastFrame.term);
                         return;
                     }
                 }
                 if (window.MenuRouter && typeof window.MenuRouter.chooseVerb === 'function') {
                     window.MenuRouter.chooseVerb(verb);
-                    const pending = (typeof window.MenuRouter.getPending === 'function') ? window.MenuRouter.getPending() : null;
-                    if (!pending || pending.step !== 'await-prompt') {
-                        updateTerminalToolbar(lastFrame);
-                    }
+                    updateTerminalToolbar(lastFrame);
                     return;
                 }
             }
@@ -1412,8 +1413,8 @@ function __initApp() {
                 }
                 if (terminal && terminal.currentMode === 'store' && lastFrame && lastFrame.term && Array.isArray(lastFrame.term.rows)) {
                     const pRow0 = (lastFrame.term.rows[0] && lastFrame.term.rows[0].g) || '';
-                    const isSubPrompt = /which item|examine which|inspect which|buy which|purchase which|sell which|drop which|how many|accept/i.test(pRow0);
-                    if (!isSubPrompt && /^[a-l]$/i.test(key)) {
+                    const isSubPrompt = /which item|examine which|inspect which|buy which|purchase which|sell which|drop which|how many|accept|何を買いますか|どれを売りますか|どれを調べますか|いくつ|どのアイテム/i.test(pRow0);
+                    if (!isSubPrompt && /^[a-z]$/i.test(key)) {
                         terminal.render(lastFrame.term);
                         return;
                     }
@@ -6412,7 +6413,7 @@ function __initApp() {
             const pending = pendingState;
             terminalTitle.textContent = isHeng ? hengTitle(`🎒 ${pending.item.key}) ${pending.item.label}`, `🎒 ${pending.item.key}) ${pending.item.label}`, `🎒 ${pending.item.key}) ${pending.item.label}`) : `🎒 ${pending.item.key}) ${pending.item.label}`;
             setTermDpadVisible(false);
-            const chooserRealm = (typeof getActiveRealm === 'function' ? getActiveRealm() : activeRealm) || (effFrame && effFrame.realm) || 'angband';
+            const chooserRealm = curRealm || (typeof getActiveRealm === 'function' ? getActiveRealm() : activeRealm) || (effFrame && effFrame.realm) || 'angband';
             if (window.MenuRouter && typeof window.MenuRouter.buildChooserModel === 'function') {
                 const chooserModel = window.MenuRouter.buildChooserModel(pending, chooserRealm);
                 const iconCss = (typeof window.getShockboltSpriteCss === 'function')
@@ -6538,6 +6539,8 @@ function __initApp() {
                 { key: 'enter', badge: '[⏎]', label: '✓ Select (Enter)', gold: true },
                 { key: 'escape', badge: '[Esc]', label: '✕ Close (Esc)', gold: true }
             ]));
+            setTermDpadVisible(true);
+            populateLetterRibbon(legacy.items && legacy.items.length ? legacy.items : null, ['enter', 'escape']);
         } else if (isBuilding) {
             if (termAdvanceBtn) termAdvanceBtn.style.display = 'none';
             let bldgName = 'GUILD / TOWN SERVICE';
@@ -6654,7 +6657,7 @@ function __initApp() {
                 { key: 'escape', badge: '[Esc]', label: hengLabel('Cancel Aiming', 'Cancel / 取消', '取消') }
             ]));
         } else if (isItemPrompt) {
-            const iflags = legacy.itemFlags || (SC.itemFlags ? SC.itemFlags(screenText, activeRealm) : {});
+            const iflags = legacy.itemFlags || (SC.itemFlags ? SC.itemFlags(screenText, curRealm) : {});
             const isSpellPrompt = Boolean(legacy.isSpellOrAbilityMenu || promptKind === 'spell');
             const promptLine = (effFrame.term && effFrame.term.rows && effFrame.term.rows[0]) ? (effFrame.term.rows[0].g || '') : '';
             const promptLower = ((prompt && prompt.text) ? String(prompt.text) : (isHeng ? decodeHengbandText(promptLine) : promptLine)).toLowerCase();
@@ -6773,8 +6776,8 @@ function __initApp() {
                 ];
             setCtxActions(renderCtxButtons(charBtns));
         } else if (legacy.isSpellOrAbilityMenu || promptKind === 'spell' || (SC && SC.isSpellOrAbilityMenu(screenText))) {
-            terminalTitle.textContent = isHeng ? hengTitle('✨ GRIMOIRE & ABILITIES — Choose Spell or Power', '✨ GRIMOIRE / 呪文・技能の選択', '✨ 呪文・技能の選択') : (activeRealm === 'silq' ? '✨ SONGS, ABILITIES & SMITHING' : '✨ GRIMOIRE & POWERS — Select Spell or Ability');
-            setTermDpadVisible(activeRealm === 'silq');
+            terminalTitle.textContent = isHeng ? hengTitle('✨ GRIMOIRE & ABILITIES — Choose Spell or Power', '✨ GRIMOIRE / 呪文・技能の選択', '✨ 呪文・技能の選択') : (curRealm === 'silq' ? '✨ SONGS, ABILITIES & SMITHING' : '✨ GRIMOIRE & POWERS — Select Spell or Ability');
+            setTermDpadVisible(curRealm === 'silq');
             setCtxActions(renderCtxButtons([
                 { key: 'escape', badge: '[Esc]', label: hengLabel('Cancel', 'Cancel / 戻る', '戻る'), gold: true },
                 { key: 'up', badge: '[↑]', label: '▲ Up' }, { key: 'down', badge: '[↓]', label: '▼ Down' },
@@ -6795,7 +6798,7 @@ function __initApp() {
             populateLetterRibbon(effFrame.term ? effFrame.term.rows : []);
         } else {
             const realmTitles = { 'silq': '💍 SIL-Q CLASSIC TERMINAL', 'frogcomposband': '🐸 FROGCOMPOSBAND CLASSIC TERMINAL', 'hengband': '🎴 HENGBAND CLASSIC TERMINAL', 'nethack': '🏺 NETHACK CLASSIC TERMINAL', 'dcss': '🗿 DCSS CLASSIC TERMINAL', 'brogue': '🔥 BROGUE CLASSIC TERMINAL', 'rogue': '🗡️ ROGUE 1980 CLASSIC TERMINAL', 'ryod': '🎲 ROLL YOUR OWN DEATH CLASSIC TERMINAL', 'angband': '⚔ ANGBAND CLASSIC TERMINAL' };
-            terminalTitle.textContent = isHeng ? hengTitle('🎴 HENGBAND CLASSIC TERMINAL', '🎴 HENGBAND — Classic View / クラシック端末', '🎴 変愚蛮怒 — クラシック端末') : (realmTitles[activeRealm] || '⚔ ANGBAND CLASSIC TERMINAL');
+            terminalTitle.textContent = isHeng ? hengTitle('🎴 HENGBAND CLASSIC TERMINAL', '🎴 HENGBAND — Classic View / クラシック端末', '🎴 変愚蛮怒 — クラシック端末') : (realmTitles[curRealm] || '⚔ ANGBAND CLASSIC TERMINAL');
             if (termEscapeBtn) {
                 termEscapeBtn.style.display = 'inline-flex';
                 termEscapeBtn.textContent = isHeng ? hengLabel('🎮 3D View', '🎮 3D View / 3D画面', '🎮 3D画面') : '🎮 3D View';
@@ -6808,7 +6811,7 @@ function __initApp() {
                     { key: 'escape', badge: '[Esc]', label: hengLabel('Dismiss', 'Dismiss / 閉じる', '閉じる') }
                 ]));
             } else {
-                const effRealm = activeRealm || 'angband';
+                const effRealm = curRealm || 'angband';
                 const keyFor = (v) => (typeof RealmKeys !== 'undefined' && RealmKeys.realmKey) ? RealmKeys.realmKey(v, effRealm) : null;
                 const getKey = keyFor('pickup') || 'g';
                 const btns = [
@@ -6874,7 +6877,8 @@ function __initApp() {
         const row0 = effFrame.term.rows[0]?.g || '';
         const row23 = effFrame.term.rows[effFrame.term.rows.length - 1]?.g || '';
         const screenDigest = effFrame.term.rows.slice(1, 22).map(r => (r && r.g) ? r.g.trimEnd() : '').join('|');
-        const toolbarSig = `${inTermView ? 1 : 0}_${ui.overlay || 0}_${ui.awaiting_command ? 1 : 0}_${ui.more ? 1 : 0}_${curRealm}_${effLang}_${gMode}_${mrPending}_${row0}_${row23}_${screenDigest}`;
+        const selKeySig = (terminal && terminal.selectedKey) ? terminal.selectedKey : '';
+        const toolbarSig = `${inTermView ? 1 : 0}_${ui.overlay || 0}_${ui.awaiting_command ? 1 : 0}_${ui.more ? 1 : 0}_${curRealm}_${effLang}_${gMode}_${mrPending}_${selKeySig}_${row0}_${row23}_${screenDigest}`;
         if ((this && this._lastToolbarSig === toolbarSig) || _lastToolbarSig === toolbarSig) return;
         if (this && typeof this === 'object') this._lastToolbarSig = toolbarSig;
         _lastToolbarSig = toolbarSig;
@@ -7280,7 +7284,7 @@ function __initApp() {
                                         gClassifier.isEquipScreen ||
                                         (gClassifier.mode === 'item-list' && (gClassifier.listKind === 'inven' || gClassifier.listKind === 'equip'))
                                     );
-                                    const fromPassiveAngband = (curRealm === 'angband') && !gClassifier.verbPrompt && isInvenOrEquip;
+                                    const fromPassiveAngband = (curRealm === 'angband' || curRealm === 'dcss' || curRealm === 'brogue' || curRealm === 'rogue' || curRealm === 'ryod') && !gClassifier.verbPrompt && isInvenOrEquip;
                                     const fromPassiveFcb = (curRealm === 'frogcomposband') && !gClassifier.verbPrompt && isInvenOrEquip;
                                     const fromPassiveNethack = (curRealm === 'nethack') && !gClassifier.verbPrompt && isInvenOrEquip;
                                     const seq = window.MenuRouter.buildInventoryVerbSequence(act.verb, act.key, {
@@ -7433,7 +7437,12 @@ function __initApp() {
         const isHengFrame = Boolean((currentFrame && currentFrame.realm === 'hengband') || (window.__app && typeof window.__app.getActiveRealm === 'function' && window.__app.getActiveRealm() === 'hengband'));
         const isStoreFeat = (playerFeat >= 7 && playerFeat <= 14) || (playerFeat >= 0x20 && playerFeat <= 0x28) || (isHengFrame && playerFeat === 4);
         const inStore = isStoreFeat && Boolean(currentFrame && currentFrame.ui && currentFrame.ui.overlay > 0);
-        if (needsTerm) {
+        const sanctumMerchantOwnsStore = Boolean(
+            !forceTerminal && inStore &&
+            !(window.YASD_FLAGS && (window.YASD_FLAGS.SANCTUM_UI_V1 === false || window.YASD_FLAGS.MERCHANT_OVERLAY_3D === false)) &&
+            window.MerchantOverlay3D && typeof window.MerchantOverlay3D.isStoreFrame === 'function' && window.MerchantOverlay3D.isStoreFrame(currentFrame)
+        );
+        if (needsTerm && !sanctumMerchantOwnsStore) {
             wasInStore = inStore;
             const isInGameModal = Boolean(currentFrame && currentFrame.phase === 'play' && !forceTerminal);
             terminalContainer.classList.remove('hidden');
@@ -8131,6 +8140,9 @@ function __initApp() {
                     console.error('[MenuRouter Error]', err);
                 }
             }
+            if (window.SanctumUI && typeof window.SanctumUI.isOpen === 'function' && window.SanctumUI.isOpen()) {
+                try { window.SanctumUI.refresh(frame, realmForRouter); } catch (_) {}
+            }
             // Update View Mode Visibility first so layouts and modes are synced
             updateViewMode(frame);
             // Update Smart Contextual Controls (D-Pad Center Action, Staircase, Doors, Auto-Nav)
@@ -8147,7 +8159,8 @@ function __initApp() {
             if (promptMirror && typeof promptMirror.render === 'function') {
                 try {
                     const sanctumStoreOn = Boolean(!(window.YASD_FLAGS && window.YASD_FLAGS.SANCTUM_UI_V1 === false) && ((window.SanctumMerchant && typeof window.SanctumMerchant.isOpen === 'function' && window.SanctumMerchant.isOpen()) || (window.MerchantOverlay3D && typeof window.MerchantOverlay3D.isStoreFrame === 'function' && window.MerchantOverlay3D.isStoreFrame(frame))));
-                    const mirrorModel = (!dispExecuting && !needsTerm && !sanctumStoreOn && currentPhase === 'play' && !(lastScreenModel && lastScreenModel.mirror === 'direction'))
+                    const sanctumUiOn = Boolean(window.SanctumUI && typeof window.SanctumUI.isOpen === 'function' && window.SanctumUI.isOpen());
+                    const mirrorModel = (!dispExecuting && !needsTerm && !sanctumStoreOn && !sanctumUiOn && currentPhase === 'play' && !(lastScreenModel && lastScreenModel.mirror === 'direction'))
                         ? lastScreenModel
                         : null;
                     promptMirror.render(frame, mirrorModel, realmForRouter, { sendKey: (k) => network && network.sendKey(k), onToggleCrt: () => toggleTerminalView() });
@@ -8247,11 +8260,13 @@ function __initApp() {
             } else if (frame && (!frame.ui || !frame.ui.more)) {
                 window.__lastAutoMoreAckSig = null;
             }
-            // Update Terminal Toolbar & Context
-            try {
-                updateTerminalToolbar(frame);
-            } catch (err) {
-                console.error('[TerminalToolbar Error]', err);
+            // Update Terminal Toolbar & Context only when terminal view is visible (saves ~240ms/10 steps in 3D play)
+            if (needsTerm || forceTerminal) {
+                try {
+                    updateTerminalToolbar(frame);
+                } catch (err) {
+                    console.error('[TerminalToolbar Error]', err);
+                }
             }
         };
         network.onBye = (detail) => {

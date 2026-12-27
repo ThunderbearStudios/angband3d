@@ -81,11 +81,11 @@
 
         if (!st.sharedDoorGeo) st.sharedDoorGeo = createHingedDoorLeafGeo(T);
         const leafGeo = st.externalDoorGeo || st.sharedDoorGeo;
-        const mat = d3d.doorMaterial || new T.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.94, metalness: 0.02, envMapIntensity: 0.22 });
+        const mat = d3d.doorMaterial || new T.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.86, metalness: 0.04, envMapIntensity: 0.26 });
         if (d3d.doorMaterial) {
-            if (typeof d3d.doorMaterial.roughness === 'number' && d3d.doorMaterial.roughness < 0.92) d3d.doorMaterial.roughness = 0.94;
-            if (typeof d3d.doorMaterial.metalness === 'number' && d3d.doorMaterial.metalness > 0.03) d3d.doorMaterial.metalness = 0.02;
-            if (typeof d3d.doorMaterial.envMapIntensity === 'number' && d3d.doorMaterial.envMapIntensity > 0.24) d3d.doorMaterial.envMapIntensity = 0.22;
+            if (typeof d3d.doorMaterial.roughness === 'number' && d3d.doorMaterial.roughness > 0.90) d3d.doorMaterial.roughness = 0.86;
+            if (typeof d3d.doorMaterial.metalness === 'number' && d3d.doorMaterial.metalness < 0.03) d3d.doorMaterial.metalness = 0.04;
+            if (typeof d3d.doorMaterial.envMapIntensity === 'number' && d3d.doorMaterial.envMapIntensity < 0.24) d3d.doorMaterial.envMapIntensity = 0.26;
         } else {
             mat._mechOwned = true;
         }

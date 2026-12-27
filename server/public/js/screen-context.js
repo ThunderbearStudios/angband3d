@@ -591,11 +591,13 @@
         const cleanRow0 = r0.replace(/\/?\s*for\s+(?:equip|inven|quiver)\b|\|\s*for\s+quiver\b|\/?\s*装備品/g, '');
         const hasEquipHdr = /(?:^|\s)(?:\(?equip:|equipped gear|装備:|装備：)|\bequip:/i.test(cleanRow0) || /(?:^|\(|\/)装備品|どれを装備からはず|どれを外しますか/i.test(r0);
         const hasQuiverHdr = /\(?quiver:|矢筒/i.test(cleanRow0);
+        const hasFloorHdr = /(?:^|\s|\()(?:\(?floor:|on ground|床の上|足元)/i.test(cleanRow0);
         const hasInvenHdr = /(?:^|\s)(?:\(?inven:|inventory pack|持ち物)/i.test(cleanRow0);
         const promptV = String((prompt && prompt.verb) || (legacy && legacy.verbPrompt) || '').toLowerCase();
         const isEquipList = (hasEquipHdr && !hasInvenHdr) || (!hasEquipHdr && !hasInvenHdr && ((legacy && legacy.listKind === 'equip') || promptV === 'remove' || promptV === 'takeoff'));
         const isQuiverList = (hasQuiverHdr && !hasInvenHdr && !hasEquipHdr) || (!hasEquipHdr && !hasInvenHdr && !hasQuiverHdr && legacy && legacy.listKind === 'quiver');
-        const isInvenList = (hasInvenHdr && !hasEquipHdr) || (!hasEquipHdr && !hasInvenHdr && legacy && legacy.listKind === 'inven');
+        const isFloorList = (hasFloorHdr && !hasInvenHdr && !hasEquipHdr && !hasQuiverHdr) || (!hasEquipHdr && !hasInvenHdr && !hasQuiverHdr && !hasFloorHdr && legacy && (legacy.listKind === 'floor' || legacy.listKind === 'ground'));
+        const isInvenList = (hasInvenHdr && !hasEquipHdr) || (!hasEquipHdr && !hasInvenHdr && !isFloorList && legacy && legacy.listKind === 'inven');
         const itemRows = (legacy && (legacy.itemRows || legacy.items)) || [];
         if (!itemRows.length) {
             if (!optMirror3d || !hasPlayerLists || !prompt || prompt.kind !== 'item') return [];
@@ -605,7 +607,7 @@
             const cat = (typeof window !== 'undefined' && window.ActionCatalog) ? window.ActionCatalog : null;
             const catVerb = v === 'wear' ? 'wield' : (v === 'remove' ? 'takeoff' : (v === 'use' ? (isCartRealm ? 'activate' : 'use_staff') : v));
             const bitIdx = (cat && Array.isArray(cat.VERB_BITS) && catVerb) ? cat.VERB_BITS.indexOf(catVerb) : -1;
-            const pool = isEquipList ? eq : (isQuiverList ? quiv : (isInvenList ? inv : ((v === 'pickup' || v === 'get') && flr.length ? flr : ((v === 'remove' || v === 'takeoff') ? eq : (v === 'fire' ? (quiv.length ? quiv : inv) : inv)))));
+            const pool = isEquipList ? eq : (isQuiverList ? quiv : (isFloorList ? flr : (isInvenList ? inv : ((v === 'pickup' || v === 'get') && flr.length ? flr : ((v === 'remove' || v === 'takeoff') ? eq : (v === 'fire' ? (quiv.length ? quiv : inv) : inv))))));
             const rangeM = cleanRow0.match(/(?:inven|equip|quiver):\s*([a-z0-9])-([a-z0-9])/i);
             const loL = rangeM ? rangeM[1].toLowerCase() : null, hiL = rangeM ? rangeM[2].toLowerCase() : null;
             const filtered = pool.filter((it) => {
@@ -628,7 +630,7 @@
             });
         }
         if (hasPlayerLists) {
-            const scopedPool = isEquipList ? eq : (isQuiverList ? quiv : (isInvenList ? inv : allPlayerItems));
+            const scopedPool = isEquipList ? eq : (isQuiverList ? quiv : (isFloorList ? flr : (isInvenList ? inv : allPlayerItems)));
             const matchPool = scopedPool.length > 0 ? scopedPool : allPlayerItems;
             const result = [];
             for (const row of itemRows) {
@@ -877,6 +879,17 @@
         return true;
     }
 
+    function isWideCharCode(c) {
+        return (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
+            (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff01 && c <= 0xff60) ||
+            (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x20000 && c <= 0x3fffd);
+    }
+    function visualWidth(s) {
+        let w = 0;
+        for (let i = 0; s && i < s.length; i++) { const cp = s.codePointAt(i); w += isWideCharCode(cp) ? 2 : 1; if (cp > 0xffff) i++; }
+        return w;
+    }
+
     function extractRowRegions(line) {
         if (!line || typeof line !== 'string') return [];
         if (line.includes('選んで下さい') || line.includes('初期オプション設定') || line.includes('注意：')) return [];
@@ -885,7 +898,8 @@
         let m;
         while ((m = tagRe.exec(line)) !== null) {
             const leadSpaces = m[1] ? m[1].length : 0, startCol = m.index + leadSpaces;
-            if (startCol > 4 && leadSpaces < 2) {
+            const afterPipe = startCol > 0 && line.slice(Math.max(0, startCol - 3), startCol).includes('|');
+            if (startCol > 4 && leadSpaces < 2 && !afterPipe) {
                 const rest = line.slice(m.index + m[0].length).trim();
                 if (!(startCol >= 50 && /^(?:Inspect|Cast|Study|Browse|Aim|Zap|Use|Read|Quaff|Eat|Activate|Fire|Refill|Take off|Wield|Wear|Equip|Drop|Sell|Pick up|Throw|Inscribe|Uninscribe|Ignore|Unignore|Destroy)\b/i.test(rest))) continue;
             }
@@ -917,7 +931,9 @@
 
             regions.push({
                 key: cur.key, label: cleanLabel, rawLabel: rawTrim, glyph, weight, price,
-                startCol: cur.startCol, endCol: nextStart - 1, display: `[${cur.key}]`
+                startCol: visualWidth(line.slice(0, cur.startCol)),
+                endCol: Math.max(visualWidth(line.slice(0, cur.startCol)), visualWidth(line.slice(0, nextStart)) - 1),
+                display: `[${cur.key}]`
             });
         }
 
@@ -931,7 +947,10 @@
                 if (actionKey && actionLabel) {
                     regions.push({
                         key: actionKey, label: actionLabel, rawLabel: `${actionLabel} (${actionKey})`,
-                        glyph: null, weight: null, price: null, startCol, endCol, display: `[${actionKey}]`
+                        glyph: null, weight: null, price: null,
+                        startCol: visualWidth(line.slice(0, startCol)),
+                        endCol: Math.max(visualWidth(line.slice(0, startCol)), visualWidth(line.slice(0, endCol + 1)) - 1),
+                        display: `[${actionKey}]`
                     });
                 }
             }
@@ -948,12 +967,14 @@
             const rawLine = rows[r] && rows[r].g ? rows[r].g : '';
             const line = isHeng && typeof decode === 'function' ? decode(rawLine) : rawLine;
             const regions = extractRowRegions(line);
+            const isSplitRow = line.includes('|') && regions.length >= 2;
             for (let c = 0; c < regions.length; c++) {
                 const reg = regions[c];
                 const startCol = typeof reg.startCol === 'number' ? reg.startCol : (typeof reg.col === 'number' ? reg.col : 0);
                 if (startCol < minCol || startCol > maxCol) continue;
-                if (reg.key && !seenKeys.has(reg.key)) {
-                    seenKeys.add(reg.key);
+                const dedupK = isSplitRow ? `${reg.startCol >= 38 ? 'R' : 'L'}:${reg.key}` : reg.key;
+                if (reg.key && !seenKeys.has(dedupK)) {
+                    seenKeys.add(dedupK);
                     items.push(Object.assign({ row: r, colIndex: c, colCount: regions.length }, reg));
                 }
             }
@@ -1019,6 +1040,6 @@
         isKnowledgeOrOptions, rawScreenText, screenTextOf, playerFeatOf, needsTerminal, toolbarFlags, birthFlags,
         promptFlags, storeFlags, itemFlags, inputEscapeReview, inputTerminalKeyFlags, inputTargetingPrompt,
         terminalDetectMode, extractItems, extractRowRegions, extractMultiColumnItems, detectRealmSubmenu,
-        classify, classifyScreen: classify, ScreenModel, of: screenModelOf, screenModelOf, decodeSjis, ENGINE_VERBS, isAllowedEngineCommand
+        classify, classifyScreen: classify, ScreenModel, of: screenModelOf, screenModelOf, decodeSjis, isWideCharCode, visualWidth, ENGINE_VERBS, isAllowedEngineCommand
     };
 });

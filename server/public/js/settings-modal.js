@@ -141,11 +141,13 @@
             if (typeof window.__setYasdFlag === 'function') {
                 window.__setYasdFlag('PROMPT_MIRROR_3D', use3d);
                 window.__setYasdFlag('SANCTUM_UI_V1', use3d);
+                window.__setYasdFlag('MERCHANT_OVERLAY_3D', use3d);
             }
             if (!use3d) {
                 if (window.PromptMirror && typeof window.PromptMirror.hide === 'function') window.PromptMirror.hide();
                 if (window.SanctumUI && typeof window.SanctumUI.hide === 'function') window.SanctumUI.hide();
                 if (window.SanctumMerchant && typeof window.SanctumMerchant.hide === 'function') window.SanctumMerchant.hide();
+                if (window.MerchantOverlay3D && typeof window.MerchantOverlay3D.hide === 'function') window.MerchantOverlay3D.hide();
             }
         });
         dlg.querySelector('#yasd-set-vikeys')?.addEventListener('change', (e) => {
@@ -248,9 +250,11 @@
         const moEl = d.querySelector('#yasd-set-motion'); if (moEl) moEl.checked = motion;
     }
 
+    let _lastInvoker = null;
     function open() {
         const dlg = ensureDialog();
         if (!dlg) return false;
+        _lastInvoker = document.activeElement || null;
         syncControls(dlg);
         if (!dlg.open) {
             if (typeof dlg.showModal === 'function') dlg.showModal();
@@ -264,6 +268,8 @@
         if (!dlg) return;
         if (dlg.open && typeof dlg.close === 'function') dlg.close();
         else dlg.removeAttribute('open');
+        if (_lastInvoker && typeof _lastInvoker.focus === 'function') { try { _lastInvoker.focus(); } catch (_) {} }
+        _lastInvoker = null;
     }
 
     if (typeof document !== 'undefined') {

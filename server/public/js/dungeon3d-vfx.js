@@ -77,7 +77,7 @@
         } else if (keyName === 'yasd_vfx_energy_beam_v2') {
             frag = 'uniform vec3 uColor; uniform vec3 uCore; uniform float uOpacity; uniform float uTime; uniform float uGain; varying vec2 vUv; void main(){ float pulse=0.68+0.32*sin(vUv.y*28.0-uTime*24.0); float coreBand=sin(vUv.x*3.14159); vec3 col=mix(uColor,uCore,pow(coreBand,2.6)*0.55)*uGain*pulse; gl_FragColor=vec4(col,clamp(uOpacity*pulse,0.0,1.0)); }';
         } else if (keyName === 'yasd_vfx_slash_arc_v2') {
-            frag = 'uniform vec3 uColor; uniform vec3 uCore; uniform float uOpacity; uniform float uGain; varying vec2 vUv; void main(){ float trail=smoothstep(0.0,0.4,vUv.x)*smoothstep(1.0,0.65,vUv.x); vec3 col=mix(uColor,uCore,0.35+0.5*trail)*uGain; gl_FragColor=vec4(col,clamp(uOpacity*(0.35+0.65*trail),0.0,1.0)); }';
+            frag = 'uniform vec3 uColor; uniform vec3 uCore; uniform float uOpacity; uniform float uTime; uniform float uGain; varying vec2 vUv; void main(){ float sweep=smoothstep(0.0,0.28,vUv.x)*smoothstep(1.0,0.72,vUv.x); float edge=smoothstep(0.10,0.88,vUv.y); float lead=pow(max(0.0,vUv.y),3.0)*0.55; float pulse=0.82+0.18*sin(vUv.x*14.0-uTime*22.0); vec3 col=mix(uColor,uCore,clamp(0.32+lead+0.35*sweep,0.0,1.0))*uGain*pulse; gl_FragColor=vec4(col,clamp(uOpacity*sweep*(0.40+0.60*edge),0.0,1.0)); }';
         } else {
             frag = 'uniform vec3 uColor; uniform vec3 uCore; uniform float uOpacity; uniform float uGain; varying vec2 vUv; void main(){ vec2 d=vUv-0.5; float r=length(d)*2.0; float g=exp(-r*r*3.6); vec3 col=mix(uColor,uCore,g)*uGain; gl_FragColor=vec4(col,clamp(g*uOpacity,0.0,1.0)); }';
         }
@@ -229,11 +229,18 @@
             sprite.position.copy(stackedPos);
 
             this.scene.add(sprite);
+            if (this.floatingTexts.length >= 32) {
+                const oldFt = this.floatingTexts.shift();
+                if (oldFt && oldFt.sprite && this.scene) this.scene.remove(oldFt.sprite);
+                if (oldFt && oldFt.material && !oldFt.material._sharedMaterial && typeof oldFt.material.dispose === 'function') oldFt.material.dispose();
+            }
             this.floatingTexts.push({
                 sprite: sprite,
                 elapsed: 0,
                 duration: 0.75,
                 basePos: stackedPos,
+                baseScaleX: 1.4 * scale,
+                baseScaleY: 0.35 * scale,
                 material: mat
             });
         };
@@ -800,6 +807,18 @@
             const duration = isPoison ? 0.44 : (isFrost ? 0.36 : (0.32 + (radMult - 1.0) * 0.08));
             this._triggerVfxFlash(worldPos, prof.flash, 4.4 * radMult, 9.5 + radMult * 2.5, duration);
 
+                if (this.activeProjectiles.length >= 28) {
+                    const oldP = this.activeProjectiles.shift();
+                    if (oldP && Array.isArray(oldP.trailBeeds)) {
+                        for (const tb of oldP.trailBeeds) if (this.scene && tb && tb.mesh) this.scene.remove(tb.mesh);
+                    }
+                    if (oldP && oldP.group && this.scene) this.scene.remove(oldP.group);
+                    if (oldP && Array.isArray(oldP.disposables)) {
+                        for (const d of oldP.disposables) {
+                            if (d && !d._sharedGeometry && !d._sharedMaterial && !d._sharedTexture && typeof d.dispose === 'function') d.dispose();
+                        }
+                    }
+                }
             this.activeProjectiles.push({
                 kind: 'detonation',
                 element: elem,
@@ -1000,14 +1019,7 @@
                 group.position.copy(endPos);
                 group.lookAt(startPos);
 
-                outerMat = new THREE.MeshBasicMaterial({
-                    color: col,
-                    transparent: true,
-                    opacity: 0.95,
-                    blending: THREE.AdditiveBlending,
-                    side: THREE.DoubleSide,
-                    depthWrite: false
-                });
+                outerMat = mkHdrShaderMat(col, 0xfff8e7, 'yasd_vfx_slash_arc_v2', { opacity: 0.96, hdrGain: kind === 'crit_slash' ? 1.48 : 1.24 });
                 innerMat = new THREE.MeshBasicMaterial({
                     color: 0xffffff,
                     transparent: true,
@@ -1016,6 +1028,7 @@
                     side: THREE.DoubleSide,
                     depthWrite: false
                 });
+                shaderMats = [outerMat];
                 disposables.push(outerMat, innerMat);
 
                 const blade1 = new THREE.Group();
@@ -1096,7 +1109,6 @@
                 duration = 0.21;
                 lines = [];
                 const coreMat = new THREE.LineBasicMaterial({ color: 0xffe4b5, transparent: true, opacity: 0.98 });
-                const outerLineMat = new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.92 });
                 segMat = new THREE.MeshBasicMaterial({
                     color: col,
                     transparent: true,
@@ -1112,7 +1124,7 @@
                     side: THREE.DoubleSide,
                     depthWrite: false
                 });
-                disposables.push(coreMat, outerLineMat, segMat, ringMat);
+                disposables.push(coreMat, segMat, ringMat);
 
                 const segs = 12;
                 const lashPts = [];
@@ -1513,20 +1525,31 @@
                 const beamLen = Math.max(0.8, dVec.length());
                 group.position.copy(startPos);
                 group.lookAt(endPos);
-                pillarMat = mkHdrShaderMat(prof.color, prof.core, 'yasd_vfx_energy_beam_v2', { opacity: 0.94, hdrGain: 1.28 });
-                ringMat = mkHdrShaderMat(prof.secondary, prof.core, 'yasd_vfx_rune_ring_v2', { opacity: 0.88, hdrGain: 1.16 });
-                disposables.push(pillarMat, ringMat);
-                shaderMats = [pillarMat, ringMat];
-                const coreCyl = createLatheFrustumGeo(0.085, 0.085, beamLen, 8, false);
-                coreCyl.rotateX(Math.PI * 0.5);
-                coreCyl.translate(0, 0, beamLen * 0.5);
-                disposables.push(coreCyl);
-                const sheathCyl = createLatheFrustumGeo(0.18, 0.14, beamLen, 10, true);
-                sheathCyl.rotateX(Math.PI * 0.5);
-                sheathCyl.translate(0, 0, beamLen * 0.5);
-                disposables.push(sheathCyl);
-                group.add(new THREE.Mesh(coreCyl, pillarMat));
-                group.add(new THREE.Mesh(sheathCyl, ringMat));
+                pillarMat = mkHdrShaderMat(prof.color, prof.core, 'yasd_vfx_energy_beam_v2', { opacity: 0.94, hdrGain: 1.38 });
+                const sheathMat = mkHdrShaderMat(prof.secondary, prof.core, 'yasd_vfx_energy_beam_v2', { opacity: 0.44, hdrGain: 1.18 });
+                ringMat = mkHdrShaderMat(prof.secondary, prof.core, 'yasd_vfx_rune_ring_v2', { opacity: 0.88, hdrGain: 1.22 });
+                disposables.push(pillarMat, sheathMat, ringMat);
+                shaderMats = [pillarMat, sheathMat, ringMat];
+                if (!this._sharedBeamCoreGeo) {
+                    const cg = createLatheFrustumGeo(0.085, 0.085, 1.0, 8, false);
+                    cg.rotateX(Math.PI * 0.5);
+                    cg.translate(0, 0, 0.5);
+                    cg._sharedGeometry = true;
+                    this._sharedBeamCoreGeo = cg;
+                }
+                if (!this._sharedBeamSheathGeo) {
+                    const sg = createLatheFrustumGeo(0.18, 0.14, 1.0, 10, true);
+                    sg.rotateX(Math.PI * 0.5);
+                    sg.translate(0, 0, 0.5);
+                    sg._sharedGeometry = true;
+                    this._sharedBeamSheathGeo = sg;
+                }
+                const coreMesh = new THREE.Mesh(this._sharedBeamCoreGeo, pillarMat);
+                coreMesh.scale.set(1, 1, beamLen);
+                const sheathMesh = new THREE.Mesh(this._sharedBeamSheathGeo, sheathMat);
+                sheathMesh.scale.set(1, 1, beamLen);
+                group.add(coreMesh);
+                group.add(sheathMesh);
                 spinMeshes = [];
                 for (let rk = 0; rk < 3; rk++) {
                     const rg = new THREE.Mesh(this._sharedSoftRingGeo || this._sharedShockRingGeo, ringMat);
@@ -1776,6 +1799,18 @@
                 this.spawnHitSparks(endPos || startPos, iCol.getHex(), 16, { shockRing: true, secondaryColor: 0xfef3c7 });
             }
 
+                if (this.activeProjectiles.length >= 28) {
+                    const oldP = this.activeProjectiles.shift();
+                    if (oldP && Array.isArray(oldP.trailBeeds)) {
+                        for (const tb of oldP.trailBeeds) if (this.scene && tb && tb.mesh) this.scene.remove(tb.mesh);
+                    }
+                    if (oldP && oldP.group && this.scene) this.scene.remove(oldP.group);
+                    if (oldP && Array.isArray(oldP.disposables)) {
+                        for (const d of oldP.disposables) {
+                            if (d && !d._sharedGeometry && !d._sharedMaterial && !d._sharedTexture && typeof d.dispose === 'function') d.dispose();
+                        }
+                    }
+                }
             this.activeProjectiles.push({
                 kind,
                 group,
@@ -1826,6 +1861,15 @@
             if (typeof THREE === 'undefined' || !startPos) return null;
             this._ensureSharedVfxResources();
             this._activeCastSignatures = this._activeCastSignatures || [];
+            if (this._activeCastSignatures.length >= 12) {
+                const oldSig = this._activeCastSignatures.shift();
+                if (this.scene && oldSig && oldSig.group) this.scene.remove(oldSig.group);
+                if (oldSig && Array.isArray(oldSig.disposables)) {
+                    for (const d of oldSig.disposables) {
+                        if (d && !d._sharedGeometry && !d._sharedMaterial && !d._sharedTexture && typeof d.dispose === 'function') d.dispose();
+                    }
+                }
+            }
             const rProf = getRealmVfxProfile(opts && opts.realm ? opts.realm : this.realm);
             const style = (opts && opts.castStyle) || rProf.castStyle || 'forge_flame';
             const baseCol = new THREE.Color(colorHex !== undefined && colorHex !== null ? colorHex : rProf.castColor);
@@ -1867,7 +1911,7 @@
                 const cardGeo = this._sharedOfudaCardGeo || this._sharedShockRingGeo;
                 for (let k = 0; k < 4; k++) {
                     const ang = (k / 4) * Math.PI * 2;
-                    const card = new THREE.Mesh(cardGeo, k % 2 === 0 ? ringMat : outerMat);
+                    const card = new THREE.Mesh(cardGeo, outerMat);
                     card.position.set(Math.cos(ang) * 0.28, -0.02 + (k % 2) * 0.12, Math.sin(ang) * 0.28);
                     card.scale.setScalar(1.0);
                     card.rotation.y = -ang;
@@ -1887,7 +1931,7 @@
             } else if (style === 'chaos_rift') {
                 // FrogComposband: counter-rotating tilted chaos tori
                 for (let k = 0; k < 2; k++) {
-                    const tMesh = new THREE.Mesh(torusGeo, k === 0 ? ringMat : outerMat);
+                    const tMesh = new THREE.Mesh(torusGeo, k === 0 ? outerMat : pillarMat);
                     tMesh.rotation.set(k === 0 ? 0.78 : -0.78, k * 1.1, 0);
                     tMesh.scale.setScalar(1.15);
                     group.add(tMesh);
@@ -2080,7 +2124,10 @@
                     sig.group.rotation.y += delta * 4.5;
                     const sc = 1.0 + t * 0.72;
                     sig.group.scale.set(sc, 1.0 + t * 0.30, sc);
-                    if (sig.ringMat) sig.ringMat.opacity = fade * 0.90;
+                    if (sig.ringMat) {
+                        sig.ringMat.opacity = fade * 0.90;
+                        if (sig.ringMat.uniforms && sig.ringMat.uniforms.uTime) sig.ringMat.uniforms.uTime.value = (sig.elapsed || 0);
+                    }
                     if (sig.outerMat) sig.outerMat.opacity = fade * 0.78;
                     if (sig.pillarMat) sig.pillarMat.opacity = fade * 0.38;
                     if (Array.isArray(sig.spinMeshes)) {
@@ -2092,7 +2139,7 @@
                         if (this.scene && sig.group) this.scene.remove(sig.group);
                         if (Array.isArray(sig.disposables)) {
                             for (const d of sig.disposables) {
-                                if (d && !d._sharedMaterial && typeof d.dispose === 'function') d.dispose();
+                                if (d && !d._sharedGeometry && !d._sharedMaterial && !d._sharedTexture && typeof d.dispose === 'function') d.dispose();
                             }
                         }
                         sigs.splice(i, 1);
@@ -2116,7 +2163,19 @@
                 const rMesh = new THREE.Mesh(discGeo, rMat);
                 rGroup.add(rMesh);
                 this.scene.add(rGroup);
-                this.activeProjectiles.push({
+                    if (this.activeProjectiles.length >= 28) {
+                    const oldP = this.activeProjectiles.shift();
+                    if (oldP && Array.isArray(oldP.trailBeeds)) {
+                        for (const tb of oldP.trailBeeds) if (this.scene && tb && tb.mesh) this.scene.remove(tb.mesh);
+                    }
+                    if (oldP && oldP.group && this.scene) this.scene.remove(oldP.group);
+                    if (oldP && Array.isArray(oldP.disposables)) {
+                        for (const d of oldP.disposables) {
+                            if (d && !d._sharedGeometry && !d._sharedMaterial && !d._sharedTexture && typeof d.dispose === 'function') d.dispose();
+                        }
+                    }
+                }
+            this.activeProjectiles.push({
                     kind: 'ripple',
                     group: rGroup,
                     startPos: rGroup.position.clone(),

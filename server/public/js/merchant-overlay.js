@@ -68,12 +68,16 @@
     function isStoreFrame(frame) {
         const sc = root && root.ScreenContext;
         const pFeat = (sc && typeof sc.playerFeatOf === 'function') ? sc.playerFeatOf(frame) : 0;
-        const isHeng = String((frame && frame.realm) || '').toLowerCase() === 'hengband';
-        const onStoreTile = (pFeat >= 7 && pFeat <= 14) || (pFeat >= 32 && pFeat <= 40) || (isHeng && pFeat === 4);
-        const inStoreOverlay = Boolean(onStoreTile && frame && frame.ui && (frame.ui.overlay || 0) > 0);
+        const rLow = String((frame && frame.realm) || '').toLowerCase();
+        const isHeng = rLow === 'hengband';
+        const isRetailTile = pFeat >= 7 && pFeat <= 14;
+        const isBldgTile = (pFeat >= 32 && pFeat <= 40) || (isHeng && pFeat === 4);
+        const sText = (sc && typeof sc.screenTextOf === 'function') ? sc.screenTextOf(frame) : '';
+        const hasExplicitShopText = /welcome to .*shop|store inventory|home inventory|gold remaining|items for sale|purchase which item|sell which item|商品の一覧/i.test(sText);
+        const inStoreOverlay = Boolean((isRetailTile || (isBldgTile && hasExplicitShopText)) && frame && frame.ui && (frame.ui.overlay || 0) > 0);
         return Boolean(
             canShowIn3d(frame) && (
-                frame.store || frame.inStore || inStoreOverlay ||
+                frame.store || frame.inStore || inStoreOverlay || hasExplicitShopText ||
                 (frame.ui && frame.ui.prompt && frame.ui.prompt.kind === 'store') ||
                 (sc && typeof sc.classify === 'function' && sc.classify(frame) && sc.classify(frame).mode === 'store')
             )

@@ -1745,45 +1745,52 @@ function procCreateTreeBarkNormal(seedSize = 64) {
 }
 
 
+function procNormToRgb(dx, dy) {
+    const len = Math.sqrt(dx * dx + dy * dy + 1.0) || 1.0;
+    return [0.5 + (dx / len) * 0.5, 0.5 + (dy / len) * 0.5, 0.5 + (1.0 / len) * 0.5];
+}
+
 function procCreateOrganicNormal(seedSize = 64) {
     const size = 256;
     return procCreateSeedTexture(seedSize, size, (x, y) => {
         const nx = procSmoothNoise(x * 0.12, y * 0.12, 101);
         const ny = procSmoothNoise(x * 0.12, (y + 1) * 0.12, 101);
-        const dx = (procSmoothNoise((x + 1) * 0.12, y * 0.12, 101) - nx) * 1.8;
-        const dy = (ny - nx) * 1.8;
-        return [0.5 + dx, 0.5 + dy, 1.0];
+        const dx = (procSmoothNoise((x + 1) * 0.12, y * 0.12, 101) - nx) * 2.4;
+        const dy = (ny - nx) * 2.4;
+        return procNormToRgb(dx, dy);
     });
 }
 
 function procCreateScaleNormal(seedSize = 64) {
     const size = 256;
+    const TWO_PI = Math.PI * 2;
     return procCreateSeedTexture(seedSize, size, (x, y) => {
-        const u = (x % 32) - 16;
-        const v = (y % 32) - 16;
-        const dist = Math.sqrt(u * u + v * v) / 16.0;
-        const h = Math.max(0, 1.0 - dist);
-        const dx = (u / 16.0) * h * 0.8;
-        const dy = (v / 16.0) * h * 0.8;
-        return [0.5 - dx, 0.5 - dy, 1.0];
+        const tx = (x / 32.0) * TWO_PI;
+        const ty = (y / 32.0) * TWO_PI;
+        const rowShift = Math.floor(y / 32) % 2 === 0 ? 0.0 : Math.PI;
+        const dx = Math.sin(tx + rowShift) * 0.55;
+        const dy = Math.sin(ty) * 0.45;
+        return procNormToRgb(-dx, -dy);
     });
 }
 
 function procCreateChitinNormal(seedSize = 64) {
     const size = 256;
+    const TWO_PI = Math.PI * 2;
     return procCreateSeedTexture(seedSize, size, (x, y) => {
-        const segment = Math.sin(y * 0.15) * 0.25;
-        const fineNoise = (procSmoothNoise(x * 0.25, y * 0.25, 202) - 0.5) * 0.15;
-        return [0.5 + fineNoise, 0.5 + segment + fineNoise, 1.0];
+        const segment = Math.sin((y / size) * TWO_PI * 6.0) * 0.42;
+        const fineNoise = (procSmoothNoise(x * 0.25, y * 0.25, 202) - 0.5) * 0.22;
+        return procNormToRgb(fineNoise, segment + fineNoise);
     });
 }
 
 function procCreateFurNormal(seedSize = 64) {
     const size = 256;
+    const TWO_PI = Math.PI * 2;
     return procCreateSeedTexture(seedSize, size, (x, y) => {
-        const strand = Math.sin((x + y * 0.3) * 0.8) * 0.3;
-        const noise = (procSmoothNoise(x * 0.3, y * 0.08, 303) - 0.5) * 0.2;
-        return [0.5 + strand, 0.5 + noise, 1.0];
+        const strand = Math.sin(((x + y * 0.25) / size) * TWO_PI * 32.0) * 0.45;
+        const noise = (procSmoothNoise(x * 0.3, y * 0.08, 303) - 0.5) * 0.28;
+        return procNormToRgb(strand, noise);
     });
 }
 
@@ -1931,10 +1938,10 @@ Dungeon3DProto.initTextures = function initTextures() {
         map: this.doorTex,
         normalMap: this.doorNormal,
         roughnessMap: neutralRough,
-        normalScale: new THREE.Vector2(0.65, 0.65),
-        roughness: 0.94,
-        metalness: 0.02,
-        envMapIntensity: 0.22,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.86,
+        metalness: 0.04,
+        envMapIntensity: 0.26,
         vertexColors: true
     });
 
@@ -2149,7 +2156,13 @@ Dungeon3DProto.initTextures = function initTextures() {
                 loadTexPromise(`${base}/diff.jpg`, (tex) => { cfgTex(tex, true); entry.diff = tex; notifyCallbacks(); }),
                 loadTexPromise(`${base}/nor_gl.jpg`, (tex) => { cfgTex(tex, false); entry.nor = tex; notifyCallbacks(); })
             ];
-            if (fullMaps) tasks.push(loadTexPromise(`${base}/arm.jpg`, (tex) => { cfgTex(tex, false); tex.anisotropy = Math.min(2, tex.anisotropy || 1); entry.arm = tex; notifyCallbacks(); }), loadTexPromise(`${base}/disp.jpg`, (tex) => { cfgTex(tex, false); tex.anisotropy = Math.min(2, tex.anisotropy || 1); entry.disp = tex; notifyCallbacks(); }));
+            if (fullMaps) {
+                tasks.push(loadTexPromise(`${base}/arm.jpg`, (tex) => { cfgTex(tex, false); tex.anisotropy = Math.min(4, tex.anisotropy || 1); entry.arm = tex; notifyCallbacks(); }));
+                const needDisp = (!window.Dungeon3DCompat || window.Dungeon3DCompat.isV2());
+                if (needDisp && !/^(?:brown_mud_dry|clay_roof_tiles_02|forrest_ground_01|leafy_grass|roof_slates_02|stone_tiles_02|town_angband_atlas|town_frontier_atlas|weathered_brown_planks)$/.test(id)) {
+                    tasks.push(loadTexPromise(`${base}/disp.jpg`, (tex) => { cfgTex(tex, false); tex.anisotropy = Math.min(4, tex.anisotropy || 1); entry.disp = tex; notifyCallbacks(); }));
+                }
+            }
             entry._totalCount = tasks.length;
             notifyProgress();
             entry._promise = Promise.all(tasks.map(trackFileTask)).then(() => {
@@ -2214,7 +2227,7 @@ Dungeon3DProto.initTextures = function initTextures() {
         if (e.diff) mat.map = e.diff;
         if (e.nor) mat.normalMap = e.nor;
         if (withRough && e.arm) mat.roughnessMap = e.arm;
-        if (Boolean(mat.map) !== hadMap || Boolean(mat.normalMap) !== hadNor || Boolean(mat.roughnessMap) !== hadRough || e.diff || e.nor || (withRough && e.arm)) {
+        if (Boolean(mat.map) !== hadMap || Boolean(mat.normalMap) !== hadNor || Boolean(mat.roughnessMap) !== hadRough) {
             mat.needsUpdate = true;
             if (this.renderGovernor && typeof this.renderGovernor.wake === 'function') {
                 this.renderGovernor.wake(500);
@@ -2232,15 +2245,19 @@ Dungeon3DProto.initTextures = function initTextures() {
         this.townFloorTex = e.diff || this.townFloorTex;
         this.townFloorNormal = e.nor || this.townFloorNormal;
         this.townFloorRoughness = e.arm || this.townFloorRoughness;
+        if (this.floorMaterial && (this.lastDepth === 0 || this._isOutdoorsMode)) {
+            this.floorMaterial.envMapIntensity = 0.28;
+            if (typeof this.floorMaterial.roughness === 'number' && this.floorMaterial.roughness < 0.88) this.floorMaterial.roughness = 0.88;
+        }
     });
     this.loadPolyHavenSet('medieval_blocks_05', 2, 3, (e) => {
         this.townPermWallTex = e.diff || this.townPermWallTex;
         this.townPermWallNormal = e.nor || this.townPermWallNormal;
         this.townPermWallRoughness = e.arm || this.townPermWallRoughness;
     });
-    this.loadPolyHavenSet('bark_willow_02', 1, 1, (e) => {
+    this.loadPolyHavenSet('weathered_brown_planks', 1, 1, (e) => {
         applyMatMaps(this.doorMaterial, e, true);
-        if (this.treeTrunkMaterial && !this._hasPolyHavenTreeTex) applyMatMaps(this.treeTrunkMaterial, e, false);
+        if (this.doorMaterial && this.doorMaterial.normalScale) this.doorMaterial.normalScale.set(0.85, 0.85);
         if (this.townTimberMaterial) {
             applyMatMaps(this.townTimberMaterial, e, true);
             if (this.townTimberMaterial.color) this.townTimberMaterial.color.setHex(0x4a3525);
@@ -2251,6 +2268,9 @@ Dungeon3DProto.initTextures = function initTextures() {
             if (this.shopFrameMaterial.color) this.shopFrameMaterial.color.setHex(0x5a402c);
             this.shopFrameMaterial.roughness = 0.82;
         }
+    });
+    this.loadPolyHavenSet('bark_willow_02', 1, 1, (e) => {
+        if (this.treeTrunkMaterial && !this._hasPolyHavenTreeTex) applyMatMaps(this.treeTrunkMaterial, e, false);
     });
     this.loadPolyHavenSet('plastered_stone_wall', 1, 1, (e) => applyMatMaps(this.storeMaterial, e, true));
     this.loadPolyHavenSet('rock_boulder_cracked', 1, 1, (e) => {
@@ -2268,6 +2288,7 @@ Dungeon3DProto.initTextures = function initTextures() {
         }
     });
     this.loadPolyHavenSet('monastery_stone_floor', 2, 2);
+    this.loadPolyHavenSet('stone_tiles_02', 2, 2);
     this.loadPolyHavenSet('rock_wall_10', 2, 3);
     this.loadPolyHavenSet('rock_embedded_floor', 2, 2);
     this.loadPolyHavenSet('cliff_side', 2, 3, (e) => {
@@ -2389,7 +2410,7 @@ function resolveContextualPbrIds(realm, depth, outdoors, branch = '', ryodBiome 
             obsidian: ['japanese_stone_wall', 'monastery_stone_floor', 'rock_boulder_cracked', 'japanese_stone_wall'],
             volcanic_forge: ['rock_boulder_cracked', 'rock_embedded_floor', 'rock_boulder_cracked', 'japanese_stone_wall'],
             bioluminescent: ['cliff_side', 'rock_embedded_floor', 'cliff_side', 'cliff_side'],
-            catacombs: ['castle_brick_broken_06', 'monastery_stone_floor', 'plastered_stone_wall', 'castle_brick_broken_06'],
+            catacombs: ['medieval_blocks_05', 'monastery_stone_floor', 'plastered_stone_wall', 'medieval_blocks_05'],
             shadow_keep: ['japanese_stone_wall', 'monastery_stone_floor', 'japanese_stone_wall', 'japanese_stone_wall'],
             chaos_rift: ['rock_boulder_cracked', 'rock_embedded_floor', 'cliff_side', 'rock_boulder_cracked'],
             frozen_wastes: ['cliff_side', 'rock_embedded_floor', 'rock_wall_10', 'cliff_side'],
@@ -2397,7 +2418,7 @@ function resolveContextualPbrIds(realm, depth, outdoors, branch = '', ryodBiome 
         };
         const chosen = rb === 'iron_crown_throne'
             ? (curDepth <= 4 ? ['cliff_side', 'rock_embedded_floor', 'cliff_side', 'cliff_side']
-                : (curDepth <= 8 ? ['rock_wall_10', 'monastery_stone_floor', 'rock_wall_10', 'rock_wall_10']
+                : (curDepth <= 8 ? ['medieval_blocks_05', 'monastery_stone_floor', 'stone_tiles_02', 'medieval_blocks_05']
                     : ['japanese_stone_wall', 'monastery_stone_floor', 'rock_boulder_cracked', 'japanese_stone_wall']))
             : (RYOD_SETS[rb] || RYOD_SETS.obsidian);
         [wallPhId, floorPhId, ceilPhId, permPhId] = chosen;
@@ -2416,8 +2437,8 @@ function resolveContextualPbrIds(realm, depth, outdoors, branch = '', ryodBiome 
             if (isValidPh(bp)) permPhId = bp;
         }
     } else if (curRealm === 'silq') {
-        if (curDepth <= 5 || tid === 'silq_slag') [wallPhId, floorPhId, ceilPhId, permPhId] = ['cliff_side', 'rock_embedded_floor', 'cliff_side', 'cliff_side'];
-        else if (curDepth <= 15 || tid === 'silq_armouries' || tid === 'silq_torment') [wallPhId, floorPhId, ceilPhId, permPhId] = ['rock_wall_10', 'monastery_stone_floor', 'rock_wall_10', 'rock_wall_10'];
+        if (curDepth <= 5 || tid === 'silq_slag') [wallPhId, floorPhId, ceilPhId, permPhId] = ['stone_tiles_02', 'monastery_stone_floor', 'stone_tiles_02', 'stone_tiles_02'];
+        else if (curDepth <= 15 || tid === 'silq_armouries' || tid === 'silq_torment') [wallPhId, floorPhId, ceilPhId, permPhId] = ['medieval_blocks_05', 'monastery_stone_floor', 'stone_tiles_02', 'medieval_blocks_05'];
         else [wallPhId, floorPhId, ceilPhId, permPhId] = ['japanese_stone_wall', 'monastery_stone_floor', 'rock_boulder_cracked', 'japanese_stone_wall'];
     } else if (curRealm === 'hengband') {
         if (curDepth <= 12 || tid === 'hengband_dungeon') [wallPhId, floorPhId, ceilPhId, permPhId] = ['japanese_stone_wall', 'monastery_stone_floor', 'japanese_stone_wall', 'japanese_stone_wall'];
@@ -2428,22 +2449,22 @@ function resolveContextualPbrIds(realm, depth, outdoors, branch = '', ryodBiome 
         else if (branchName.includes('sokoban') || tid.includes('sokoban')) [wallPhId, floorPhId, ceilPhId, permPhId] = ['japanese_stone_wall', 'monastery_stone_floor', 'plastered_stone_wall', 'japanese_stone_wall'];
         else if (curDepth >= 51 || branchName.includes('astral') || tid.includes('astral')) [wallPhId, floorPhId, ceilPhId, permPhId] = ['plastered_stone_wall', 'monastery_stone_floor', 'plastered_stone_wall', 'plastered_stone_wall'];
         else if (curDepth >= 21 || branchName.includes('gehennom') || tid.includes('gehennom')) [wallPhId, floorPhId, ceilPhId, permPhId] = ['rock_boulder_cracked', 'rock_embedded_floor', 'rock_boulder_cracked', 'rock_boulder_cracked'];
-        else [wallPhId, floorPhId, ceilPhId, permPhId] = ['castle_brick_broken_06', 'monastery_stone_floor', 'plastered_stone_wall', 'castle_brick_broken_06'];
+        else [wallPhId, floorPhId, ceilPhId, permPhId] = ['medieval_blocks_05', 'monastery_stone_floor', 'stone_tiles_02', 'medieval_blocks_05'];
     } else if (curRealm === 'dcss') {
         if (branchName.includes('temple') || tid === 'dcss_temple' || curDepth === 4) [wallPhId, floorPhId, ceilPhId, permPhId] = ['plastered_stone_wall', 'monastery_stone_floor', 'plastered_stone_wall', 'plastered_stone_wall'];
         else if (branchName.includes('lair') || tid === 'dcss_lair' || (curDepth >= 5 && curDepth <= 7)) [wallPhId, floorPhId, ceilPhId, permPhId] = ['cliff_side', 'aerial_grass_rock', 'cliff_side', 'cliff_side'];
-        else if (curDepth >= 8 || branchName.includes('vault') || branchName.includes('zot') || tid === 'dcss_vaults' || tid === 'dcss_zot') [wallPhId, floorPhId, ceilPhId, permPhId] = ['japanese_stone_wall', 'monastery_stone_floor', 'rock_wall_10', 'japanese_stone_wall'];
-        else [wallPhId, floorPhId, ceilPhId, permPhId] = ['castle_brick_broken_06', 'monastery_stone_floor', 'rock_wall_10', 'castle_brick_broken_06'];
+        else if (curDepth >= 8 || branchName.includes('vault') || branchName.includes('zot') || tid === 'dcss_vaults' || tid === 'dcss_zot') [wallPhId, floorPhId, ceilPhId, permPhId] = ['japanese_stone_wall', 'monastery_stone_floor', 'stone_tiles_02', 'japanese_stone_wall'];
+        else [wallPhId, floorPhId, ceilPhId, permPhId] = ['medieval_blocks_05', 'monastery_stone_floor', 'stone_tiles_02', 'medieval_blocks_05'];
     } else if (curRealm === 'brogue') {
         if (curDepth <= 10 || tid === 'brogue_cavern') [wallPhId, floorPhId, ceilPhId, permPhId] = ['cliff_side', 'rock_embedded_floor', 'cliff_side', 'cliff_side'];
         else [wallPhId, floorPhId, ceilPhId, permPhId] = ['rock_boulder_cracked', 'rock_embedded_floor', 'rock_boulder_cracked', 'rock_boulder_cracked'];
     } else if (curRealm === 'rogue') {
-        [wallPhId, floorPhId, ceilPhId, permPhId] = ['rock_wall_10', 'monastery_stone_floor', 'rock_wall_10', 'rock_wall_10'];
+        [wallPhId, floorPhId, ceilPhId, permPhId] = ['medieval_blocks_05', 'monastery_stone_floor', 'stone_tiles_02', 'medieval_blocks_05'];
     } else {
-        if (curDepth <= 4 || tid === 'angband_crypts') [wallPhId, floorPhId, ceilPhId, permPhId] = ['japanese_stone_wall', 'monastery_stone_floor', 'rock_wall_10', 'rock_wall_10'];
-        else if (curDepth <= 8 || tid === 'angband_flooded') [wallPhId, floorPhId, ceilPhId, permPhId] = ['rock_wall_10', 'monastery_stone_floor', 'rock_wall_10', 'rock_wall_10'];
-        else if (curDepth <= 12 || tid === 'angband_sepulchre') [wallPhId, floorPhId, ceilPhId, permPhId] = ['plastered_stone_wall', 'monastery_stone_floor', 'plastered_stone_wall', 'rock_wall_10'];
-        else if (curDepth <= 16 || tid === 'angband_catacombs') [wallPhId, floorPhId, ceilPhId, permPhId] = ['castle_brick_broken_06', 'rock_embedded_floor', 'rock_wall_10', 'castle_brick_broken_06'];
+        if (curDepth <= 4 || tid === 'angband_crypts') [wallPhId, floorPhId, ceilPhId, permPhId] = ['japanese_stone_wall', 'monastery_stone_floor', 'medieval_blocks_05', 'medieval_blocks_05'];
+        else if (curDepth <= 8 || tid === 'angband_flooded') [wallPhId, floorPhId, ceilPhId, permPhId] = ['stone_tiles_02', 'monastery_stone_floor', 'stone_tiles_02', 'medieval_blocks_05'];
+        else if (curDepth <= 12 || tid === 'angband_sepulchre') [wallPhId, floorPhId, ceilPhId, permPhId] = ['plastered_stone_wall', 'monastery_stone_floor', 'plastered_stone_wall', 'medieval_blocks_05'];
+        else if (curDepth <= 16 || tid === 'angband_catacombs') [wallPhId, floorPhId, ceilPhId, permPhId] = ['medieval_blocks_05', 'rock_embedded_floor', 'stone_tiles_02', 'medieval_blocks_05'];
         else if (curDepth <= 20 || tid === 'angband_chasm') [wallPhId, floorPhId, ceilPhId, permPhId] = ['cliff_side', 'rock_embedded_floor', 'cliff_side', 'cliff_side'];
         else if (curDepth <= 35 || tid === 'angband_crystal') [wallPhId, floorPhId, ceilPhId, permPhId] = ['rock_wall_10', 'rock_embedded_floor', 'cliff_side', 'cliff_side'];
         else if (curDepth <= 60 || tid === 'angband_nether' || tid === 'fcb_logrus') [wallPhId, floorPhId, ceilPhId, permPhId] = ['cliff_side', 'rock_embedded_floor', 'cliff_side', 'cliff_side'];
@@ -2451,14 +2472,23 @@ function resolveContextualPbrIds(realm, depth, outdoors, branch = '', ryodBiome 
         else [wallPhId, floorPhId, ceilPhId, permPhId] = ['japanese_stone_wall', 'monastery_stone_floor', 'rock_boulder_cracked', 'japanese_stone_wall'];
     }
 
-    const tier1Set = new Set([wallPhId, floorPhId, permPhId, ceilPhId, 'bark_willow_02']);
+    const isLegacyR128 = Boolean(typeof window !== 'undefined' && window.Dungeon3DCompat && typeof window.Dungeon3DCompat.isV2 === 'function' && !window.Dungeon3DCompat.isV2());
+    const tier1Set = new Set([wallPhId, floorPhId, permPhId, ceilPhId, 'weathered_brown_planks']);
+    if (isOut && curRealm !== 'angband') tier1Set.add('bark_willow_02');
     if (isOut && curRealm !== 'angband') { tier1Set.add('aerial_grass_rock'); tier1Set.add('brown_mud_rocks_01'); }
-    else if (!isOut) { tier1Set.add('marble_cliff_01'); tier1Set.add('marble_cliff_02'); }
+    else if (!isOut && !isLegacyR128) { tier1Set.add('marble_cliff_01'); tier1Set.add('marble_cliff_02'); }
     const fullSet = new Set(tier1Set);
-    fullSet.add('bark_willow_02');
+    if (isOut && curRealm !== 'angband') fullSet.add('bark_willow_02');
+    fullSet.add('weathered_brown_planks');
     const extraIds = isOut
         ? (curRealm === 'angband' ? ['local_wood_trim'] : ((curRealm === 'hengband' || tid === 'hengband_town') ? ['japanese_stone_wall', 'cliff_side', 'rock_boulder_cracked', 'local_wood_trim'] : ['cliff_side', 'rock_boulder_cracked', 'local_wood_trim']))
-        : (hasShops ? ['cliff_side', 'rock_boulder_cracked', 'marble_cliff_01', 'marble_cliff_02', 'brown_mud_rocks_01', 'local_wood_trim'] : ['cliff_side', 'rock_boulder_cracked', 'marble_cliff_01', 'marble_cliff_02', 'brown_mud_rocks_01']);
+        : (isLegacyR128
+            ? (hasShops ? ['local_wood_trim'] : [])
+            : [
+                'rock_boulder_cracked', 'marble_cliff_01', 'marble_cliff_02',
+                ...((curRealm === 'angband' && curDepth < 17) ? [] : ['cliff_side', 'brown_mud_rocks_01']),
+                ...(hasShops ? ['local_wood_trim'] : [])
+            ]);
     for (const eid of extraIds) fullSet.add(eid);
 
     const tier1Ids = Array.from(tier1Set);

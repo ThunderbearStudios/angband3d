@@ -168,8 +168,8 @@ function check(cond, msg) {
 // 3. Dungeon3DLightmap & Intel UHD 620 Governor Verification
 {
     const uhd620 = Dungeon3DLightmap.HardwareGpuProfile.detect('ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)');
-    check(uhd620.gpuTier === 'integrated' && uhd620.dprCap === 1.0 && uhd620.antialias === false && uhd620.farDistance === 60,
-        'Intel UHD 620 benchmark must enforce dprCap=1.0, antialias=false, farDistance=60');
+    check(uhd620.gpuTier === 'integrated' && uhd620.dprCap === 1.0 && uhd620.antialias === true && uhd620.anisotropy === 8 && uhd620.farDistance === 60,
+        'Intel UHD 620 benchmark must enforce dprCap=1.0, antialias=true, anisotropy=8, farDistance=60');
 
     const appleM3 = Dungeon3DLightmap.HardwareGpuProfile.detect('Apple M3 Pro GPU');
     check(appleM3.gpuTier === 'performance' && appleM3.dprCap === 1.5 && appleM3.antialias === true && appleM3.fullPbrMaps === true,

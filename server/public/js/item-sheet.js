@@ -152,7 +152,8 @@
             const enrichedVerbs = rules ? rules.enrichItemVerbs(raw, validVerbs, r, isEquipped, name) : validVerbs;
             const bucInfo = rules ? rules.parseBucWarning(raw, name, r) : null;
             const compare = !isEquipped ? compareWithEquipped(raw, name, eqList, r) : null;
-            result.push({ slot, letter, name, tval, count, inscription, bucInfo, compare, validVerbs: enrichedVerbs, raw });
+            const source = isEquipped ? 'equip' : (tabNorm === 'quiver' ? 'quiver' : ((tabNorm === 'ground' || tabNorm === 'floor') ? 'floor' : 'pack'));
+            result.push({ slot, letter, name, tval, count, inscription, bucInfo, compare, source, validVerbs: enrichedVerbs, raw });
         }
         return result;
     }
@@ -172,21 +173,20 @@
 
     function getQuickSlots() { return _quickSlots.slice(); }
 
-    function executeVerb(item, verb, realm, dispatcher) {
+    function executeVerb(item, verb, realm, dispatcher, opts) {
         if (!verb || verb.disabled) return;
         hide();
         const r = String(realm || _lastRealm || 'angband').toLowerCase();
         const verbId = verb.id === 'inspect' ? 'examine' : verb.id;
         const verbKey = verb.key || (verb.keys && verb.keys[r]) || (verbId === 'examine' ? EXAMINE_KEYS[r] : '');
+        const rawSrc = (opts && opts.source) || (item && item.source) || (item && item.raw && item.raw.source) || '';
+        const normSrc = /^(gear|equip|equipment|slot)$/.test(rawSrc) ? 'equip' : (/^(ground|floor)$/.test(rawSrc) ? 'floor' : (rawSrc === 'quiver' ? 'quiver' : (/^(pack|inven|inventory)$/.test(rawSrc) ? 'pack' : '')));
         const d = dispatcher || (typeof window !== 'undefined' && window.__app && window.__app.dispatcher) || null;
         if (d && typeof d.run === 'function') {
-            d.run({ verb: verbId, key: verbKey || undefined, item: item.raw || item }, realm ? { realm: r } : undefined);
-        } else {
-            const net = (typeof window !== 'undefined') && ((window.__app && window.__app.network) || window.network);
-            if (verbKey && net && typeof net.sendKey === 'function') {
-                net.sendKey(verbKey);
-            }
-        }
+            const intent = { verb: verbId, key: verbKey || undefined, item: (item && item.raw) || item };
+            if (normSrc) intent.source = normSrc;
+            d.run(intent, realm ? { realm: r } : undefined);
+        } else { const net = (typeof window !== 'undefined') && ((window.__app && window.__app.network) || window.network); if (verbKey && net && typeof net.sendKey === 'function') net.sendKey(verbKey); }
     }
 
     function ensureContainer() {
@@ -200,8 +200,7 @@
         }
         if (!c._hasSheetListeners) {
             c._hasSheetListeners = true;
-            c.addEventListener('click', (e) => { if (e.target === c) hide(); });
-            c.addEventListener('cancel', (e) => { e.preventDefault(); hide(); });
+            c.addEventListener('click', (e) => { if (e.target === c) hide(); }); c.addEventListener('cancel', (e) => { e.preventDefault(); hide(); });
         }
         return c;
     }
@@ -386,8 +385,7 @@
         _lastSig = null;
         const c = (typeof document !== 'undefined') ? (document.getElementById('item-sheet') || document.getElementById('item-sheet-drawer')) : null;
         if (c) {
-            if (typeof c.close === 'function' && c.open) { try { c.close(); } catch (_) { c.removeAttribute('open'); } }
-            else c.removeAttribute('open');
+            if (typeof c.close === 'function' && c.open) { try { c.close(); } catch (_) { c.removeAttribute('open'); } } else c.removeAttribute('open');
             c.hidden = true; c.classList.add('hidden'); c.textContent = '';
         }
         if (_invokerEl && typeof _invokerEl.focus === 'function') { try { _invokerEl.focus(); } catch (_) {} _invokerEl = null; }

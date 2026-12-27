@@ -1,6 +1,64 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "architecture": "70-20-10 Realm Identity Architecture",
+  "meshy_pipeline_defaults": {
+    "updated": "2026-12-26",
+    "polling": "get_task(wait_seconds=45)",
+    "verified_credits_2026_12_26": {
+      "meshy_7_5_geometry": 20,
+      "ultra_geometry_2k_or_4k_addon": 5,
+      "meshy_t3_preview_quad": 10,
+      "meshy_t2_5_triangle": 5,
+      "meshy_7_texture_2k_or_4k_pbr": 10,
+      "meshy_7_texture_8k_pbr": 15,
+      "meshy_n1_texture_2k_color_only": 10,
+      "check_rigging": 1,
+      "rig_model_walk_run_included": 5,
+      "animate_model_per_action": 3,
+      "text_to_motion_swift": 3,
+      "text_to_motion_prime": 10,
+      "resize_model": 1,
+      "remesh_model": 5
+    },
+    "static_props_and_arch_kits": {
+      "editable_quad_arch_kits": {
+        "ai_model": "meshy-smart-topology-latest",
+        "resolved_model": "meshy-t3-preview",
+        "topology": "quad",
+        "credits_geometry": 10,
+        "texture_model": "meshy-n1",
+        "pbr_texture_model": "meshy-7 (4k PBR = 10 cr, same cost as 2k)"
+      },
+      "bulk_low_budget_props": {
+        "ai_model": "meshy-t2.5",
+        "topology": "triangle",
+        "credits_geometry": 5,
+        "texture_model": "meshy-7 (4k PBR = 10 cr, same cost as 2k) or meshy-n1 (10 cr, 2k color only)"
+      }
+    },
+    "hero_bosses_and_viewmodels": {
+      "ai_model": "meshy-7.5",
+      "credits_geometry": 20,
+      "ultra_geometry_note": "4k = +5 cr (same cost as 2k)",
+      "texture_model": "meshy-7 (4k PBR = 10 cr, same cost as 2k; 8k = 15 cr)",
+      "rest_v2_optional": "add_low_poly=true (single-pass baked normal map)"
+    },
+    "rigged_bipeds": {
+      "ai_model": "meshy-t2.5",
+      "topology": "triangle",
+      "pose_mode": "t-pose",
+      "pre_flight": "check_rigging",
+      "texture_model": "meshy-n1",
+      "custom_motion": "text_to_motion (iconic bosses only; swift/prime)"
+    },
+    "rigged_quadrupeds": {
+      "ai_model": "meshy-t2.5",
+      "topology": "triangle",
+      "pre_flight": "check_rigging",
+      "animation_type": "quadruped",
+      "rig_notes": "Dec 24 2026 improved skin weights; use quadruped library actions only (no include_fingers, no text_to_motion)"
+    }
+  },
   "art_direction": {
     "style": "Grim Dark-Fantasy Realism",
     "palette_anchors": [

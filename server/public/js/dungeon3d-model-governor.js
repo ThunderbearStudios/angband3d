@@ -233,7 +233,13 @@
                         node.material._gpuOptimizedUhd620 = true;
                     } else {
                         node.material._fullPbrPreserved = true;
-                        node.material.anisotropy = isUltra ? 8 : 4;
+                        const aniso = isUltra ? 8 : 4;
+                        node.material.anisotropy = aniso;
+                        for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+                            if (node.material[slot] && typeof node.material[slot] === 'object') {
+                                node.material[slot].anisotropy = aniso;
+                            }
+                        }
                     }
                 }
             }

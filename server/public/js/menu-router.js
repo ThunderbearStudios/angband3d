@@ -448,7 +448,7 @@
         }
 
         const isBook = suggestedVerb === 'b';
-        const alwaysAllow = new Set(['w', 't', 'T', 'R', 'A', 'I', 'x', ':', 'f', 'd', 'v', 'k']);
+        const alwaysAllow = new Set(['w', 'W', 'P', 't', 'T', 'R', 'A', 'I', 'x', ':', 'f', 'd', 'v', 'k', 'q', 'r', 'e', 'E', 'u', 'a', 'z']);
         if (isBook) { alwaysAllow.add('b'); alwaysAllow.add('m'); alwaysAllow.add('G'); alwaysAllow.add('r'); }
 
         for (const [v, data] of Object.entries(verbsForRealm)) {
@@ -501,7 +501,7 @@
         }
 
         const isBook = suggestedVerb === 'b';
-        const alwaysAllow = new Set(['w', 't', 'T', 'R', 'A', 'I', 'x', ':', 'f', 'd', 'v', 'k']);
+        const alwaysAllow = new Set(['w', 'W', 'P', 't', 'T', 'R', 'A', 'I', 'x', ':', 'f', 'd', 'v', 'k', 'q', 'r', 'e', 'E', 'u', 'a', 'z']);
         if (isBook) { alwaysAllow.add('b'); alwaysAllow.add('m'); alwaysAllow.add('G'); alwaysAllow.add('r'); }
 
         for (const [v, data] of entries) {

@@ -837,16 +837,17 @@
         const verbs = vm && Array.isArray(vm.validVerbs) ? vm.validVerbs : [];
         const primaryVerb = verbs.find((v) => v && v.primary && !v.disabled) || verbs.find((v) => v && !v.disabled);
         const pd = getPaperdoll();
+        const srcKind = sourceType === 'equip' ? 'equip' : (sourceType === 'quiver' ? 'quiver' : ((sourceType === 'ground' || sourceType === 'floor') ? 'floor' : 'pack'));
         if (sourceType === 'equip') {
             _state.pendingActionUntil = Date.now() + 2800;
             if (is && typeof is.executeVerb === 'function' && primaryVerb) {
-                is.executeVerb(vm || item, primaryVerb, _state.realm);
+                is.executeVerb(vm || item, primaryVerb, _state.realm, undefined, { source: srcKind });
                 if (pd && typeof pd.pulseEquipEffect === 'function') pd.pulseEquipEffect();
                 return;
             }
             if (k) {
                 const un = resolveUnequipVerb(item, 't');
-                dispatchIntent({ verb: un.id, item: k }, [un.key, k]);
+                dispatchIntent({ verb: un.id, item: k, source: 'equip' }, [un.key, k]);
                 if (pd && typeof pd.pulseEquipEffect === 'function') pd.pulseEquipEffect();
             }
             return;
@@ -854,7 +855,7 @@
         if (sourceType === 'ground' || sourceType === 'floor') {
             hide();
             const pk = resolveRealmVerbKey('pickup', item, 'g');
-            dispatchIntent({ verb: 'pickup', item: k || undefined }, k ? [pk, k] : [pk]);
+            dispatchIntent({ verb: 'pickup', item: k || undefined, source: 'floor' }, k ? [pk, k] : [pk]);
             return;
         }
         const keepOpenVerbs = new Set(['wield', 'wear', 'puton', 'takeoff', 'remove']);
@@ -863,7 +864,7 @@
             const verb = primaryVerb || { id: fallbackEqKey === 'W' ? 'wear' : (fallbackEqKey === 'P' ? 'puton' : 'wield'), key: fallbackEqKey, label: 'Equip / Use' };
             if (!keepOpenVerbs.has(verb.id)) hide();
             else _state.pendingActionUntil = Date.now() + 2800;
-            is.executeVerb(vm || item, verb, _state.realm);
+            is.executeVerb(vm || item, verb, _state.realm, undefined, { source: srcKind });
             if (pd && typeof pd.pulseEquipEffect === 'function') pd.pulseEquipEffect();
             return;
         }
@@ -1042,7 +1043,8 @@
                     const keepOpen = v && (v.id === 'wield' || v.id === 'wear' || v.id === 'puton' || v.id === 'takeoff' || v.id === 'remove' || v.id === 'uninscribe');
                     if (!keepOpen) hide();
                     else _state.pendingActionUntil = Date.now() + 2800;
-                    if (is && typeof is.executeVerb === 'function') is.executeVerb(vm || inspTarget, v, _state.realm);
+                    const inspSourceKind = inspTabArg === 'gear' ? 'equip' : (inspTabArg === 'quiver' ? 'quiver' : ((inspTabArg === 'ground' || inspTabArg === 'floor') ? 'floor' : 'pack'));
+                    if (is && typeof is.executeVerb === 'function') is.executeVerb(vm || inspTarget, v, _state.realm, undefined, { source: inspSourceKind });
                     else handlePrimaryItemAction(inspTarget, inspTabArg === 'gear' ? 'equip' : inspTabArg);
                     const pd = getPaperdoll();
                     if (pd && typeof pd.pulseEquipEffect === 'function') pd.pulseEquipEffect();
@@ -1567,7 +1569,7 @@
             e.preventDefault();
             return true;
         }
-        if (/^[a-z]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (_state.tab === 'gear' && /^[a-z]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
             const list = filterItemsList(getSubTabItems(_state.frame));
             const hit = list.find((it) => validItemKey(it).toLowerCase() === e.key);
             if (hit) {

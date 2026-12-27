@@ -40,8 +40,8 @@
         const data = new Uint8Array(texW * texH);
         data.fill(255);
         const tex = new T.DataTexture(data, texW, texH, T.RedFormat, T.UnsignedByteType);
-        tex.minFilter = T.NearestFilter !== undefined ? T.NearestFilter : T.LinearFilter;
-        tex.magFilter = T.NearestFilter !== undefined ? T.NearestFilter : T.LinearFilter;
+        tex.minFilter = T.LinearFilter !== undefined ? T.LinearFilter : (T.NearestFilter !== undefined ? T.NearestFilter : 1006);
+        tex.magFilter = T.LinearFilter !== undefined ? T.LinearFilter : (T.NearestFilter !== undefined ? T.NearestFilter : 1006);
         tex.wrapS = T.ClampToEdgeWrapping;
         tex.wrapT = T.ClampToEdgeWrapping;
         tex.generateMipmaps = false;
@@ -86,7 +86,8 @@
             const dstBase = y * texW;
             for (let x = 0; x < copyW; x++) {
                 const v = smoothVis[srcBase + x];
-                const b = v <= 0 ? 0 : (v >= 1 ? 255 : Math.round(v * 255));
+                const rawB = v <= 0 ? 0 : (v >= 1 ? 255 : Math.round(v * 255));
+                const b = rawB >= 20 ? Math.max(62, rawB) : rawB;
                 if (data[dstBase + x] !== b) {
                     data[dstBase + x] = b;
                     changed = true;
@@ -140,7 +141,7 @@
             'float yasdSampleFowVis() {',
             '    vec2 sampleXZ = vWorldPos.xz;',
             '    #ifdef YASD_IS_WALL',
-            '        if (abs(vWorldNormal.y) < 0.8) sampleXZ -= normalize(vWorldNormal).xz * (uFowCellSize * 0.45);',
+            '        if (abs(vWorldNormal.y) < 0.8) sampleXZ -= normalize(vWorldNormal).xz * (uFowCellSize * 0.36);',
             '    #endif',
             '    vec2 fUv = (sampleXZ / max(0.1, uFowCellSize) + 0.5) / uFowTexSize;',
             '    if (fUv.x < 0.0 || fUv.x > 1.0 || fUv.y < 0.0 || fUv.y > 1.0) return 0.0;',

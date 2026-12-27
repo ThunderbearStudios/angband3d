@@ -259,7 +259,11 @@
         const budget = d3d.renderBudget || {};
         const gpuTier = String(budget.gpuTier || 'integrated').toLowerCase();
         const cfg = (root && root.GRAPHICS_CONFIG) || null;
-        const isAllowedTier = Boolean(d3d._forcePostFx || ((gpuTier === 'discrete' || gpuTier === 'performance' || gpuTier === 'ultra') && budget.tier !== 'phone') || (gpuTier === 'integrated' && budget.tier !== 'phone' && cfg && cfg.postFx === true));
+        const isAllowedTier = Boolean(
+            d3d._forcePostFx ||
+            ((gpuTier === 'discrete' || gpuTier === 'performance' || gpuTier === 'ultra') && budget.tier !== 'phone') ||
+            (gpuTier === 'integrated' && budget.tier !== 'phone' && cfg && cfg.preset === 'ultra' && cfg.postFx === true)
+        );
         const userEnabled = !(cfg && cfg.postFx === false);
         if (!isAllowedTier || !userEnabled) {
             d3d._postFx = { enabled: false, tier: gpuTier, bloomPass: null, gtaoPass: null, composer: null };
@@ -274,7 +278,7 @@
         const dpr = (typeof d3d.renderer.getPixelRatio === 'function') ? (d3d.renderer.getPixelRatio() || 1) : 1;
         const isWebGL2 = Boolean(d3d.renderer.capabilities && d3d.renderer.capabilities.isWebGL2);
         const rtType = (isWebGL2 && T.HalfFloatType !== undefined) ? T.HalfFloatType : T.UnsignedByteType;
-        const rtSamples = isWebGL2 ? Math.min(gpuTier === 'integrated' ? 2 : 4, (d3d.renderer.capabilities && d3d.renderer.capabilities.maxSamples) || 4) : 0;
+        const rtSamples = isWebGL2 ? Math.min(gpuTier === 'ultra' ? 4 : 2, (d3d.renderer.capabilities && d3d.renderer.capabilities.maxSamples) || 4) : 0;
         const hdrTarget = (typeof T.WebGLRenderTarget === 'function')
             ? new T.WebGLRenderTarget(Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr)), {
                 type: rtType,
@@ -595,8 +599,11 @@ vYasdWorldUv = yasdTwp.xz * ${gScale};`
                 frag = frag.replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>\nvec2 yasdUv;\n${uvRedef}`);
                 const uvExpr = `vec3 tN = yasdV2Norm(vYasdTerrWn, vec3(0.0, 1.0, 0.0));
 if (abs(tN.y) > 0.72) yasdUv = vYasdTerrWp.xz * 0.42;
-else if (abs(tN.x) > abs(tN.z)) yasdUv = vec2(vYasdTerrWp.z, vYasdTerrWp.y) * 0.42;
-else yasdUv = vec2(vYasdTerrWp.x, vYasdTerrWp.y) * 0.42;`;
+else {
+    vec2 hN = yasdV2Norm(vec3(tN.x, 0.0, tN.z), vec3(0.0, 0.0, 1.0)).xz;
+    vec2 tXZ = vec2(-hN.y, hN.x);
+    yasdUv = vec2(dot(vYasdTerrWp.xz, tXZ), vYasdTerrWp.y) * 0.42;
+}`;
                 frag = frag.replace('#include <logdepthbuf_fragment>', `#include <logdepthbuf_fragment>\n${uvExpr}`);
             }
             if (frag.includes('#include <color_fragment>')) {
@@ -676,7 +683,7 @@ if (hL > 0.15) {
     vYasdArchUv = vec2(dot(vYasdArchWp, ridgeDir) * 0.42, dot(vYasdArchWp, slopeDir) * 0.52);
 } else {
     vYasdArchUv = vYasdArchWp.xz * 0.45;
-}` : `float aSc = ${kind === 'stone' ? '0.48' : '0.45'};
+}` : `float aSc = ${kind === 'stone' ? '0.76' : '0.78'};
 if (abs(vYasdArchWn.y) > 0.78) vYasdArchUv = vYasdArchWp.xz * aSc;
 else if (abs(vYasdArchWn.x) > abs(vYasdArchWn.z)) vYasdArchUv = vec2(vYasdArchWp.z, vYasdArchWp.y) * aSc;
 else vYasdArchUv = vec2(vYasdArchWp.x, vYasdArchWp.y) * aSc;`;

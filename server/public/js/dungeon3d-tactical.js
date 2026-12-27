@@ -610,14 +610,29 @@
             if (Array.isArray(d3d.activeProjectiles)) {
                 for (let i = 0; i < d3d.activeProjectiles.length; i++) {
                     const proj = d3d.activeProjectiles[i];
+                    if (proj && Array.isArray(proj.trailBeeds)) {
+                        for (const tb of proj.trailBeeds) if (tb && tb.mesh && d3d.scene) d3d.scene.remove(tb.mesh);
+                    }
                     if (proj && proj.group && d3d.scene) d3d.scene.remove(proj.group);
                     if (proj && Array.isArray(proj.disposables)) {
                         for (const disp of proj.disposables) {
-                            if (disp && typeof disp.dispose === 'function') disp.dispose();
+                            if (disp && !disp._sharedGeometry && !disp._sharedMaterial && !disp._sharedTexture && typeof disp.dispose === 'function') disp.dispose();
                         }
                     }
                 }
                 d3d.activeProjectiles.length = 0;
+            }
+            if (Array.isArray(d3d._activeCastSignatures)) {
+                for (let i = 0; i < d3d._activeCastSignatures.length; i++) {
+                    const sig = d3d._activeCastSignatures[i];
+                    if (sig && sig.group && d3d.scene) d3d.scene.remove(sig.group);
+                    if (sig && Array.isArray(sig.disposables)) {
+                        for (const disp of sig.disposables) {
+                            if (disp && !disp._sharedGeometry && !disp._sharedMaterial && !disp._sharedTexture && typeof disp.dispose === 'function') disp.dispose();
+                        }
+                    }
+                }
+                d3d._activeCastSignatures.length = 0;
             }
             if (Array.isArray(d3d.particles)) {
                 for (let i = 0; i < d3d.particles.length; i++) {
@@ -1993,12 +2008,14 @@
                     'attribute vec3 color;',
                     'varying float vPortalAlpha;',
                     'varying float vDepth;',
+                    'varying vec3 vWorldPos;',
                     'void main() {',
                     '    vPortalAlpha = color.r;',
                     '    vec4 mvPos = vec4(position, 1.0);',
                     '    #ifdef USE_INSTANCING',
                     '        mvPos = instanceMatrix * mvPos;',
                     '    #endif',
+                    '    vWorldPos = (modelMatrix * mvPos).xyz;',
                     '    vec4 viewPos = modelViewMatrix * mvPos;',
                     '    vDepth = length(viewPos.xyz);',
                     '    gl_Position = projectionMatrix * viewPos;',
@@ -2009,10 +2026,14 @@
                     'uniform float uFogDensity;',
                     'varying float vPortalAlpha;',
                     'varying float vDepth;',
+                    'varying vec3 vWorldPos;',
                     'void main() {',
                     '    if (vPortalAlpha <= 0.004) discard;',
                     '    float f = 1.0 - exp(-uFogDensity * uFogDensity * vDepth * vDepth);',
-                    '    vec3 col = mix(uFogColor * 0.14, uFogColor, clamp(f, 0.0, 1.0));',
+                    '    float grain = 0.5 + 0.5 * (sin(vWorldPos.x * 3.7 + vWorldPos.z * 2.9) * cos(vWorldPos.y * 4.3 + vWorldPos.x * 1.9));',
+                    '    float floorAo = smoothstep(0.0, 0.45, vWorldPos.y);',
+                    '    vec3 gloomBase = vec3(0.030, 0.032, 0.035) * (0.86 + 0.28 * grain) * mix(0.68, 1.0, floorAo);',
+                    '    vec3 col = mix(gloomBase, uFogColor, clamp(f, 0.0, 1.0));',
                     '    gl_FragColor = vec4(col, clamp(vPortalAlpha, 0.0, 1.0));',
                     '}'
                 ].join('\n')
@@ -2355,12 +2376,11 @@
                     '    if (abs(yasdN.y) > 0.8) {',
                     '        baseWorldUv = vWorldPos.xz * 0.45;',
                     '        yasdT = vec3(1.0, 0.0, 0.0); yasdB = vec3(0.0, 0.0, 1.0);',
-                    '    } else if (abs(yasdN.x) > abs(yasdN.z)) {',
-                    '        baseWorldUv = vec2(vWorldPos.z, vWorldPos.y) * 0.45;',
-                    '        yasdT = vec3(0.0, 0.0, 1.0); yasdB = vec3(0.0, 1.0, 0.0);',
                     '    } else {',
-                    '        baseWorldUv = vec2(vWorldPos.x, vWorldPos.y) * 0.45;',
-                    '        yasdT = vec3(1.0, 0.0, 0.0); yasdB = vec3(0.0, 1.0, 0.0);',
+                    '        vec2 hN = normalize(yasdN.xz);',
+                    '        vec2 tXZ = vec2(-hN.y, hN.x);',
+                    '        baseWorldUv = vec2(dot(vWorldPos.xz, tXZ), vWorldPos.y) * 0.45;',
+                    '        yasdT = vec3(tXZ.x, 0.0, tXZ.y); yasdB = vec3(0.0, 1.0, 0.0);',
                     '    }',
                     '#else',
                     '    baseWorldUv = vWorldPos.xz * 0.45;',
@@ -2450,7 +2470,7 @@
                     '#ifdef USE_ROUGHNESSMAP',
                     '    if (uHasArmMap > 0.5) {',
                     '        aoSample = clamp(texelRoughness.r, 0.08, 1.0);',
-                    '        diffuseColor.rgb *= mix(1.0, aoSample, 0.68);',
+                    '        diffuseColor.rgb *= mix(1.0, aoSample, 0.36);',
                     '    }',
                     '#endif',
                     'float yasdMacroField = yasdNoiseMacro * 0.66 + yasdNoiseDetail * 0.34;',
@@ -2610,7 +2630,7 @@
             const rLow = String(d3d.realm || 'angband').toLowerCase();
             const isOutdoors = (typeof d3d._isOutdoorsMode === 'boolean') ? d3d._isOutdoorsMode : (Number(d3d.lastDepth || 0) <= 0);
             const outMoss = rLow === 'brogue' ? 0.36 : (rLow === 'frogcomposband' ? 0.22 : (rLow === 'hengband' ? 0.10 : (rLow === 'silq' ? 0.08 : 0.16)));
-            const outWet = (rLow === 'brogue' || rLow === 'nethack') ? 0.14 : (rLow === 'hengband' ? 0.03 : 0.08);
+            const outWet = (rLow === 'brogue' || rLow === 'nethack') ? 0.08 : 0.0;
             const gp = {
                 isCavern: Boolean(rawGp.isCavern),
                 fixtureArchetype: String(rawGp.fixtureArchetype || 'iron_cresset'),
@@ -2622,7 +2642,7 @@
                 veinColor: (isOutdoors && rLow === 'silq') ? 0x94d8f8 : (rawGp.veinColor !== undefined ? rawGp.veinColor : 0xa68b5b),
                 veinEmissive: rawGp.veinEmissive !== undefined ? rawGp.veinEmissive : 0x000000,
                 roughnessScale: Number.isFinite(rawGp.roughnessScale) ? rawGp.roughnessScale : 1.0,
-                pomScale: isOutdoors ? 0.028 : (Number.isFinite(rawGp.pomScale) ? rawGp.pomScale : 0.028)
+                pomScale: isOutdoors ? 0.015 : (Number.isFinite(rawGp.pomScale) ? Math.min(rawGp.pomScale, 0.018) : 0.015)
             };
             d3d._currentGeoProfile = gp;
             const highGpu = this.isHighGpuTier(d3d);
@@ -2764,29 +2784,29 @@
             if (depth <= 0) {
                 if (r === 'hengband') {
                     const n = ['Eastern Overworld (Mount Fuji Foothills)', 'Eastern Overworld (Bamboo Forest Glade)', 'Eastern Overworld (Jingu Shrine Valley)', 'Eastern Overworld (Ancient Pine Sanctuary)'];
-                    return mk(n[sub], 0x19182c, 0x766e88, 0.24, 0x19182c, 0.0035, 0.92, 0xffe099, 2.2, [0.70, 0.69, 0.72], [0.41, 0.40, 0.39], [0.70, 0.70, 0.75], 0.90, 0.92, { sunLight: true, sunEnergy: 1.12, sunColor: 0xffc88a, fixtureArchetype: 'sengoku_lantern' });
+                    return mk(n[sub], 0x19182c, 0x766e88, 0.18, 0x19182c, 0.0035, 0.92, 0xffe099, 2.2, [0.70, 0.69, 0.72], [0.41, 0.40, 0.39], [0.70, 0.70, 0.75], 0.90, 0.92, { sunLight: true, sunEnergy: 1.68, sunColor: 0xffc88a, fixtureArchetype: 'sengoku_lantern' });
                 }
                 if (r === 'frogcomposband') {
                     const n = ['Wilderness Overworld (Verdant Meadow)', 'Wilderness Overworld (Whispering Woods)', 'Wilderness Overworld (Highland Moors)', 'Wilderness Overworld (Sunlit Dale)'];
-                    return mk(n[sub], 0x111a2e, 0x73849e, 0.24, 0x111a2e, 0.003, 0.92, 0xffe0a6, 2.2, [0.72, 0.70, 0.66], [0.42, 0.41, 0.39], [0.70, 0.70, 0.75], 0.90, 0.90, { sunLight: true, sunEnergy: 1.16, sunColor: 0xffe0a8 });
+                    return mk(n[sub], 0x111a2e, 0x73849e, 0.18, 0x111a2e, 0.003, 0.92, 0xffe0a6, 2.2, [0.72, 0.70, 0.66], [0.42, 0.41, 0.39], [0.70, 0.70, 0.75], 0.90, 0.90, { sunLight: true, sunEnergy: 1.76, sunColor: 0xffe0a8 });
                 }
                 if (r === 'silq') {
-                    return mk('Gates of Thangorodrim (Cold Northern Bastion)', 0x101829, 0x627494, 0.22, 0x101829, 0.0048, 0.94, 0xffc878, 2.3, [0.68, 0.70, 0.76], [0.42, 0.44, 0.48], [0.62, 0.64, 0.70], 0.88, 0.90, { sunLight: true, sunEnergy: 1.08, sunColor: 0xffcca0, fixtureArchetype: 'abyssal_brazier' });
+                    return mk('Gates of Thangorodrim (Cold Northern Bastion)', 0x101829, 0x627494, 0.17, 0x101829, 0.0048, 0.94, 0xffc878, 2.3, [0.68, 0.70, 0.76], [0.42, 0.44, 0.48], [0.62, 0.64, 0.70], 0.88, 0.90, { sunLight: true, sunEnergy: 1.62, sunColor: 0xffcca0, fixtureArchetype: 'abyssal_brazier' });
                 }
                 if (r === 'nethack') {
-                    return mk('Dungeons of Doom Threshold', 0x141a2b, 0x6e7894, 0.24, 0x141a2b, 0.0038, 0.92, 0xffd28a, 2.2, [0.72, 0.70, 0.66], [0.42, 0.41, 0.38], [0.68, 0.68, 0.72], 0.90, 0.90, { sunLight: true, sunEnergy: 1.12, sunColor: 0xffd6a5 });
+                    return mk('Dungeons of Doom Threshold', 0x141a2b, 0x6e7894, 0.18, 0x141a2b, 0.0038, 0.92, 0xffd28a, 2.2, [0.72, 0.70, 0.66], [0.42, 0.41, 0.38], [0.68, 0.68, 0.72], 0.90, 0.90, { sunLight: true, sunEnergy: 1.68, sunColor: 0xffd6a5 });
                 }
                 if (r === 'dcss') {
-                    return mk('Dungeon Approach (Orb Expedition Camp)', 0x12192a, 0x6a7692, 0.24, 0x12192a, 0.0038, 0.92, 0xffcf88, 2.2, [0.71, 0.71, 0.73], [0.42, 0.42, 0.43], [0.68, 0.70, 0.74], 0.90, 0.90, { sunLight: true, sunEnergy: 1.12, sunColor: 0xffd6a5 });
+                    return mk('Dungeon Approach (Orb Expedition Camp)', 0x12192a, 0x6a7692, 0.18, 0x12192a, 0.0038, 0.92, 0xffcf88, 2.2, [0.71, 0.71, 0.73], [0.42, 0.42, 0.43], [0.68, 0.70, 0.74], 0.90, 0.90, { sunLight: true, sunEnergy: 1.68, sunColor: 0xffd6a5 });
                 }
                 if (r === 'brogue') {
-                    return mk('Cavern Mouth (Sunlit Fern Glade)', 0x0e1c26, 0x607e84, 0.24, 0x0e1c26, 0.0042, 0.92, 0x7ef2c8, 2.1, [0.68, 0.74, 0.70], [0.40, 0.46, 0.42], [0.64, 0.70, 0.68], 0.90, 0.90, { sunLight: true, sunEnergy: 1.10, sunColor: 0xffe4b8, fixtureArchetype: 'bio_crystal' });
+                    return mk('Cavern Mouth (Sunlit Fern Glade)', 0x0e1c26, 0x607e84, 0.18, 0x0e1c26, 0.0042, 0.92, 0x7ef2c8, 2.1, [0.68, 0.74, 0.70], [0.40, 0.46, 0.42], [0.64, 0.70, 0.68], 0.90, 0.90, { sunLight: true, sunEnergy: 1.64, sunColor: 0xffe4b8, fixtureArchetype: 'bio_crystal' });
                 }
                 if (r === 'rogue') {
-                    return mk('Citadel of Doom Gatehouse', 0x161926, 0x70748e, 0.23, 0x161926, 0.0040, 0.92, 0xffc470, 2.3, [0.72, 0.68, 0.62], [0.41, 0.40, 0.37], [0.66, 0.64, 0.62], 0.90, 0.90, { sunLight: true, sunEnergy: 1.12, sunColor: 0xffcfa0 });
+                    return mk('Citadel of Doom Gatehouse', 0x161926, 0x70748e, 0.17, 0x161926, 0.0040, 0.92, 0xffc470, 2.3, [0.72, 0.68, 0.62], [0.41, 0.40, 0.37], [0.66, 0.64, 0.62], 0.90, 0.90, { sunLight: true, sunEnergy: 1.68, sunColor: 0xffcfa0 });
                 }
                 if (r === 'ryod') {
-                    return mk('Sovereign Realm Overworld', 0x14192c, 0x6c7896, 0.24, 0x14192c, 0.0036, 0.92, 0xffd894, 2.2, [0.72, 0.71, 0.74], [0.42, 0.41, 0.43], [0.68, 0.68, 0.74], 0.90, 0.90, { sunLight: true, sunEnergy: 1.14, sunColor: 0xffd0a0 });
+                    return mk('Sovereign Realm Overworld', 0x14192c, 0x6c7896, 0.18, 0x14192c, 0.0036, 0.92, 0xffd894, 2.2, [0.72, 0.71, 0.74], [0.42, 0.41, 0.43], [0.68, 0.68, 0.74], 0.90, 0.90, { sunLight: true, sunEnergy: 1.72, sunColor: 0xffd0a0 });
                 }
                 const towns = [
                     { n: 'Town (Hobbiton Shire)', bg: 0x151d2e, amb: 0x6c7898, fog: 0x151d2e, wc: [0.72, 0.69, 0.66], fc: [0.41, 0.39, 0.37] },
@@ -2794,7 +2814,7 @@
                     { n: 'Town (Gondor Outpost)', bg: 0x121b2c, amb: 0x687696, fog: 0x121b2c, wc: [0.74, 0.74, 0.76], fc: [0.42, 0.43, 0.45] },
                     { n: 'Town (Rivendell Sanctuary)', bg: 0x102026, amb: 0x648080, fog: 0x102026, wc: [0.70, 0.74, 0.71], fc: [0.41, 0.43, 0.42] }
                 ][sub];
-                return mk(towns.n, towns.bg, towns.amb, 0.24, towns.fog, 0.0038, 0.92, 0xffdc99, 1.8, towns.wc, towns.fc, [0.70, 0.70, 0.72], 0.92, 0.92, { sunLight: true, sunEnergy: 1.14, sunColor: 0xffdba4 });
+                return mk(towns.n, towns.bg, towns.amb, 0.18, towns.fog, 0.0038, 0.92, 0xffdc99, 1.8, towns.wc, towns.fc, [0.70, 0.70, 0.72], 0.92, 0.92, { sunLight: true, sunEnergy: 1.72, sunColor: 0xffdba4 });
             }
 
             // Subterranean 9-Realm & Multi-Branch Profiles (Moody Chiaroscuro: ambientEnergy 0.16..0.19)
@@ -2991,11 +3011,15 @@
                 ])
             };
 
-            const flameProfile = [[0.00, 0.00], [0.068, 0.03], [0.074, 0.09], [0.046, 0.17], [0.018, 0.24], [0.00, 0.29]];
+            const flameProfile = [[0.00, 0.00], [0.044, 0.014], [0.062, 0.052], [0.058, 0.105], [0.040, 0.165], [0.020, 0.218], [0.006, 0.258], [0.00, 0.278]];
+            const flameCoreProfile = [[0.00, 0.01], [0.030, 0.024], [0.040, 0.062], [0.032, 0.115], [0.016, 0.165], [0.00, 0.20]];
+            const flameWispProfile = [[0.00, 0.00], [0.026, 0.018], [0.034, 0.055], [0.024, 0.112], [0.010, 0.162], [0.00, 0.195]];
             const flameGeos = {
                 iron_cresset: createMergedBoxGeometry([
-                    { type: 'lathe', points: flameProfile, segments: 12, pos: [0, 0.10, 0.20], color: [1.0, 0.72, 0.24] },
-                    { type: 'cone', radius: 0.042, height: 0.18, segments: 10, pos: [0, 0.18, 0.20], color: [1.0, 0.94, 0.76] }
+                    { type: 'lathe', points: flameProfile, segments: 14, pos: [0, 0.10, 0.215], color: [1.0, 0.62, 0.16] },
+                    { type: 'lathe', points: flameCoreProfile, segments: 12, pos: [0, 0.105, 0.215], color: [1.0, 0.92, 0.56] },
+                    { type: 'lathe', points: flameWispProfile, segments: 10, rotZ: 0.14, pos: [-0.015, 0.115, 0.212], color: [1.0, 0.46, 0.09] },
+                    { type: 'lathe', points: flameWispProfile, segments: 10, rotZ: -0.16, pos: [0.016, 0.112, 0.218], color: [1.0, 0.54, 0.11] }
                 ]),
                 sengoku_lantern: createMergedBoxGeometry([
                     { type: 'cylinder', rTop: 0.054, rBottom: 0.054, height: 0.17, segments: 12, pos: [0, 0.00, 0.20], color: [1.0, 0.82, 0.44] },
@@ -3008,11 +3032,11 @@
                 ]),
                 sanctuary_brass: createMergedBoxGeometry([
                     { type: 'lathe', points: flameProfile, segments: 14, pos: [0, 0.105, 0.20], color: [1.0, 0.82, 0.34] },
-                    { type: 'cone', radius: 0.038, height: 0.17, segments: 10, pos: [0, 0.18, 0.20], color: [1.0, 0.96, 0.82] }
+                    { type: 'lathe', points: flameCoreProfile, segments: 12, pos: [0, 0.11, 0.20], color: [1.0, 0.96, 0.82] }
                 ]),
                 abyssal_brazier: createMergedBoxGeometry([
-                    { type: 'lathe', points: flameProfile, segments: 12, scale: [1.18, 1.15, 1.18], pos: [0, 0.10, 0.21], color: [1.0, 0.46, 0.18] },
-                    { type: 'cone', radius: 0.048, height: 0.21, segments: 10, pos: [0, 0.19, 0.21], color: [1.0, 0.86, 0.58] }
+                    { type: 'lathe', points: flameProfile, segments: 14, scale: [1.18, 1.15, 1.18], pos: [0, 0.10, 0.21], color: [1.0, 0.46, 0.18] },
+                    { type: 'lathe', points: flameCoreProfile, segments: 12, scale: [1.12, 1.10, 1.12], pos: [0, 0.11, 0.21], color: [1.0, 0.86, 0.58] }
                 ])
             };
 
@@ -3021,27 +3045,30 @@
             d3d._activeFixtureArchetype = 'iron_cresset';
 
             if (d3d.wallTorchMaterial) {
-                d3d.wallTorchMaterial.roughness = 0.42;
-                d3d.wallTorchMaterial.metalness = 0.82;
+                d3d.wallTorchMaterial.normalMap = null;
+                d3d.wallTorchMaterial.roughness = 0.58;
+                d3d.wallTorchMaterial.metalness = 0.62;
                 d3d.wallTorchMaterial.vertexColors = true;
             }
 
-            // ACES-calibrated procedural GLSL flame & bioluminescence ShaderMaterial (zero chalky white clipping!)
+            // ACES-calibrated procedural GLSL blackbody fire & bioluminescence ShaderMaterial
             d3d.wallTorchFlameMaterial = new THREE.ShaderMaterial({
                 uniforms: {
                     uTime: { value: 0.0 },
                     uBioMode: { value: 0.0 },
-                    uColorCore: { value: new THREE.Color(1.28, 0.96, 0.48) },
-                    uColorMid: { value: new THREE.Color(1.08, 0.46, 0.10) },
-                    uColorTip: { value: new THREE.Color(0.52, 0.10, 0.02) },
-                    uFogColor: { value: new THREE.Color(0x080a0f) },
-                    uFogDensity: { value: 0.024 }
+                    uColorCore: { value: new THREE.Color(1.18, 0.94, 0.42) },
+                    uColorMid: { value: new THREE.Color(1.05, 0.38, 0.03) },
+                    uColorTip: { value: new THREE.Color(0.64, 0.09, 0.01) },
+                    uFogColor: { value: new THREE.Color(0x06080d) },
+                    uFogDensity: { value: 0.016 }
                 },
                 vertexShader: [
                     'varying vec3 vLocalPos;',
                     'varying vec3 vInstTint;',
                     'varying float vPhase;',
                     'varying float vFogDepth;',
+                    'varying vec3 vViewNormal;',
+                    'varying vec3 vViewDir;',
                     'uniform float uTime;',
                     'uniform float uBioMode;',
                     'void main() {',
@@ -3056,22 +3083,26 @@
                     '        instCol *= instanceColor;',
                     '    #endif',
                     '    if (uBioMode < 0.25) {',
-                    '        float swayX = sin(uTime * 6.4 + phase + hNorm * 4.2) * 0.018 * hNorm * hNorm;',
-                    '        float swayZ = cos(uTime * 5.1 + phase * 1.3 + hNorm * 3.6) * 0.014 * hNorm * hNorm;',
-                    '        float stretch = 1.0 + sin(uTime * 8.3 + phase * 0.7) * 0.07 * hNorm;',
+                    '        float swayX = (sin(uTime * 7.2 + phase + hNorm * 5.0) + 0.45 * sin(uTime * 13.1 + phase * 1.7)) * 0.022 * hNorm * hNorm;',
+                    '        float swayZ = cos(uTime * 5.9 + phase * 1.3 + hNorm * 4.2) * 0.016 * hNorm * hNorm;',
+                    '        float stretch = 1.0 + sin(uTime * 9.1 + phase * 0.7) * 0.10 * hNorm;',
                     '        p.x += swayX;',
                     '        p.z += swayZ;',
                     '        p.y = (p.y - 0.10) * stretch + 0.10;',
                     '    }',
                     '    vec4 mvPos = vec4(p, 1.0);',
+                    '    vec3 nrm = normal;',
                     '    #ifdef USE_INSTANCING',
                     '        mvPos = instanceMatrix * mvPos;',
+                    '        nrm = mat3(instanceMatrix) * nrm;',
                     '    #endif',
                     '    mvPos = modelViewMatrix * mvPos;',
                     '    vLocalPos = p;',
                     '    vInstTint = instCol;',
                     '    vPhase = phase;',
                     '    vFogDepth = -mvPos.z;',
+                    '    vViewNormal = normalize(normalMatrix * nrm);',
+                    '    vViewDir = normalize(-mvPos.xyz);',
                     '    gl_Position = projectionMatrix * mvPos;',
                     '}'
                 ].join('\n'),
@@ -3080,6 +3111,8 @@
                     'varying vec3 vInstTint;',
                     'varying float vPhase;',
                     'varying float vFogDepth;',
+                    'varying vec3 vViewNormal;',
+                    'varying vec3 vViewDir;',
                     'uniform float uTime;',
                     'uniform float uBioMode;',
                     'uniform vec3 uColorCore;',
@@ -3088,11 +3121,12 @@
                     'uniform vec3 uFogColor;',
                     'uniform float uFogDensity;',
                     'void main() {',
-                    '    float h = clamp((vLocalPos.y + 0.08) / 0.32, 0.0, 1.0);',
-                    '    float rad = clamp(length(vLocalPos.xz - vec2(0.0, 0.19)) / 0.085, 0.0, 1.0);',
-                    '    float n1 = sin(vLocalPos.y * 26.0 - uTime * 7.8 + vPhase + vLocalPos.x * 18.0);',
-                    '    float n2 = cos(vLocalPos.y * 41.0 - uTime * 11.4 - vPhase * 1.4 + vLocalPos.z * 21.0);',
-                    '    float turb = 0.5 + 0.5 * (n1 * 0.62 + n2 * 0.38);',
+                    '    float h = clamp((vLocalPos.y - 0.08) / 0.28, 0.0, 1.0);',
+                    '    float rad = clamp(length(vLocalPos.xz - vec2(0.0, 0.215)) / 0.075, 0.0, 1.0);',
+                    '    float n1 = sin(vLocalPos.y * 28.0 - uTime * 8.4 + vPhase + vLocalPos.x * 20.0);',
+                    '    float n2 = cos(vLocalPos.y * 44.0 - uTime * 12.6 - vPhase * 1.4 + vLocalPos.z * 23.0);',
+                    '    float n3 = sin((vLocalPos.x + vLocalPos.z) * 32.0 - uTime * 15.2 + vPhase * 2.1);',
+                    '    float turb = 0.5 + 0.5 * (n1 * 0.48 + n2 * 0.34 + n3 * 0.18);',
                     '    vec3 col;',
                     '    float alpha;',
                     '    if (uBioMode > 0.75) {',
@@ -3105,19 +3139,23 @@
                     '        col = mix(uColorTip, uColorCore, clamp(1.0 - abs(vLocalPos.y) * 5.2, 0.15, 1.0)) * flicker;',
                     '        alpha = 0.93;',
                     '    } else {',
-                    '        float grad = clamp(1.0 - h * 0.88 - rad * 0.32 + (turb - 0.5) * 0.28, 0.0, 1.0);',
-                    '        col = grad > 0.52 ? mix(uColorMid, uColorCore, (grad - 0.52) / 0.48) : mix(uColorTip, uColorMid, grad / 0.52);',
-                    '        alpha = clamp((1.0 - h * 0.55) * (0.78 + 0.22 * turb), 0.22, 0.95);',
+                    '        float ndv = abs(dot(normalize(vViewNormal), normalize(vViewDir)));',
+                    '        float edgeFade = pow(clamp(ndv, 0.0, 1.0), 1.25);',
+                    '        float vMask = smoothstep(0.0, 0.12, h) * pow(clamp(1.0 - h, 0.0, 1.0), 0.72);',
+                    '        float grad = clamp(1.0 - h * 0.95 - rad * 0.42 + (turb - 0.5) * 0.36, 0.0, 1.0);',
+                    '        col = grad > 0.58 ? mix(uColorMid, uColorCore, (grad - 0.58) / 0.42) : mix(uColorTip, uColorMid, grad / 0.58);',
+                    '        alpha = clamp(edgeFade * vMask * (0.78 + 0.34 * turb), 0.0, 0.96);',
                     '    }',
                     '    float fowScale = clamp(max(vInstTint.r, max(vInstTint.g, vInstTint.b)), 0.0, 1.0);',
                     '    col *= mix(0.28, 1.0, fowScale);',
                     '    float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);',
                     '    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));',
-                    '    gl_FragColor = vec4(col, alpha * mix(0.45, 1.0, fowScale));',
+                    '    gl_FragColor = vec4(col, alpha * mix(0.42, 1.0, fowScale));',
                     '}'
                 ].join('\n'),
                 transparent: true,
                 depthWrite: false,
+                blending: THREE.NormalBlending,
                 side: THREE.DoubleSide,
                 vertexColors: true
             });
@@ -3169,19 +3207,19 @@
                     u.uColorTip.value.setRGB(0.54, 0.24, 0.08);
                 } else if (key === 'sanctuary_brass') {
                     u.uBioMode.value = 0.0;
-                    u.uColorCore.value.setRGB(1.30, 1.04, 0.56);
-                    u.uColorMid.value.setRGB(1.06, 0.62, 0.16);
-                    u.uColorTip.value.setRGB(0.56, 0.20, 0.04);
+                    u.uColorCore.value.setRGB(1.22, 1.00, 0.48);
+                    u.uColorMid.value.setRGB(1.06, 0.48, 0.06);
+                    u.uColorTip.value.setRGB(0.66, 0.14, 0.02);
                 } else if (key === 'abyssal_brazier') {
                     u.uBioMode.value = 0.0;
-                    u.uColorCore.value.setRGB(1.32, 0.78, 0.32);
-                    u.uColorMid.value.setRGB(1.14, 0.28, 0.08);
-                    u.uColorTip.value.setRGB(0.58, 0.06, 0.14);
+                    u.uColorCore.value.setRGB(1.18, 0.68, 0.24);
+                    u.uColorMid.value.setRGB(1.04, 0.20, 0.04);
+                    u.uColorTip.value.setRGB(0.58, 0.04, 0.08);
                 } else {
                     u.uBioMode.value = 0.0;
-                    u.uColorCore.value.setRGB(1.28, 0.96, 0.48);
-                    u.uColorMid.value.setRGB(1.08, 0.46, 0.10);
-                    u.uColorTip.value.setRGB(0.52, 0.10, 0.02);
+                    u.uColorCore.value.setRGB(1.18, 0.94, 0.42);
+                    u.uColorMid.value.setRGB(1.05, 0.38, 0.03);
+                    u.uColorTip.value.setRGB(0.64, 0.09, 0.01);
                 }
             }
         },
@@ -3323,14 +3361,14 @@
             tc.setHex(torchHex);
 
             if (lighting === 2) {
-                // Subterranean Chiaroscuro: cool shadowy stone baseline (~0.36) sculpted by warm inverse-square sconce pools
-                const baseShadow = (biome && biome.suppressFixtures) ? 0.56 : 0.36;
-                targetColor.r *= baseShadow * 0.94;
-                targetColor.g *= baseShadow * 0.98;
-                targetColor.b *= baseShadow * 1.08;
+                // Smooth subterranean chiaroscuro: avoid 2.8x discrete tile-step cliffs
+                const baseShadow = (biome && biome.suppressFixtures) ? 0.72 : 0.64;
+                targetColor.r *= baseShadow * 0.97;
+                targetColor.g *= baseShadow * 0.99;
+                targetColor.b *= baseShadow * 1.03;
 
                 if ((surfaceKind === 'floor' || surfaceKind === 'ceiling') && adjWalls > 0) {
-                    targetColor.multiplyScalar(1.0 - Math.min(4, adjWalls) * 0.068);
+                    targetColor.multiplyScalar(1.0 - Math.min(4, adjWalls) * 0.020);
                 }
 
                 const sconces = d3d._activeWallSconces;
@@ -3343,19 +3381,23 @@
                         const dSq = dx * dx + dy * dy;
                         if (dSq < 42.25) {
                             const falloff = 1.0 - dSq / 42.25;
-                            poolEnergy += (0.76 / (1.0 + 0.26 * dSq)) * falloff * falloff;
+                            poolEnergy += (0.42 / (1.0 + 0.28 * dSq)) * falloff * falloff;
                         }
                     }
                     if (poolEnergy > 0.001) {
-                        const boost = Math.min(0.76, poolEnergy);
-                        targetColor.r = Math.min(1.04, targetColor.r + boost * (0.42 + 0.58 * tc.r));
-                        targetColor.g = Math.min(1.02, targetColor.g + boost * (0.40 + 0.56 * tc.g));
-                        targetColor.b = Math.min(1.00, targetColor.b + boost * (0.36 + 0.52 * tc.b));
+                        const boost = Math.min(0.32, poolEnergy);
+                        targetColor.r = Math.min(1.02, targetColor.r + boost * (0.42 + 0.58 * tc.r));
+                        targetColor.g = Math.min(1.00, targetColor.g + boost * (0.40 + 0.56 * tc.g));
+                        targetColor.b = Math.min(0.98, targetColor.b + boost * (0.36 + 0.52 * tc.b));
                     }
                 }
-            } else if (inView && lighting === 1 && d3d.vertexLighter && d3d.renderBudget && !d3d.renderBudget.enableFillLight) {
-                const lit = d3d.vertexLighter.computeTileColor(x, y, 2, d3d.playerGridX || 0, d3d.playerGridY || 0, null, targetColor);
-                targetColor.setRGB(lit.r, lit.g, lit.b);
+            } else {
+                if (inView && lighting === 1 && d3d.vertexLighter && d3d.renderBudget && !d3d.renderBudget.enableFillLight) {
+                    const lit = d3d.vertexLighter.computeTileColor(x, y, 2, d3d.playerGridX || 0, d3d.playerGridY || 0, null, targetColor);
+                    targetColor.setRGB(lit.r, lit.g, lit.b);
+                }
+                const smoothDrop = 0.72 + 0.28 * Math.exp(-pDist * pDist * 0.05);
+                targetColor.multiplyScalar(smoothDrop);
             }
 
             const torchSpan = (d3d.torchRadius || 3) + 1.5;

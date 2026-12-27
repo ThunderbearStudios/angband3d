@@ -490,9 +490,9 @@ class Dungeon3D {
         this._scratchTreeTrunkColor = new THREE.Color();
         this._scratchTrunkBaseColor = new THREE.Color();
         this._sunlightFloorColor = new THREE.Color(1.30, 1.25, 0.90);
-        this._tintDark = new THREE.Color(0.24, 0.26, 0.32);
+        this._tintDark = new THREE.Color(0.56, 0.58, 0.63);
         this._tintMemLit = new THREE.Color(0.55, 0.58, 0.65);
-        this._tintMemDark = new THREE.Color(0.22, 0.24, 0.30);
+        this._tintMemDark = new THREE.Color(0.42, 0.44, 0.50);
 
         this.animate = this.animate.bind(this);
         if (!this._deferGpuInit) {
@@ -599,18 +599,17 @@ class Dungeon3D {
         if (typeof this.recycleHitSparks === 'function') {
             this.recycleHitSparks();
         }
-        if (Array.isArray(this.activeProjectiles) && this.activeProjectiles.length > 0) {
-            for (let i = 0; i < this.activeProjectiles.length; i++) {
-                const proj = this.activeProjectiles[i];
-                if (proj && proj.group && this.scene) this.scene.remove(proj.group);
-                if (proj && Array.isArray(proj.disposables)) {
-                    for (const d of proj.disposables) {
-                        if (d && !d._sharedGeometry && !d._sharedMaterial && !d._sharedTexture && typeof d.dispose === 'function') d.dispose();
-                    }
-                }
+        const clearVfxList = (arr) => {
+            if (!Array.isArray(arr) || !arr.length) return;
+            for (const x of arr) {
+                if (x && Array.isArray(x.trailBeeds)) for (const tb of x.trailBeeds) if (tb && tb.mesh && this.scene) this.scene.remove(tb.mesh);
+                if (x && x.group && this.scene) this.scene.remove(x.group);
+                if (x && Array.isArray(x.disposables)) for (const d of x.disposables) if (d && !d._sharedGeometry && !d._sharedMaterial && !d._sharedTexture && typeof d.dispose === 'function') d.dispose();
             }
-            this.activeProjectiles.length = 0;
-        }
+            arr.length = 0;
+        };
+        clearVfxList(this.activeProjectiles);
+        clearVfxList(this._activeCastSignatures);
         if (this.vfxFlashLight) this.vfxFlashLight.intensity = 0;
         if (this._vfxFlashState) this._vfxFlashState.active = false;
         if (Array.isArray(this.floatingTexts) && this.floatingTexts.length > 0) {
@@ -957,7 +956,7 @@ class Dungeon3D {
             this.torchSpotLight.position.set(-0.52, 0.36, -0.14);
             this.torchSpotLight.target.position.set(0.35, -0.45, -8.5);
             this.torchSpotLight.castShadow = true;
-            this.torchSpotLight.shadow.mapSize.set(1024, 1024);
+            this.torchSpotLight.shadow.mapSize.set(512, 512);
             this.torchSpotLight.shadow.bias = -0.0005;
             this.torchSpotLight.shadow.normalBias = 0.03;
             this.torchSpotLight.shadow.camera.near = 0.35;
@@ -1074,22 +1073,22 @@ class Dungeon3D {
 
         syncMatSlots(this.wallMaterial, texSet.wallTex, texSet.wallNormal, texSet.wallRoughness);
         this.wallMaterial.roughness = theme.wallRoughness || 0.82;
-        this.wallMaterial.normalScale.set(1.65, 1.65);
+        this.wallMaterial.normalScale.set(1.05, 1.05);
 
         syncMatSlots(this.floorMaterial, texSet.floorTex, texSet.floorNormal, texSet.floorRoughness);
         this.floorMaterial.roughness = theme.floorRoughness || 0.74;
-        this.floorMaterial.normalScale.set(1.50, 1.50);
+        this.floorMaterial.normalScale.set(0.95, 0.95);
 
         syncMatSlots(this.permWallMaterial, texSet.permWallTex, texSet.permWallNormal, texSet.permWallRoughness);
-        this.permWallMaterial.normalScale.set(1.65, 1.65);
+        this.permWallMaterial.normalScale.set(1.05, 1.05);
 
         syncMatSlots(this.ceilingMaterial, texSet.ceilingTex, texSet.ceilingNormal || this.wallNormal, texSet.ceilingRoughness);
         if (this.ceilingMaterial.normalScale) {
-            this.ceilingMaterial.normalScale.set(1.35, 1.35);
+            this.ceilingMaterial.normalScale.set(0.85, 0.85);
         }
 
         syncMatSlots(this.stairsMaterial, texSet.wallTex, texSet.wallNormal, texSet.wallRoughness);
-        this.stairsMaterial.normalScale.set(1.65, 1.65);
+        this.stairsMaterial.normalScale.set(1.05, 1.05);
 
         if (this.mountainMaterial && !this._hasPolyHavenMountainTex) {
             syncMatSlots(this.mountainMaterial, texSet.permWallTex, texSet.permWallNormal, texSet.permWallRoughness);
@@ -1464,15 +1463,17 @@ class Dungeon3D {
         this.runeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.scene.add(this.runeMesh);
 
-        // 6g. Locked / Jammed Door Crossbars (yellow brass 'locked' vs red iron 'jammed')
+        // 6g. Locked / Jammed Door Hardware (compact latch escutcheon + padlock)
         const doorLockGeo = createMergedBoxGeometry([
-            { pos: [0, 1.18, 0], size: [1.36, 0.14, 0.22], color: [0.95, 0.95, 0.95] },
-            { pos: [0.44, 1.16, 0], size: [0.18, 0.28, 0.26], color: [1.0, 1.0, 1.0] }
+            { pos: [0.44, 1.14, 0.08], size: [0.16, 0.22, 0.04], color: [0.76, 0.76, 0.78] },
+            { pos: [0.44, 1.08, 0.11], size: [0.12, 0.14, 0.05], color: [0.92, 0.92, 0.94] },
+            { pos: [0.44, 1.14, -0.08], size: [0.16, 0.22, 0.04], color: [0.76, 0.76, 0.78] },
+            { pos: [0.44, 1.08, -0.11], size: [0.12, 0.14, 0.05], color: [0.92, 0.92, 0.94] }
         ]);
         this.doorLockMaterial = new THREE.MeshStandardMaterial({
             color: 0xffffff,
-            roughness: 0.28,
-            metalness: 0.82,
+            roughness: 0.54,
+            metalness: 0.62,
             vertexColors: true
         });
         this.doorLockMesh = new THREE.InstancedMesh(doorLockGeo, this.doorLockMaterial, 128);
@@ -1643,9 +1644,9 @@ class Dungeon3D {
 
         // Closed Dungeon Door (feat 2)
         if (this.doorMaterial) {
-            this.doorMaterial.roughness = 0.94;
-            this.doorMaterial.metalness = 0.02;
-            this.doorMaterial.envMapIntensity = 0.22;
+            this.doorMaterial.roughness = 0.86;
+            this.doorMaterial.metalness = 0.04;
+            this.doorMaterial.envMapIntensity = 0.26;
             this.doorMaterial.vertexColors = true;
         }
         this.doorMesh = new THREE.InstancedMesh(doorClosedGeo, this.doorMaterial, 512);
@@ -1972,10 +1973,9 @@ class Dungeon3D {
         ]);
         this.wallTorchMaterial = new THREE.MeshStandardMaterial({
             color: 0xffffff,
-            normalMap: this.wallNormal,
-            normalScale: new THREE.Vector2(0.55, 0.55),
-            roughness: 0.52,
-            metalness: 0.68,
+            normalMap: null,
+            roughness: 0.58,
+            metalness: 0.62,
             vertexColors: true
         });
         this.wallTorchMesh = new THREE.InstancedMesh(wallTorchGeo, this.wallTorchMaterial, 128);
@@ -2567,7 +2567,7 @@ class Dungeon3D {
 
         // Dedicated Celestial Sky Dome: Deep gradient, Milky Way dust lanes, aurora ribbons, crescent moon
         // Camera-invariant view-rotation projection + xyww + LessEqualDepth guarantees zero far-plane wedge
-        const skyDomeGeo = new THREE.SphereGeometry(2.0, 40, 24);
+        const skyDomeGeo = new THREE.SphereGeometry(2.0, 24, 16);
         const skyCompat = (typeof window !== 'undefined' && window.Dungeon3DCompat) || null;
         this.skyDomeMaterial = new THREE.ShaderMaterial({
             side: THREE.BackSide,
@@ -2732,7 +2732,7 @@ class Dungeon3D {
                         skyDay = mix(uDayHorizonColor, uDayZenithColor, pow(elev, 0.44));
                         skyDay += vec3(1.0, 0.84, 0.60) * mieGlow * smoothstep(0.0, 0.45, elev + 0.12);
                         float horizonMist = pow(max(0.0, 1.0 - elev), 3.6);
-                        skyDay = mix(skyDay, uDayHorizonColor * 1.08 + vec3(0.06, 0.06, 0.04), horizonMist * 0.36);
+                        skyDay = mix(skyDay, uDayHorizonColor * 1.02 + vec3(1.0, 0.88, 0.70) * (sunDot * 0.08), horizonMist * 0.30);
                         if (elev > 0.04 && elev < 0.96) {
                             float dElev = max(elev, 0.035);
                             vec2 cDir = vec2(d.x / (0.28 + dElev), d.z / (0.28 + dElev));
@@ -2762,7 +2762,7 @@ class Dungeon3D {
                     vec3 horizCol = mix(uHorizonColor, uDayHorizonColor, clamp(uDayFactor, 0.0, 1.0));
                     vec3 peakBaseDay = mix(uDayZenithColor * 0.42, horizCol * 0.54, 0.34);
                     vec3 peakBaseCol = mix(uHorizonColor * 0.46, peakBaseDay, clamp(uDayFactor, 0.0, 1.0));
-                    if (d.y > -0.18 && d.y < 0.38) {
+                    if (d.y > -0.18 && d.y < 0.34) {
                         float az = atan(d.z, d.x);
                         vec2 horiz2 = normalize(vec2(d.x, d.z) + vec2(1e-4, 0.0));
                         float ridgeFar = 0.132 + 0.078 * skyRidgeFbm(horiz2 * 2.8 + vec2(1.1, 2.4));
@@ -3902,7 +3902,7 @@ class Dungeon3D {
                     ? [tier1AllIds.wallPhId, tier1AllIds.floorPhId, tier1AllIds.permPhId, tier1AllIds.ceilPhId].filter(Boolean)
                     : tier1AllIds
             );
-            if (mapHasDoors && tier1AllIds.includes('bark_willow_02')) coreSet.add('bark_willow_02');
+            if (mapHasDoors && tier1AllIds.includes('weathered_brown_planks')) coreSet.add('weathered_brown_planks');
             if (mapHasQuartz && tier1AllIds.includes('marble_cliff_01')) coreSet.add('marble_cliff_01');
             if (mapHasMagma && tier1AllIds.includes('marble_cliff_02')) coreSet.add('marble_cliff_02');
             const tier1Ids = Array.from(coreSet);
@@ -4639,6 +4639,7 @@ class Dungeon3D {
             this.spawnFloatingText('TRAP!', ep.endPos, '#ff4444', 1.25);
             if (this.audio && typeof this.audio.playTrapTrigger === 'function') this.audio.playTrapTrigger();
         } else if (lower.includes('teleport') || lower.includes('phase door') || lower.includes('space distortion') || lower.includes('disappears!')) {
+            if (typeof this.spawnProjectileOrSpellVfx === 'function') this.spawnProjectileOrSpellVfx('teleport', ep.endPos, ep.endPos, 0xcc66ff);
             this.spawnFloatingText('WARP', ep.endPos, '#cc66ff', 1.20);
             if (this.audio && typeof this.audio.playTeleport === 'function') this.audio.playTeleport();
         } else if (lower.includes('poisoned') || lower.includes('feel very sick') || lower.includes('poison burns')) {
@@ -5014,7 +5015,7 @@ class Dungeon3D {
                 const cx = Math.floor(x / 4);
                 const cy = Math.floor(y / 4);
                 const cluster = (((cx * 374761393) ^ (cy * 668265263) ^ (this.currentLevelSeed || 0)) >>> 0) & 0xff;
-                const cScale = surfaceKind === 'ceiling' ? 0.35 : 1.0;
+                const cScale = surfaceKind === 'ceiling' ? 0.12 : 0.35;
 
                 if (cluster < 42) {
                     if (depth <= 4) {
@@ -5053,8 +5054,8 @@ class Dungeon3D {
                     }
                 }
 
-                if (surfaceKind !== 'ceiling') {
-                    lum += isRoom ? 0.025 : -0.020;
+                if (surfaceKind === 'wall') {
+                    lum += isRoom ? 0.012 : -0.010;
                 }
             }
 
@@ -5330,7 +5331,7 @@ class Dungeon3D {
                     const ch = gStr.charCodeAt(i);
                     const hashSpecial = (fc === 0)
                         ? (ch === 35 || ch === 46 || ch === 44 || ch === 39 || ch === 43 || ch === 58 || ch === 59 || ch === 95 || ch === 123 || ch === 94 || ch === 60 || ch === 62 || ch === 126 || ch === 37 || (ch >= 48 && ch <= 57))
-                        : (ch === 94 || ch === 59 || ch === 95 || ch === 123 || ch === 58 || ch === 60 || ch === 62 || (ch === 48 && this.realm === 'silq') || ((ch === 43 || ch === 39) && fc >= 2 && fc <= 4) || ((ch >= 49 && ch <= 57) && ((fc >= 7 && fc <= 14) || (fc >= 32 && fc <= 40))));
+                        : (ch === 94 || ch === 59 || ch === 95 || ch === 123 || ch === 58 || (ch === 48 && this.realm === 'silq') || ((ch === 43 || ch === 39) && fc >= 2 && fc <= 4));
                     if (hashSpecial) h = Math.imul(h ^ ((ch << 8) | (i & 255)), 16777619) >>> 0;
                 }
             }
@@ -6386,7 +6387,6 @@ class Dungeon3D {
                         this.dummy.scale.set(mScaleX, mScaleY, mScaleZ);
                         this.dummy.updateMatrix();
                         const mountainShade = this.computeTileShade(this._scratchMountainColor, this.getBaseColour(30, biome), inView, outdoors, lighting, x, y, isRoom, depth);
-                        if (this._hasPolyHavenMountainTex && outdoors) mountainShade.multiplyScalar(0.68);
                         this.mountainMesh.setMatrixAt(mountainCount, this.dummy.matrix);
                         setCol(this.mountainMesh, mountainCount, mountainShade);
                         mountainCount++;
@@ -6655,7 +6655,7 @@ class Dungeon3D {
                         if (dState === 'locked' || dState === 'jammed') {
                             this.doorLockMesh.setMatrixAt(doorLockCount, this.dummy.matrix);
                             const lockCol = this._scratchLockCol || (this._scratchLockCol = new THREE.Color());
-                            lockCol.setHex(dState === 'jammed' ? 0xdc2626 : 0xfbbf24);
+                            lockCol.setHex(dState === 'jammed' ? 0x9c3228 : 0x9c7b3c);
                             if (!outdoors) lockCol.multiplyScalar(inView ? 0.95 : 0.45);
                             setCol(this.doorLockMesh, doorLockCount, lockCol);
                             doorLockCount++;
@@ -6873,7 +6873,7 @@ class Dungeon3D {
                             if (this.fountainWaterMesh) {
                                 this.fountainWaterMesh.setMatrixAt(fountainCount, this.dummy.matrix);
                                 this.fountainWaterMesh.setColorAt(fountainCount, pureWhite);
-                                if (distSq <= 576) hasNearbyLiquid = true;
+                                if (distSq <= 256) hasNearbyLiquid = true;
                             }
                             fountainCount++;
                         }
@@ -7208,7 +7208,7 @@ class Dungeon3D {
                         this.waterMesh.setMatrixAt(waterCount, this.dummy.matrix);
                         setCol(this.waterMesh, waterCount, waterShade);
                         waterCount++;
-                        if (distSq <= 576) hasNearbyLiquid = true;
+                        if (distSq <= 256) hasNearbyLiquid = true;
                     }
                     emitIndoorCeiling(tileCeilH);
                     continue;
@@ -7225,7 +7225,7 @@ class Dungeon3D {
                         this.deepWaterMesh.setMatrixAt(deepWaterCount, this.dummy.matrix);
                         setCol(this.deepWaterMesh, deepWaterCount, deepWaterShade);
                         deepWaterCount++;
-                        if (distSq <= 576) hasNearbyLiquid = true;
+                        if (distSq <= 256) hasNearbyLiquid = true;
                     }
                     emitIndoorCeiling(tileCeilH);
                     continue;
@@ -7255,7 +7255,7 @@ class Dungeon3D {
                     this.dummy.updateMatrix();
                     if (inView && feat !== 83 && lavaCount < 512) {
                         this.lavaMesh.setMatrixAt(lavaCount++, this.dummy.matrix);
-                        if (distSq <= 576) hasNearbyLiquid = true;
+                        if (distSq <= 256) hasNearbyLiquid = true;
                     } else if (lavaCooledCount < 512) {
                         this.lavaCooledMesh.setMatrixAt(lavaCooledCount++, this.dummy.matrix);
                     }
@@ -7399,7 +7399,7 @@ class Dungeon3D {
             for (let si = 0; si < this._activeWallSconces.length && wallTorchCount < 128; si++) {
                 const sc = this._activeWallSconces[si];
                 tileIdx = sc.tileIdx;
-                sconceShade.copy(biome.wallColor);
+                sconceShade.setRGB(0.90, 0.88, 0.85);
                 this.dummy.position.set(sc.mountX, 1.82, sc.mountZ);
                 this.dummy.rotation.set(0, sc.yaw, 0);
                 this.dummy.scale.set(1, 1, 1);
@@ -7599,11 +7599,13 @@ class Dungeon3D {
                     window.Dungeon3DAtmosphere.syncSconceHalos(this, this._townLanternSconces, true);
                 }
                 if (window.Dungeon3DLights && typeof window.Dungeon3DLights.syncFromScene === 'function') {
-                    window.Dungeon3DLights.syncFromScene(this, frame.player, this._townLanternSconces, this._sceneExtraLights);
+                    window.Dungeon3DLights.syncFromScene(this, frame.player, this._isDaylightOutdoors ? [] : this._townLanternSconces, this._sceneExtraLights);
                 }
             }
         }
-        if (window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.syncAmbientEcology === 'function') {
+        const ecoSigNow = `${this.realm}|${depth}|${this.levelSeed || 0}|${outdoors ? 1 : 0}|${w}x${h}|${Math.floor(px / 4)},${Math.floor(py / 4)}|${Math.floor(floorCount / 12)}`;
+        if (this._lastEcoSig !== ecoSigNow && window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.syncAmbientEcology === 'function') {
+            this._lastEcoSig = ecoSigNow;
             window.Dungeon3DAtmosphere.syncAmbientEcology(this, map, w, h, frame, outdoors);
         }
         this.updateTerrainLabels(map, w, h, depth, px, py);
@@ -8010,6 +8012,10 @@ class Dungeon3D {
                 this.destroyEntity(entity);
             }
             this.monsters.clear();
+        }
+        if (this._parkedMonsters) {
+            for (const pk of this._parkedMonsters.values()) { if (pk && pk.entity) this.destroyEntity(pk.entity); }
+            this._parkedMonsters.clear();
         }
         if (this.items) {
             for (const entity of this.items.values()) {
@@ -9407,19 +9413,23 @@ class Dungeon3D {
                                 }
                                 if (c.material) {
                                     const mats = Array.isArray(c.material) ? c.material : [c.material];
+                                    const isPackedCharOrMonster = /\/models\/(?:characters|monsters)\//i.test(String(targetUrl || ''));
+                                    const maxAniso = (this.renderer && this.renderer.capabilities && typeof this.renderer.capabilities.getMaxAnisotropy === 'function')
+                                        ? this.renderer.capabilities.getMaxAnisotropy() : 1;
+                                    const targetAniso = Math.max(1, Math.min((this.renderBudget && this.renderBudget.anisotropy) || 2, maxAniso));
                                     for (const m of mats) {
                                         if (m) {
                                             m._sharedMaterial = true;
-                                            if (m.map) {
-                                                m.map._sharedTexture = true;
-                                                if (!m.map.isCompressedTexture) {
-                                                    if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(m.map, true);
-                                                    else if (typeof THREE.sRGBEncoding !== 'undefined') m.map.encoding = THREE.sRGBEncoding;
-                                                }
+                                            for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+                                                const tx = m[slot]; if (!tx) continue;
+                                                tx._sharedTexture = true;
+                                                if (targetAniso > 1 && tx.anisotropy !== undefined) tx.anisotropy = Math.max(tx.anisotropy || 1, targetAniso);
+                                                if (isPackedCharOrMonster && typeof THREE !== 'undefined' && THREE.ClampToEdgeWrapping !== undefined) { tx.wrapS = THREE.ClampToEdgeWrapping; tx.wrapT = THREE.ClampToEdgeWrapping; }
                                             }
-                                            if (m.normalMap) m.normalMap._sharedTexture = true;
-                                            if (m.roughnessMap) m.roughnessMap._sharedTexture = true;
-                                            if (m.metalnessMap) m.metalnessMap._sharedTexture = true;
+                                            if (m.map && !m.map.isCompressedTexture) {
+                                                if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(m.map, true);
+                                                else if (typeof THREE.sRGBEncoding !== 'undefined') m.map.encoding = THREE.sRGBEncoding;
+                                            }
                                             if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.preservePhysicalMaterial === 'function') {
                                                 window.Dungeon3DV2Pipeline.preservePhysicalMaterial(m);
                                             } else if (m.roughness !== undefined && m.roughness < 0.24) {
@@ -9695,17 +9705,16 @@ class Dungeon3D {
             : (bType === 'chitin' && this.chitinNormal) ? this.chitinNormal
             : (bType === 'organic' && this.organicNormal) ? this.organicNormal
             : (this.floorNormal || this.townFloorNormal || null);
-        if (!m.normalMap && bumpTex) {
+        if (!m.normalMap && !m.map && bumpTex) {
             m.normalMap = bumpTex;
             const bScale = opts.bumpScale || 0.32;
             if (typeof THREE !== 'undefined' && THREE.Vector2) {
                 m.normalScale = new THREE.Vector2(bScale, bScale);
             }
         }
-        const grainTex = this.brushedNoiseTex || this.terrainNoiseTex || null;
-        if (!m.aoMap && grainTex) {
-            m.aoMap = grainTex;
-            m.aoMapIntensity = 0.42;
+        // # ROOT-CAUSE: Never slap tileable brushedNoiseTex/terrainNoiseTex as aoMap onto textured UV-packed bestiary GLBs.
+        if (m.aoMap && m.aoMapIntensity !== undefined && m.aoMapIntensity > 1.0) {
+            m.aoMapIntensity = 1.0;
         }
         // # ROOT-CAUSE: Preserve authored roughnessMap modulation, strip Dragon KHR_materials_transmission, keep Guard animations, and use 344-tri skull.gltf
         if (!m.roughnessMap) {
@@ -9717,20 +9726,25 @@ class Dungeon3D {
                 this._countershadeOnBeforeCompile = (shader) => {
                     if (!shader.fragmentShader.includes('vViewPosition')) return;
                     const nVar = (window.Dungeon3DCompat) ? window.Dungeon3DCompat.getNormalVarName(shader.fragmentShader) : 'geometryNormal';
+                    const anchor = shader.fragmentShader.includes('#include <tonemapping_fragment>') ? '#include <tonemapping_fragment>' : '#include <dithering_fragment>';
                     shader.fragmentShader = shader.fragmentShader.replace(
-                        '#include <dithering_fragment>',
-                        `#include <dithering_fragment>
-                        vec3 nUp = normalize(${nVar});
-                        float dorsal = clamp(nUp.y * 0.5 + 0.5, 0.0, 1.0);
-                        float counterShade = mix(0.58, 1.06, dorsal);
-                        vec3 vDir = normalize(vViewPosition);
-                        float sssRim = pow(1.0 - max(0.0, dot(nUp, vDir)), 2.6) * 0.16;
-                        gl_FragColor.rgb = gl_FragColor.rgb * counterShade + gl_FragColor.rgb * sssRim;`
+                        anchor,
+                        `{
+                            float yN2 = dot(${nVar}, ${nVar});
+                            vec3 nUp = yN2 > 1e-8 ? (${nVar} * inversesqrt(yN2)) : vec3(0.0, 1.0, 0.0);
+                            float dorsal = clamp(nUp.y * 0.5 + 0.5, 0.0, 1.0);
+                            float counterShade = mix(0.68, 1.06, dorsal);
+                            float yV2 = dot(vViewPosition, vViewPosition);
+                            vec3 vDir = yV2 > 1e-8 ? (vViewPosition * inversesqrt(yV2)) : vec3(0.0, 0.0, 1.0);
+                            float sssRim = pow(max(1e-5, 1.0 - max(0.0, dot(nUp, vDir))), 2.6) * 0.14;
+                            gl_FragColor.rgb = gl_FragColor.rgb * counterShade + gl_FragColor.rgb * sssRim;
+                        }
+                        ${anchor}`
                     );
                 };
             }
             m.onBeforeCompile = this._countershadeOnBeforeCompile;
-            m.customProgramCacheKey = () => 'tb_countershade_v1';
+            m.customProgramCacheKey = () => 'tb_countershade_v2';
         }
         m.needsUpdate = true;
     }
@@ -9931,10 +9945,7 @@ class Dungeon3D {
                 scene.traverse(c => {
                     if (c.isMesh && c.material) {
                         const m = c.material;
-                        if (m.roughnessMap && !m.aoMap) {
-                            m.aoMap = m.roughnessMap;
-                            m.aoMapIntensity = 1.25;
-                        }
+                        if (m.aoMap && m.aoMapIntensity > 1.0) m.aoMapIntensity = 1.0;
                         m.emissive = new THREE.Color(m.emissiveMap ? 0xff3b00 : 0x000000);
                         m.emissiveIntensity = m.emissiveMap ? 1.35 : 0.0;
                         if (c.geometry) c.geometry._sharedGeometry = true;
@@ -9950,10 +9961,7 @@ class Dungeon3D {
                 scene.traverse(c => {
                     if (c.isMesh && c.material) {
                         const m = c.material;
-                        if (m.roughnessMap && !m.aoMap) {
-                            m.aoMap = m.roughnessMap;
-                            m.aoMapIntensity = 1.25;
-                        }
+                        if (m.aoMap && m.aoMapIntensity > 1.0) m.aoMapIntensity = 1.0;
                         m.emissive = new THREE.Color(m.emissiveMap ? 0xff3b00 : 0x000000);
                         m.emissiveIntensity = m.emissiveMap ? 1.35 : 0.0;
                         if (c.geometry) c.geometry._sharedGeometry = true;
@@ -10144,9 +10152,18 @@ class Dungeon3D {
                             '#include <common>',
                             `#include <common>\nuniform vec3 rimColor;\nuniform float rimPower;`
                         );
+                        const anchor = shader.fragmentShader.includes('#include <tonemapping_fragment>') ? '#include <tonemapping_fragment>' : '#include <dithering_fragment>';
                         shader.fragmentShader = shader.fragmentShader.replace(
-                            '#include <dithering_fragment>',
-                            `#include <dithering_fragment>\nvec3 viewDir = normalize(vViewPosition);\nfloat rim = 1.0 - max(0.0, dot(${nVar}, -viewDir));\nrim = pow(rim, rimPower);\ngl_FragColor.rgb += rimColor * rim * 0.8;\ngl_FragColor.a = max(gl_FragColor.a, rim * 0.7);`
+                            anchor,
+                            `{
+                                float wV2 = dot(vViewPosition, vViewPosition);
+                                float wN2 = dot(${nVar}, ${nVar});
+                                vec3 viewDir = wV2 > 1e-8 ? (vViewPosition * inversesqrt(wV2)) : vec3(0.0, 0.0, 1.0);
+                                vec3 wNorm = wN2 > 1e-8 ? (${nVar} * inversesqrt(wN2)) : vec3(0.0, 0.0, 1.0);
+                                float rim = pow(max(1e-5, 1.0 - clamp(abs(dot(wNorm, viewDir)), 0.0, 1.0)), rimPower);
+                                gl_FragColor.rgb += rimColor * rim * 0.72;
+                                gl_FragColor.a = max(gl_FragColor.a, rim * 0.65);
+                            }\n${anchor}`
                         );
                     };
                 }
@@ -10156,9 +10173,9 @@ class Dungeon3D {
                         mat.transparent = true;
                         mat.opacity = 0.84;
                         mat.blending = THREE.NormalBlending;
-                        mat.depthWrite = false;
+                        mat.depthWrite = true;
                         mat.onBeforeCompile = this._wraithRimOnBeforeCompile;
-                        mat.customProgramCacheKey = () => 'tb_wraith_rim_v1';
+                        mat.customProgramCacheKey = () => 'tb_wraith_rim_v2';
                     }
                 });
                 return normalizeWrapper(scene, 1.68, true);
@@ -11395,6 +11412,17 @@ class Dungeon3D {
                 entity = null;
             }
 
+            if (!entity && this._parkedMonsters && this._parkedMonsters.has(id)) {
+                const pk = this._parkedMonsters.get(id);
+                this._parkedMonsters.delete(id);
+                if (pk && pk.entity && pk.entity.identitySig === identitySig) {
+                    entity = pk.entity;
+                    entity.visible = true;
+                    this.monsters.set(id, entity);
+                } else if (pk && pk.entity) {
+                    this.destroyEntity(pk.entity);
+                }
+            }
             if (!entity) {
                 monstersChanged = true;
                 entity = this.createMonster3DEntity(m, isTargeted, isSensed);
@@ -11630,10 +11658,26 @@ class Dungeon3D {
                     this._dyingMonsters.push(entity);
                     this.monsters.delete(id);
                     if (this.renderGovernor) this.renderGovernor.wake(220);
+                } else if (!isLivingPet && !entity._isDying && !entity._isPerceptFading && this._parkedMonsters !== null) {
+                    const park = this._parkedMonsters || (this._parkedMonsters = new Map());
+                    entity.visible = false;
+                    if (park.size >= 16) {
+                        const firstK = park.keys().next().value;
+                        const old = park.get(firstK); park.delete(firstK);
+                        if (old && old.entity) this.destroyEntity(old.entity);
+                    }
+                    park.set(id, { entity, tick: this._frameCounter || 0 });
+                    this.monsters.delete(id);
                 } else {
                     this.destroyEntity(entity);
                     this.monsters.delete(id);
                 }
+            }
+        }
+        if (this._parkedMonsters && this._parkedMonsters.size > 0) {
+            const nowT = this._frameCounter || 0;
+            for (const [pkId, pk] of this._parkedMonsters.entries()) {
+                if (nowT - pk.tick > 12) { this._parkedMonsters.delete(pkId); if (pk.entity) this.destroyEntity(pk.entity); }
             }
         }
         if (monstersChanged && this._enableDynamicShadows) this.markShadowsDirty();
@@ -12021,17 +12065,22 @@ class Dungeon3D {
                                 c.material._sharedMaterial = true;
                             }
                             const mats = Array.isArray(c.material) ? c.material : [c.material];
+                            const maxAniso = (this.renderer && this.renderer.capabilities && typeof this.renderer.capabilities.getMaxAnisotropy === 'function')
+                                ? this.renderer.capabilities.getMaxAnisotropy() : 1;
+                            const targetAniso = Math.max(1, Math.min((this.renderBudget && this.renderBudget.anisotropy) || 2, maxAniso));
                             for (const m of mats) {
                                 if (m) {
                                     m._sharedMaterial = true;
-                                    if (m.map) {
-                                        m.map._sharedTexture = true;
+                                    for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+                                        const tx = m[slot];
+                                        if (!tx) continue;
+                                        tx._sharedTexture = true;
+                                        if (targetAniso > 1 && tx.anisotropy !== undefined) tx.anisotropy = Math.max(tx.anisotropy || 1, targetAniso);
+                                    }
+                                    if (m.map && !m.map.isCompressedTexture) {
                                         if (window.Dungeon3DCompat) window.Dungeon3DCompat.setTextureColorSpace(m.map, true);
                                         else if (typeof THREE.sRGBEncoding !== 'undefined') m.map.encoding = THREE.sRGBEncoding;
                                     }
-                                    if (m.normalMap) m.normalMap._sharedTexture = true;
-                                    if (m.roughnessMap) m.roughnessMap._sharedTexture = true;
-                                    if (m.metalnessMap) m.metalnessMap._sharedTexture = true;
                                     if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.preservePhysicalMaterial === 'function') {
                                         window.Dungeon3DV2Pipeline.preservePhysicalMaterial(m);
                                     } else if (m.roughness !== undefined && m.roughness < 0.24) {
@@ -12167,7 +12216,9 @@ class Dungeon3D {
         if (cacheMap.has(key)) cacheMap.delete(key);
         cacheMap.set(key, value);
         if (cacheMap.size <= maxSize) return;
-        const coreSharedTexs = new Set([this.organicNormal, this.furNormal, this.shadowTex, this.monsterAtlasTex, this.itemAtlasTex]);
+        const coreSharedTexs = new Set([this.organicNormal, this.furNormal, this.shadowTex, this.monsterAtlasTex, this.itemAtlasTex, this.wallTex, this.wallNormal, this.floorTex, this.floorNormal]);
+        const addMatTexs = (mat) => { if (!mat) return; for (const mm of (Array.isArray(mat) ? mat : [mat])) { if (!mm) continue; for (const sl of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (mm[sl]) coreSharedTexs.add(mm[sl]); } };
+        if (this._tintedMatPool) for (const pm of this._tintedMatPool.values()) addMatTexs(pm); if (this.monsters) for (const mn of this.monsters.values()) if (mn && Array.isArray(mn._heldAttachments)) for (const ha of mn._heldAttachments) if (ha && ha.traverse) ha.traverse((n) => { if (n.isMesh) addMatTexs(n.material); });
         for (const [k, oldVal] of cacheMap) {
             if (cacheMap.size <= maxSize) break;
             if (k === key) continue;
@@ -12616,6 +12667,17 @@ class Dungeon3D {
             const wx = it.x * this.cellSize + offX;
             const wz = it.y * this.cellSize + offZ;
 
+            if (!entity && this._parkedMonsters && this._parkedMonsters.has(id)) {
+                const pk = this._parkedMonsters.get(id);
+                this._parkedMonsters.delete(id);
+                if (pk && pk.entity && pk.entity.identitySig === identitySig) {
+                    entity = pk.entity;
+                    entity.visible = true;
+                    this.monsters.set(id, entity);
+                } else if (pk && pk.entity) {
+                    this.destroyEntity(pk.entity);
+                }
+            }
             if (!entity) {
                 entity = this.createItem3DEntity(it);
                 entity.identitySig = identitySig;
@@ -12818,7 +12880,7 @@ class Dungeon3D {
             if (hasActiveMotion) {
                 this.renderGovernor.wake(1500, tNow);
             }
-            const ecoIdleMs = (this._hasNearbyAnimatedLiquid ? 10 : (this._hasActiveAmbientEcology ? 33 : null));
+            const ecoIdleMs = (this._hasNearbyAnimatedLiquid || this._hasActiveAmbientEcology) ? 33 : null;
             this.renderGovernor.liquidIdleMs = (ecoIdleMs !== null && (!this.renderBudget || this.renderBudget.gpuTier !== 'mobile-saver')) ? ecoIdleMs : null;
             if (!this.renderGovernor.shouldRenderFrame(tNow)) {
                 this._fpsGovFrames = 0;
@@ -14020,7 +14082,7 @@ class Dungeon3D {
         }
 
         // On-demand shadow update when camera moves or turns (never re-render outdoor sun shadow map on pure yaw turn)
-        if (this.camera && this._enableDynamicShadows) {
+        if (this.camera && this._enableDynamicShadows && this.renderer && this.renderer.shadowMap && this.renderer.shadowMap.enabled) {
             const camDist = Math.hypot(
                 this.camera.position.x - (this._lastShadowCamX || 0),
                 this.camera.position.z - (this._lastShadowCamZ || 0)
@@ -14028,10 +14090,11 @@ class Dungeon3D {
             const camYaw = this.camera.rotation ? this.camera.rotation.y : 0;
             const yawDiff = Math.abs(Math.atan2(Math.sin(camYaw - (this._lastShadowCamYaw || 0)), Math.cos(camYaw - (this._lastShadowCamYaw || 0))));
             const isOutdoors = (this.lastDepth === 0);
-            if (camDist > (isOutdoors ? 1.5 : 0.12) || (!isOutdoors && yawDiff > 0.06)) {
+            if ((camDist > (isOutdoors ? 1.5 : 0.45) || (!isOutdoors && yawDiff > 0.10)) && (isOutdoors || (tNow - (this._lastShadowUpdateMs || 0) >= 90))) {
                 this._lastShadowCamX = this.camera.position.x;
                 this._lastShadowCamZ = this.camera.position.z;
                 this._lastShadowCamYaw = camYaw;
+                this._lastShadowUpdateMs = tNow;
                 this.markShadowsDirty();
             }
         }

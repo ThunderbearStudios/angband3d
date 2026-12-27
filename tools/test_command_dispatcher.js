@@ -536,6 +536,59 @@ async function runAll() {
         assert.strictEqual(powerPlan[0].send, 'U');
     });
 
+    test('Track D: Source-aware item dispatch switches containers (/ and -) across Angband-family realms without redundant switch on takeoff', () => {
+        const ItemSheet = require('../server/public/js/item-sheet.js');
+        const sent = [];
+        let frame = {
+            seq: 1, realm: 'frogcomposband', phase: 'play',
+            ui: { awaiting_command: true, overlay: 0, more: false },
+            player: {
+                inventory: [{ letter: 'a', name: 'Ration of Food', slot: 0 }],
+                equipment: [{ letter: 'd', name: 'Ring of Speed (+5)', slot: 3, equipped: true }]
+            },
+            term: { rows: [{ g: '' }], cy: 0 }
+        };
+        const disp = CommandDispatcher.create({
+            getRealm: () => 'frogcomposband',
+            getLastFrame: () => frame,
+            sendKey: (k) => sent.push(k)
+        });
+        const eqVms = ItemSheet.buildItemViewModel(frame, 'frogcomposband', 'gear', 'en');
+        assert.strictEqual(eqVms[0].source, 'equip', 'Gear VM must tag source=equip');
+        ItemSheet.executeVerb(eqVms[0], { id: 'examine', key: 'I' }, 'frogcomposband', disp, { source: 'equip' });
+        assert.deepStrictEqual(sent, ['I']);
+        frame = {
+            seq: 2, realm: 'frogcomposband', phase: 'play',
+            ui: { awaiting_command: false, overlay: 0, more: false, prompt: { kind: 'item', text: 'Examine which item? (Inven: a-a, / for equip, - for floor)' } },
+            term: { rows: [{ g: 'Examine which item? (Inven: a-a, / for equip, - for floor)' }, { g: 'a) Ration of Food' }], cy: 0 }
+        };
+        disp.onFrame(frame);
+        assert.deepStrictEqual(sent, ['I', '/'], 'Must switch to equip with / before sending slot letter');
+        frame = {
+            seq: 3, realm: 'frogcomposband', phase: 'play',
+            ui: { awaiting_command: false, overlay: 0, more: false, prompt: { kind: 'item', text: 'Examine which item? (Equip: d-d, / for inven, - for floor)' } },
+            term: { rows: [{ g: 'Examine which item? (Equip: d-d, / for inven, - for floor)' }, { g: 'd) Ring of Speed (+5)' }], cy: 0 }
+        };
+        disp.onFrame(frame);
+        assert.deepStrictEqual(sent, ['I', '/', 'd'], 'Must send d for Ring of Speed');
+
+        sent.length = 0;
+        frame = { seq: 10, realm: 'frogcomposband', phase: 'play', ui: { awaiting_command: true, overlay: 0, more: false }, player: frame.player, term: { rows: [{ g: '' }], cy: 0 } };
+        ItemSheet.executeVerb(eqVms[0], { id: 'takeoff', key: 't' }, 'frogcomposband', disp, { source: 'equip' });
+        frame = { seq: 11, realm: 'frogcomposband', phase: 'play', ui: { awaiting_command: false, overlay: 0, more: false, prompt: { kind: 'item', text: 'Take off which item? (Equip: d-d)' } }, term: { rows: [{ g: 'Take off which item? (Equip: d-d)' }, { g: 'd) Ring of Speed (+5)' }], cy: 0 } };
+        disp.onFrame(frame);
+        assert.deepStrictEqual(sent, ['t', 'd'], 'takeoff must NOT send redundant /');
+
+        sent.length = 0;
+        frame = { seq: 20, realm: 'angband', phase: 'play', ui: { awaiting_command: true, overlay: 0, more: false }, player: { inventory: [{ letter: 'a', name: 'Torch' }], floor: [{ letter: 'a', name: 'Long Sword (2d5)' }] }, term: { rows: [{ g: '' }], cy: 0 } };
+        const flVms = ItemSheet.buildItemViewModel(frame, 'angband', 'floor', 'en');
+        assert.strictEqual(flVms[0].source, 'floor', 'Floor VM must tag source=floor');
+        ItemSheet.executeVerb(flVms[0], { id: 'examine', key: 'I' }, 'angband', disp, { source: 'floor' });
+        frame = { seq: 21, realm: 'angband', phase: 'play', ui: { awaiting_command: false, overlay: 0, more: false, prompt: { kind: 'item', text: 'Examine which item? (Inven: a-a, - for floor)' } }, term: { rows: [{ g: 'Examine which item? (Inven: a-a, - for floor)' }, { g: 'a) Torch' }], cy: 0 } };
+        disp.onFrame(frame);
+        assert.deepStrictEqual(sent, ['I', '-'], 'Floor examine must send - to switch to floor');
+    });
+
     console.log(`\nAll tests passed! (${passedTests}/${totalTests})`);
 }
 

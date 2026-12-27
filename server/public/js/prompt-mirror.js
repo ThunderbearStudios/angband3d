@@ -53,12 +53,21 @@
             case 'yesno': actions = [{ key: 'y', label: 'Yes', badge: '[y]', primary: true }, { key: 'n', label: 'No', badge: '[n]', danger: true }, { key: 'escape', label: 'Cancel', badge: '[Esc]' }]; break;
             case 'quantity':
             case 'count': actions = [{ key: '1', label: '1', badge: '[1]' }, { key: '-', label: '-1', badge: '[-]' }, { key: '+', label: '+1', badge: '[+]' }, { key: '*', label: 'All (*)', badge: '[*]' }, { key: '&', label: 'Max (&)', badge: '[&]' }, { key: 'enter', label: 'Confirm', badge: '[⏎]', primary: true }, { key: 'escape', label: 'Cancel', badge: '[Esc]' }]; break;
-            case 'item':
-                switchChips = (r === 'angband' || r === 'silq' || r === 'frogcomposband' || r === 'hengband') ? [{ key: '/', label: 'Equip [/]' }, { key: '|', label: 'Quiver [|]' }, { key: '-', label: 'Floor [-]' }] : [];
+            case 'item': {
+                const cleanRow = (row0Text + ' ' + title).toLowerCase().replace(/\/?\s*(?:for|to see)\s+(?:equip|inven|quiver|equipment|inventory)\b|\|\s*(?:for|to see)\s+quiver\b|-\s*(?:for|to see)\s+floor\b|\/?\s*装備品/g, '');
+                const lk = (model.legacy && model.legacy.listKind) || '';
+                const inEquip = /(?:^|\s|\()(?:\(?equip:|equipped gear|装備:|装備：)|\bequip:/i.test(cleanRow) || lk === 'equip' || lk === 'equipment';
+                const inQuiver = /\(?quiver:|矢筒/i.test(cleanRow) || lk === 'quiver';
+                const inFloor = /(?:^|\s|\()(?:\(?floor:|on ground|床の上|足元)/i.test(cleanRow) || lk === 'floor' || lk === 'ground';
+                const hasQuiver = (r === 'angband' || r === 'frogcomposband' || r === 'hengband');
+                if (r === 'angband' || r === 'silq' || r === 'frogcomposband' || r === 'hengband') {
+                    switchChips = [{ key: '/', label: inEquip ? 'Pack [/]' : 'Equip [/]' }, { key: '|', label: inQuiver ? 'Pack [|]' : 'Quiver [|]' }, { key: '-', label: inFloor ? 'Pack [-]' : 'Floor [-]' }];
+                } else switchChips = [];
                 if (/\*\s*(?:to see|=list)|'\*'で一覧/i.test(row0Text + ' ' + title)) switchChips.push({ key: '*', label: 'Show All [*]' });
                 actions = [{ key: 'escape', label: 'Cancel', badge: '[Esc]' }];
-                items = (model.items || []).map((it) => ({ letter: it.letter || it.key || '', name: locItemName(it.name || it.label || it.rowLabel || 'Item'), slot: it.slot !== undefined ? it.slot : null, source: it.source || 'pack', vm: it.vm }));
+                items = (model.items || []).map((it) => ({ letter: it.letter || it.key || '', name: locItemName(it.name || it.label || it.rowLabel || 'Item'), slot: it.slot !== undefined ? it.slot : null, source: it.source || (inEquip ? 'equip' : (inQuiver ? 'quiver' : (inFloor ? 'floor' : 'pack'))), vm: it.vm }));
                 break;
+            }
             case 'item-menu': {
                 actions = [{ key: 'escape', label: 'Cancel', badge: '[Esc]' }];
                 const rawRows = (model.regions && model.regions.length) ? model.regions : (model.items || (model.legacy && model.legacy.itemRows) || []);
@@ -140,7 +149,11 @@
             if (!fn) return;
             if (key === 'enter') {
                 const strInp = container.querySelector('.prompt-mirror-input');
-                if (strInp && strInp.value) { for (const ch of strInp.value) fn(ch); }
+                if (strInp && strInp.value) {
+                    const net = typeof window !== 'undefined' && window.__app && window.__app.network;
+                    if (net && typeof net.sendKeys === 'function') net.sendKeys(strInp.value);
+                    else { for (const ch of strInp.value) fn(ch); }
+                }
             }
             fn(key);
         });
@@ -203,7 +216,13 @@
                 const fn = _activeSendKey || (window.__app && window.__app.network && window.__app.network.sendKey.bind(window.__app.network));
                 if (!fn) return;
                 if (ev.key === 'Escape') { ev.preventDefault(); fn('escape'); }
-                else if (ev.key === 'Enter') { ev.preventDefault(); for (const ch of inp.value) fn(ch); fn('enter'); }
+                else if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    const net = window.__app && window.__app.network;
+                    if (net && typeof net.sendKeys === 'function') net.sendKeys(inp.value);
+                    else { for (const ch of inp.value) fn(ch); }
+                    fn('enter');
+                }
             });
             container.appendChild(inp);
             setTimeout(() => { try { inp.focus(); } catch (_) {} }, 0);
