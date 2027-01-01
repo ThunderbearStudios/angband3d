@@ -1506,8 +1506,8 @@ class WebHUD {
         const termButtons = {
             'btn-term-advance': { en: 'Advance (Enter)', bi: 'Advance (決定)', jp: '決定 (Enter)' },
             'btn-term-escape': { en: 'Back (Esc)', bi: 'Back (戻る)', jp: '戻る (Esc)' },
-            'btn-term-reroll': { en: '🎲 Reroll Hero (R)', bi: '🎲 Reroll (再生成)', jp: '🎲 英雄再生成 (R)' },
-            'btn-term-custom': { en: '🛠 Custom Hero (C)', bi: '🛠 Custom (作成)', jp: '🛠 英雄作成 (C)' },
+            'btn-term-reroll': { en: 'Reroll Hero (R)', bi: 'Reroll (再生成)', jp: '英雄再生成 (R)' },
+            'btn-term-custom': { en: 'Custom Hero (C)', bi: 'Custom (作成)', jp: '英雄作成 (C)' },
             'btn-term-exit-menu': { en: '✕ Main Menu', bi: '✕ Main Menu (主献立)', jp: '✕ メインメニュー' }
         };
         for (const [id, trans] of Object.entries(termButtons)) {
@@ -1591,9 +1591,9 @@ class WebHUD {
         const jpControls = [
             ['action-explore-text', '自動探索', 'Explore'],
             ['btn-action-more .act-label', 'その他', 'More'],
-            ['btn-footer-dpad', '🕹︎ 十字キー', '🕹︎ D-Pad'],
+            ['btn-footer-dpad', '十字キー', 'D-Pad'],
             ['btn-hud-reset-layout', '↺ 配置初期化', '↺ Layout'],
-            ['message-feed-window .message-feed-title', '📜 ログ', '📜 LOG']
+            ['message-feed-window .message-feed-title', 'ログ', 'LOG']
         ];
         for (const [sel, jpTxt, enTxt] of jpControls) {
             const el = sel.includes(' ') ? qs(`#${sel}`) : document.getElementById(sel);

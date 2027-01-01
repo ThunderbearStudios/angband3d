@@ -8179,7 +8179,7 @@ class Dungeon3D {
         const npW = isBossOrUnique ? 0.84 : 0.68;
         const npH = isBossOrUnique ? 0.235 : 0.19;
         if (reuse) {
-            existingSprite.scale.set(npW, npH, 1.0);
+            existingSprite.scale.set(npW, npH, 1.0); existingSprite._baseScaleW = npW; existingSprite._baseScaleH = npH;
             existingSprite.material.map.needsUpdate = true;
             existingSprite.monsterData = m;
             return existingSprite;
@@ -8188,7 +8188,7 @@ class Dungeon3D {
         tex.minFilter = THREE.LinearFilter;
         const mat = new THREE.SpriteMaterial({ map: tex, depthTest: true, depthWrite: false, transparent: true });
         const sprite = new THREE.Sprite(mat);
-        sprite.scale.set(npW, npH, 1.0);
+        sprite.scale.set(npW, npH, 1.0); sprite._baseScaleW = npW; sprite._baseScaleH = npH;
         sprite._npCanvas = canvas;
         sprite._npCtx = ctx;
         sprite.monsterData = m;
@@ -10862,6 +10862,7 @@ class Dungeon3D {
             return;
         }
         this._applyCombatArmPose(entity);
+        if (window.Dungeon3DTactical && window.Dungeon3DTactical.relaxUnarmedHumanoidIdlePose) window.Dungeon3DTactical.relaxUnarmedHumanoidIdlePose(this, entity);
         const list = entity && (entity._heldAttachments || (entity.creatureMesh && entity.creatureMesh._heldAttachments) || (entity.mesh && entity.mesh._heldAttachments));
         if (!list || !list.length) return;
         const instObj = entity.creatureMesh || entity.mesh || entity;
@@ -11161,6 +11162,7 @@ class Dungeon3D {
         if (cfg.isFloating || cfg.floating) {
             instance.position.y = (cfg.floatHeight || 0.36);
         }
+        this._stabilizeHeldEquipment(instance);
 
         return instance;
     }
@@ -13899,6 +13901,7 @@ class Dungeon3D {
                     accepted.push(item);
                 }
             }
+            if (window.Dungeon3DTactical && window.Dungeon3DTactical.updateNameplatePresentation) window.Dungeon3DTactical.updateNameplatePresentation(this, accepted, tNow);
         }
 
         // Items floor grounding vs magical hover kinematics & contact shadow modulation (P-10)

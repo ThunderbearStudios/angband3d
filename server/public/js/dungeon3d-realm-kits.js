@@ -201,6 +201,62 @@
         }
     }
 
+    const _KIT_TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap'];
+
+    function disposeKitSourceScene(sceneRoot, preservedMat = null) {
+        if (!sceneRoot || typeof sceneRoot.traverse !== 'function') return;
+        const preservedTex = new Set();
+        if (preservedMat) {
+            for (const tk of _KIT_TEX_KEYS) {
+                if (preservedMat[tk]) preservedTex.add(preservedMat[tk]);
+            }
+        }
+        const disposedGeos = new Set();
+        const disposedMats = new Set();
+        const disposedTex = new Set();
+        sceneRoot.traverse((node) => {
+            if (!node || !node.isMesh) return;
+            if (node.geometry && !node.geometry._kitOwned && !disposedGeos.has(node.geometry)) {
+                disposedGeos.add(node.geometry);
+                if (typeof node.geometry.dispose === 'function') node.geometry.dispose();
+            }
+            if (node.material) {
+                const mats = Array.isArray(node.material) ? node.material : [node.material];
+                for (const m of mats) {
+                    if (!m || m === preservedMat || m._kitOwned || disposedMats.has(m)) continue;
+                    disposedMats.add(m);
+                    for (const tk of _KIT_TEX_KEYS) {
+                        const t = m[tk];
+                        if (t && !t._kitOwned && !preservedTex.has(t) && !disposedTex.has(t)) {
+                            disposedTex.add(t);
+                            if (typeof t.dispose === 'function') t.dispose();
+                        }
+                    }
+                    if (typeof m.dispose === 'function') m.dispose();
+                }
+            }
+        });
+    }
+
+    function disposeLateAsset(asset) {
+        if (!asset) return;
+        const geo = asset.geo || (typeof asset.dispose === 'function' ? asset : null);
+        if (geo && typeof geo.dispose === 'function') {
+            try { geo.dispose(); } catch (_) {}
+        }
+        const mat = asset.mat || null;
+        if (mat) {
+            for (const tk of _KIT_TEX_KEYS) {
+                if (mat[tk] && typeof mat[tk].dispose === 'function') {
+                    try { mat[tk].dispose(); } catch (_) {}
+                }
+            }
+            if (typeof mat.dispose === 'function') {
+                try { mat.dispose(); } catch (_) {}
+            }
+        }
+    }
+
     function loadKitGlb(d3d, url) {
         const loader = (d3d && typeof d3d._getGltfLoader === 'function') ? d3d._getGltfLoader() : null;
         if (!loader || typeof loader.load !== 'function') return Promise.resolve(null);
@@ -210,7 +266,13 @@
             : Promise.resolve((typeof window !== 'undefined' && typeof window.__assetUrl === 'function') ? window.__assetUrl(url) : url);
         return urlP.then((resolvedUrl) => new Promise((resolve) => {
             loader.load(resolvedUrl, (gltf) => {
-                const geo = extractMergedGeometry(gltf && gltf.scene);
+                const sc = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
+                let geo = null;
+                try {
+                    geo = extractMergedGeometry(sc);
+                } finally {
+                    disposeKitSourceScene(sc, null);
+                }
                 resolve(geo);
             }, undefined, () => resolve(null));
         })).catch(() => null);
@@ -259,10 +321,15 @@
             loader.load(resolvedUrl, (gltf) => {
                 const sc = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
                 if (!sc) { resolve(null); return; }
-                const geo = extractMergedGeometry(sc);
-                if (!geo) { resolve(null); return; }
-                const mat = preserveKitGlbMaterial(d3d, sc);
-                resolve({ geo, mat });
+                let geo = null;
+                let mat = null;
+                try {
+                    geo = extractMergedGeometry(sc);
+                    if (geo) mat = preserveKitGlbMaterial(d3d, sc);
+                } finally {
+                    disposeKitSourceScene(sc, mat);
+                }
+                resolve(geo ? { geo, mat } : null);
             }, undefined, () => resolve(null));
         })).catch(() => null);
     }
@@ -474,7 +541,7 @@
             } else {
                 if (!st.fixturePromises.has(sl.key)) {
                     const p = loadKitPbrAsset(d3d, sl.url).then((asset) => {
-                        if (d3d._realmKitState !== st) return false;
+                        if (d3d._realmKitState !== st) { disposeLateAsset(asset); return false; }
                         if (asset && asset.geo) {
                             st.cache.set(sl.key, asset);
                             if (!d3d._lastOutdoors) applyProp(asset);
@@ -520,7 +587,7 @@
         }
         if (!st.fixturePromises.has(key)) {
             const p = loadKitGlb(d3d, `/assets/models/kits/fixtures/${key}.glb`).then((geo) => {
-                if (d3d._realmKitState !== st) return false;
+                if (d3d._realmKitState !== st) { disposeLateAsset(geo); return false; }
                 if (geo) {
                     st.cache.set(cKey, geo);
                     if (!d3d._lastOutdoors) applyFixtureGeo(d3d, st, key, geo);
@@ -549,6 +616,7 @@
                     const key = `shared:${slot}`;
                     if (st.cache.has(key)) return Promise.resolve(st.cache.get(key));
                     return loadKitGlb(d3d, `/assets/models/kits/shared/${slot}.glb`).then((geo) => {
+                        if (d3d._realmKitState !== st) { disposeLateAsset(geo); return null; }
                         if (geo) st.cache.set(key, geo);
                         return geo;
                     });
@@ -579,6 +647,7 @@
                 const key = `${family}:${slot}`;
                 if (st.cache.has(key)) return Promise.resolve(st.cache.get(key));
                 return loadKitGlb(d3d, `/assets/models/kits/${family}/${slot}.glb`).then((geo) => {
+                    if (d3d._realmKitState !== st) { disposeLateAsset(geo); return null; }
                     if (geo) st.cache.set(key, geo);
                     return geo;
                 });
@@ -667,7 +736,7 @@
         const T = (root && root.THREE) || (typeof THREE !== 'undefined' ? THREE : null);
         if (!T) return null;
         d3d._cagePromise = loadKitGlb(d3d, '/assets/models/props/Cage_Small.gltf').then((geo) => {
-            if (!geo || !d3d.scene) return null;
+            if (!geo || !d3d.scene) { disposeLateAsset(geo); return null; }
             const mat = new T.MeshStandardMaterial({ color: 0xb8bcc4, roughness: 0.48, metalness: 0.72, vertexColors: true });
             const inst = new T.InstancedMesh(geo, mat, 16);
             inst.instanceMatrix.setUsage(T.DynamicDrawUsage);

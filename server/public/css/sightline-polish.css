@@ -162,14 +162,14 @@ dialog.yasd-modal-dialog,
     #app-container #message-feed-window:not(.expanded):not(.mobile-expanded) {
         position: fixed;
         top: auto;
-        bottom: calc(146px + var(--safe-bottom, 0px));
+        bottom: calc(142px + var(--safe-bottom, 0px));
         left: calc(236px + var(--safe-left, 0px));
         right: auto;
         transform: none;
-        width: clamp(248px, calc(100vw - 580px), 380px);
-        min-width: 248px;
+        width: clamp(236px, calc(100vw - 620px), 340px);
+        min-width: 236px;
         max-width: calc(100vw - 24px);
-        height: 112px;
+        height: 100px;
         max-height: 75dvh;
         z-index: 24;
     }
@@ -244,7 +244,7 @@ dialog.yasd-modal-dialog,
     #app-container #message-feed-window:not(.mobile-expanded):not(.window-minimized),
     #app-container #message-feed-window:not(.expanded):not(.mobile-expanded) {
         left: calc(28px + clamp(236px, 19.5vw, 268px) * var(--hud-scale, 1) + var(--safe-left, 0px));
-        width: clamp(240px, calc((100vw - 320px * var(--hud-scale, 1) - 436px) / var(--hud-scale, 1)), 390px);
+        width: clamp(236px, calc((100vw - 320px * var(--hud-scale, 1) - 480px) / var(--hud-scale, 1)), 340px);
     }
 
     html:not(.yasd-handheld) #app-container #message-feed-window:not(.mobile-expanded) {
@@ -638,7 +638,7 @@ dialog.yasd-modal-dialog,
 
     body .realm-toast,
     .realm-toast {
-        top:calc(176px + var(--safe-top, 0px));
+        top:calc(190px + var(--safe-top, 0px));
         left:50%;
         right:auto;
         max-width:calc(100vw - 24px);
@@ -679,7 +679,11 @@ dialog.yasd-modal-dialog,
     }
 
     #app-container #chronicle-hud-toast,
-    #app-container .realm-toast {
+    #app-container .realm-toast,
+    body .realm-toast,
+    body .realm-toast.show,
+    .realm-toast,
+    .realm-toast.show {
         top:calc(40px + var(--safe-top, 0px));
         right:calc(140px + var(--safe-right, 0px));
         left:auto;

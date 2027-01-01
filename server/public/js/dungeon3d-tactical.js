@@ -24,6 +24,80 @@
         Object.freeze({ dx: -1, dy: 0, yaw: Math.PI * 0.5 }),
         Object.freeze({ dx: 1, dy: 0, yaw: -Math.PI * 0.5 })
     ]);
+    // Pre-allocated Wave 6 scratch math objects for zero-GC 60Hz idle arm relaxation & nameplate HUD avoidance
+    let _w6Scratch = null;
+    function getW6Scratch() {
+        if (!_w6Scratch && typeof THREE !== 'undefined' && THREE.Vector3 && THREE.Quaternion) {
+            _w6Scratch = {
+                p0: new THREE.Vector3(),
+                p1: new THREE.Vector3(),
+                curDir: new THREE.Vector3(),
+                localDir: new THREE.Vector3(),
+                tgtLocal: new THREE.Vector3(),
+                tgtWorld: new THREE.Vector3(),
+                rootQ: new THREE.Quaternion(),
+                rootInvQ: new THREE.Quaternion(),
+                deltaQ: new THREE.Quaternion(),
+                pWorldQ: new THREE.Quaternion(),
+                localQ: new THREE.Quaternion(),
+                targetQ: new THREE.Quaternion(),
+                npWorld: new THREE.Vector3(),
+                npNdc: new THREE.Vector3(),
+                logRect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, visible: false },
+                canvasRect: { left: 0, top: 0, width: 1440, height: 900 },
+                lastRectMs: -99999,
+                resizeBound: false
+            };
+        }
+        return _w6Scratch;
+    }
+
+    function _relaxArmSegment(sc, upperBone, lowerBone, handBone, sideSign, sway) {
+        if (!upperBone || !lowerBone) return false;
+        upperBone.updateWorldMatrix(true, false);
+        lowerBone.updateWorldMatrix(false, false);
+        sc.p0.setFromMatrixPosition(upperBone.matrixWorld);
+        sc.p1.setFromMatrixPosition(lowerBone.matrixWorld);
+        sc.curDir.copy(sc.p1).sub(sc.p0);
+        if (sc.curDir.lengthSq() < 1e-6) return false;
+        sc.curDir.normalize();
+        sc.localDir.copy(sc.curDir).applyQuaternion(sc.rootInvQ);
+
+        // Relax arms whenever baked idle flares upper arm outward (y > -0.94 or |x| > 0.22)
+        if (sc.localDir.y > -0.94 || Math.abs(sc.localDir.x) > 0.22) {
+            sc.tgtLocal.set(sideSign * (0.13 + sway * 0.3), -0.98, 0.14 + sway).normalize();
+            sc.tgtWorld.copy(sc.tgtLocal).applyQuaternion(sc.rootQ);
+            sc.deltaQ.setFromUnitVectors(sc.curDir, sc.tgtWorld);
+            upperBone.getWorldQuaternion(sc.pWorldQ);
+            sc.localQ.copy(sc.pWorldQ).invert().multiply(sc.deltaQ).multiply(sc.pWorldQ);
+            sc.targetQ.copy(upperBone.quaternion).multiply(sc.localQ);
+            upperBone.quaternion.slerp(sc.targetQ, 0.84);
+            upperBone.updateWorldMatrix(false, true);
+        }
+
+        if (handBone) {
+            lowerBone.updateWorldMatrix(true, false);
+            handBone.updateWorldMatrix(false, false);
+            sc.p0.setFromMatrixPosition(lowerBone.matrixWorld);
+            sc.p1.setFromMatrixPosition(handBone.matrixWorld);
+            sc.curDir.copy(sc.p1).sub(sc.p0);
+            if (sc.curDir.lengthSq() > 1e-6) {
+                sc.curDir.normalize();
+                sc.localDir.copy(sc.curDir).applyQuaternion(sc.rootInvQ);
+                if (sc.localDir.y > -0.90 || Math.abs(sc.localDir.x) > 0.20 || sc.localDir.z < 0.18) {
+                    sc.tgtLocal.set(-sideSign * 0.06, -0.88, 0.47 + sway * 0.6).normalize();
+                    sc.tgtWorld.copy(sc.tgtLocal).applyQuaternion(sc.rootQ);
+                    sc.deltaQ.setFromUnitVectors(sc.curDir, sc.tgtWorld);
+                    lowerBone.getWorldQuaternion(sc.pWorldQ);
+                    sc.localQ.copy(sc.pWorldQ).invert().multiply(sc.deltaQ).multiply(sc.pWorldQ);
+                    sc.targetQ.copy(lowerBone.quaternion).multiply(sc.localQ);
+                    lowerBone.quaternion.slerp(sc.targetQ, 0.68);
+                    lowerBone.updateWorldMatrix(false, true);
+                }
+            }
+        }
+        return true;
+    }
 
     let _altKeyHeld = false;
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -4556,6 +4630,155 @@
             proto._emitDungeonSetDressing = function (map, w, h, minX, maxX, minY, maxY, px, py, depth, outdoors, biome) {
                 return Dungeon3DTactical.emitDungeonSetDressing(this, map, w, h, minX, maxX, minY, maxY, px, py, depth, outdoors, biome);
             };
+        },
+
+        // =========================================================================
+        // 12. WAVE 6A: UNARMED HUMANOID NATURAL IDLE ARM RELAXATION (ZERO-GC)
+        // =========================================================================
+        // Relaxes stiff Meshy/Mixamo A-pose arm flare on unarmed idle humanoids (e.g. npc_woman.glb,
+        // steward.glb, beggar.glb, drunk.glb) after AnimationMixer.update() without disturbing
+        // walking, combat, sleeping, or weapon-bearing rigs.
+        relaxUnarmedHumanoidIdlePose(d3d, entity, tNow = 0) {
+            if (!entity || entity._attackLungeTimer > 0 || entity._hitFlinchTimer > 0 || entity._isDying) return false;
+            const instRoot = entity.creatureMesh || entity.mesh || entity;
+            const mixer = entity._mixer || (instRoot && instRoot._mixer);
+            if (!mixer) return false;
+            const animState = entity._activeAnimState || (instRoot && instRoot._activeAnimState) || 'idle';
+            if (animState !== 'idle') return false;
+            const md = entity.monsterData || {};
+            if (entity.isAsleep || md.asleep || md.paralyzed || md.held) return false;
+
+            const rigBones = entity._rigBones || (instRoot && instRoot._rigBones);
+            if (!rigBones || !rigBones.upperarm_l || !rigBones.lowerarm_l || !rigBones.upperarm_r || !rigBones.lowerarm_r) return false;
+            const tmplKey = String(entity.modelTemplateKey || entity.templateKey || (instRoot && (instRoot.modelTemplateKey || instRoot.templateKey)) || '');
+            const isHumanoidRig = /^char_/.test(tmplKey) || Boolean(rigBones.hand_l && rigBones.hand_r && rigBones.spine_01);
+            if (!isHumanoidRig) return false;
+
+            const atts = entity._heldAttachments || (instRoot && instRoot._heldAttachments);
+            let hasRightHeld = false;
+            let hasLeftHeld = false;
+            if (atts && atts.length > 0) {
+                for (let i = 0; i < atts.length; i++) {
+                    const a = atts[i];
+                    if (!a) continue;
+                    if (a.role === 'weapon' || a.role === 'lantern' || (!a.role && a.bone === rigBones.hand_r)) hasRightHeld = true;
+                    if (a.role === 'shield' || a.role === 'bow' || (!a.role && (a.bone === rigBones.hand_l || a.bone === rigBones.lowerarm_l))) hasLeftHeld = true;
+                }
+            }
+            if (hasRightHeld && hasLeftHeld) return false;
+
+            const sc = getW6Scratch();
+            if (!sc) return false;
+
+            instRoot.updateWorldMatrix(true, false);
+            instRoot.getWorldQuaternion(sc.rootQ);
+            sc.rootInvQ.copy(sc.rootQ).invert();
+
+            const timeNow = tNow || ((typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : 0);
+            const sway = Math.sin(timeNow * 0.0016 + (entity._bobPhase || 0)) * 0.026;
+
+            let relaxed = false;
+            if (!hasLeftHeld) relaxed = _relaxArmSegment(sc, rigBones.upperarm_l, rigBones.lowerarm_l, rigBones.hand_l, 1, sway) || relaxed;
+            if (!hasRightHeld) relaxed = _relaxArmSegment(sc, rigBones.upperarm_r, rigBones.lowerarm_r, rigBones.hand_r, -1, sway) || relaxed;
+            return relaxed;
+        },
+
+        // =========================================================================
+        // 13. WAVE 6B: READABLE DISTANCE-ADAPTIVE NAMEPLATES & LOG HUD CLEARANCE
+        // =========================================================================
+        // Keeps distant Town NPC & dungeon nameplates crisply readable without bloating
+        // 1-tile close plates, raises low-height creature plates cleanly above head height,
+        // and dynamically lifts any nameplate that would clip behind #message-feed-window
+        // using a throttled cached rect (zero per-frame DOM reflows or heap allocations).
+        updateNameplatePresentation(d3d, acceptedNameplates, tNow = 0) {
+            if (!d3d || !d3d.camera || !Array.isArray(acceptedNameplates) || acceptedNameplates.length === 0) return;
+            const sc = getW6Scratch();
+            if (!sc) return;
+
+            if (!sc.resizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                sc.resizeBound = true;
+                window.addEventListener('resize', () => { sc.lastRectMs = -99999; }, { passive: true });
+            }
+
+            const nowMs = Number.isFinite(tNow) ? tNow : 0;
+            if (nowMs - sc.lastRectMs >= 500 || sc.lastRectMs < 0) {
+                sc.lastRectMs = nowMs;
+                const canvas = d3d.renderer && d3d.renderer.domElement;
+                if (canvas && typeof canvas.getBoundingClientRect === 'function') {
+                    const cr = canvas.getBoundingClientRect();
+                    sc.canvasRect.left = cr.left || 0;
+                    sc.canvasRect.top = cr.top || 0;
+                    sc.canvasRect.width = cr.width > 0 ? cr.width : 1440;
+                    sc.canvasRect.height = cr.height > 0 ? cr.height : 900;
+                }
+                const logEl = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+                    ? document.getElementById('message-feed-window')
+                    : null;
+                if (logEl && typeof logEl.getBoundingClientRect === 'function') {
+                    const lr = logEl.getBoundingClientRect();
+                    const hidden = (logEl.classList && (logEl.classList.contains('hidden') || logEl.classList.contains('window-minimized')));
+                    sc.logRect.left = lr.left || 0;
+                    sc.logRect.top = lr.top || 0;
+                    sc.logRect.right = lr.right || 0;
+                    sc.logRect.bottom = lr.bottom || 0;
+                    sc.logRect.width = lr.width || 0;
+                    sc.logRect.height = lr.height || 0;
+                    sc.logRect.visible = !hidden && lr.width > 4 && lr.height > 4;
+                } else {
+                    sc.logRect.visible = false;
+                }
+            }
+
+            const cam = d3d.camera;
+            const fovRad = ((cam.fov || 60) * Math.PI) / 180;
+            const halfTan = Math.max(0.1, Math.tan(fovRad * 0.5));
+            const vpH = sc.canvasRect.height || 900;
+            const vpW = sc.canvasRect.width || 1440;
+            const vpL = sc.canvasRect.left || 0;
+            const vpT = sc.canvasRect.top || 0;
+            const lr = sc.logRect;
+
+            for (let i = 0; i < acceptedNameplates.length; i++) {
+                const item = acceptedNameplates[i];
+                const ent = item && item.entity;
+                const np = ent && ent.nameplate;
+                if (!np || !np.visible) continue;
+
+                const dist = Math.max(0.6, item.dist || 2.0);
+                const baseW = np._baseScaleW || 0.68;
+                const baseH = np._baseScaleH || 0.19;
+                const scaleMult = Math.min(2.25, Math.max(0.84, Math.pow(dist / 3.3, 0.68)));
+                const curW = baseW * scaleMult;
+                const curH = baseH * scaleMult;
+                if (np.scale) np.scale.set(curW, curH, 1.0);
+
+                // Ensure short creatures (pets, rats, hounds) float cleanly above head height while tall humanoids clear doorway lintels
+                const baseY = Math.min(2.25, Math.max(0.76, (ent.modelHeight || 1.0) + 0.24));
+                let finalY = baseY;
+
+                // Dynamic clearance above #message-feed-window for near/mid creatures
+                if (lr.visible && dist <= 7.5 && typeof sc.npNdc.project === 'function') {
+                    sc.npWorld.set(ent.position.x, ent.position.y + baseY, ent.position.z);
+                    sc.npNdc.copy(sc.npWorld).project(cam);
+                    if (sc.npNdc.z >= -1.0 && sc.npNdc.z <= 1.0) {
+                        const sx = vpL + (sc.npNdc.x * 0.5 + 0.5) * vpW;
+                        const sy = vpT + (-sc.npNdc.y * 0.5 + 0.5) * vpH;
+                        const pxPerUnit = vpH / (2.0 * halfTan * dist);
+                        const halfW = curW * pxPerUnit * 0.5;
+                        const halfH = curH * pxPerUnit * 0.5;
+                        const pad = 8;
+                        const overlapsX = (sx + halfW > lr.left - pad) && (sx - halfW < lr.right + pad);
+                        const overlapsY = (sy + halfH > lr.top - pad) && (sy - halfH < lr.bottom + pad);
+                        if (overlapsX && overlapsY) {
+                            const needPx = (sy + halfH) - (lr.top - pad);
+                            if (needPx > 0 && pxPerUnit > 1) {
+                                finalY = baseY + Math.min(0.68, needPx / pxPerUnit);
+                            }
+                        }
+                    }
+                }
+                if (np.position) np.position.y = finalY;
+            }
         }
     };
 

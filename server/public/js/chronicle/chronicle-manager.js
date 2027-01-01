@@ -2069,7 +2069,7 @@ class ChronicleManager {
             ? entry.depth
             : (this.currentHero ? this.currentHero.depth : 0);
         const depthLabel = depth === 0 ? 'Town' : `${depth * 50}ft`;
-        let headerBadge = isDeath ? `⚰️ ${depthLabel} • Requiem` : depthLabel;
+        let headerBadge = isDeath ? `<svg class="menu-svg" aria-hidden="true"><use href="#ico-skull"/></svg> ${depthLabel} • Requiem` : depthLabel;
         if (entry.storyArcBadge) {
             headerBadge = `${this.escapeHtml(entry.storyArcBadge)} • ${headerBadge}`;
         } else if (this.grounder && typeof this.grounder.getStoryArchitecture === 'function') {
@@ -2100,7 +2100,7 @@ class ChronicleManager {
         if (entry.isCatchUp && entry.actionBreakdown && entry.actionBreakdown.total >= 3) {
             html += `
                 <div class="catchup-context-banner">
-                    <span class="catchup-badge">⚡ Action Flurry</span>
+                    <span class="catchup-badge"><svg class="menu-svg" aria-hidden="true"><use href="#ico-bolt"/></svg> Action Flurry</span>
                     <span class="catchup-breakdown">${entry.actionBreakdown.total} buffered events synthesized: ${this.escapeHtml(entry.actionBreakdown.summaryText)}</span>
                 </div>
             `;
@@ -2860,7 +2860,7 @@ class ChronicleManager {
 
         const hero = this.currentHero || (this.lastFrame && this.lastFrame.player);
         if (!hero) {
-            this.showHudToast('🔮 The Lorekeeper awaits your arrival in the realm...');
+            this.showHudToast('The Lorekeeper awaits your arrival in the realm...');
             return;
         }
 
@@ -2923,7 +2923,7 @@ class ChronicleManager {
             this.renderStoryEntry(beat, true);
 
             if (this.statusTextEl) {
-                this.statusTextEl.textContent = `🔮 ${beat.title}`;
+                this.statusTextEl.textContent = `${beat.title}`;
             }
 
             if (this.audio && !this._isAudioMuted()) {
@@ -2936,7 +2936,7 @@ class ChronicleManager {
                 await this.audio.speak(beat.prose, null, null, null, 0, speakOpts);
                 this._highlightActiveCard(beat);
             } else {
-                this.showHudToast(`🔮 Tale woven in the Living Chronicle. [Alt+C] to read.`);
+                this.showHudToast(`Tale woven in the Living Chronicle. [Alt+C] to read.`);
             }
         } catch (err) {
             console.error('[ChronicleManager] Failed to request story prompt:', err);
@@ -4480,7 +4480,7 @@ class ChronicleManager {
                 this.vocalPillEl.title = `Voicing: ${telemetry.role || 'narrator'}`;
             } else if (state === 'interrupted') {
                 this.vocalPillEl.className = 'chronicle-vocal-pill interrupted';
-                this.vocalPillEl.innerHTML = '⚡ Interrupted';
+                this.vocalPillEl.innerHTML = '<svg class="menu-svg" aria-hidden="true"><use href="#ico-bolt"/></svg> Interrupted';
                 this.vocalPillEl.style.display = 'inline-flex';
                 this.vocalPillEl.title = `Voice interrupted: ${telemetry.reason || 'action'}`;
                 this._pillInterruptedTimeout = setTimeout(() => {
@@ -4510,10 +4510,10 @@ class ChronicleManager {
 
         // 3D HUD Toast notifications for non-intrusive awareness during first-person exploration
         if (state === 'loading') {
-            this.showHudToast('⏳ Voicing chronicle with Gemini...', 3000);
+            this.showHudToast('Voicing chronicle with Gemini...', 3000);
         } else if (state === 'interrupted') {
             const reasonText = telemetry.reason === 'handoff' ? 'New event preempted voice' : 'Action interrupted voice';
-            this.showHudToast(`⚡ ${reasonText}`, 3000);
+            this.showHudToast(`${reasonText}`, 3000);
             this.markCurrentBeatInterrupted(telemetry.reason || 'handoff');
         }
     }
@@ -4536,7 +4536,7 @@ class ChronicleManager {
             const badge = document.createElement('span');
             badge.className = 'badge-interrupted';
             const extra = skippedSummary ? ` (+${skippedSummary})` : '';
-            badge.textContent = `⚡ Interrupted${extra}`;
+            badge.textContent = `Interrupted${extra}`;
             badge.title = 'Dialogue/narration cut short by rapid combat or movement';
             const actionsEl = headerEl.querySelector('.flowing-paragraph-actions') || headerEl.querySelector('.flow-play-btn');
             if (actionsEl && actionsEl.parentNode === headerEl) {
@@ -5132,6 +5132,7 @@ class ChronicleManager {
         if (this.inspectVoiceBtn && this.inspectVoiceBtn.style) {
             this.inspectVoiceBtn.style.display = 'inline-flex';
             if (isHengJp) this.inspectVoiceBtn.innerHTML = '<svg class="menu-svg" aria-hidden="true"><use href="#ico-audio"/></svg> 朗読';
+            else this.inspectVoiceBtn.innerHTML = '<svg class="menu-svg" aria-hidden="true"><use href="#ico-audio"/></svg> Listen';
             this.inspectVoiceBtn.onclick = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -5156,7 +5157,8 @@ class ChronicleManager {
             : null;
         if (vowBtn && vowBtn.style) {
             vowBtn.style.display = 'inline-flex';
-            if (isHengJp) vowBtn.textContent = '⚔ 誓い';
+            if (isHengJp) vowBtn.innerHTML = '<svg class="menu-svg" aria-hidden="true"><use href="#ico-lantern"/></svg> 誓い';
+            else vowBtn.innerHTML = '<svg class="menu-svg" aria-hidden="true"><use href="#ico-lantern"/></svg> Vow';
             vowBtn.onclick = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -5250,15 +5252,15 @@ class ChronicleManager {
         if (this.targetPill && this.targetLabel) {
             this.targetPill.classList.remove('hidden');
             if (stateObj.state === 'sleeping') {
-                this.targetLabel.innerHTML = `😴 Target: <b>${escapeHtml(monName)}</b> <span style="font-size: 0.8rem; opacity: 0.8;">(Asleep)</span>`;
+                this.targetLabel.innerHTML = `<svg class="menu-svg" aria-hidden="true"><use href="#ico-rest"/></svg> Target: <b>${escapeHtml(monName)}</b> <span style="font-size: 0.8rem; opacity: 0.8;">(Asleep)</span>`;
             } else if (stateObj.isTame) {
-                this.targetLabel.innerHTML = `🐾 Companion: <b>${escapeHtml(monName)}</b> <span style="font-size: 0.8rem; opacity: 0.8;">(Loyal Ally)</span>`;
+                this.targetLabel.innerHTML = `<svg class="menu-svg" aria-hidden="true"><use href="#ico-shield"/></svg> Companion: <b>${escapeHtml(monName)}</b> <span style="font-size: 0.8rem; opacity: 0.8;">(Loyal Ally)</span>`;
             } else if (stateObj.state === 'begging') {
-                this.targetLabel.innerHTML = `🤲 Target: <b>${escapeHtml(monName)}</b> <span style="font-size: 0.8rem; opacity: 0.8;">(Pleading)</span>`;
+                this.targetLabel.innerHTML = `<svg class="menu-svg" aria-hidden="true"><use href="#ico-chat"/></svg> Target: <b>${escapeHtml(monName)}</b> <span style="font-size: 0.8rem; opacity: 0.8;">(Pleading)</span>`;
             } else if (!stateObj.canSpeak) {
-                this.targetLabel.innerHTML = `🐾 Target: <b>${escapeHtml(monName)}</b> <span style="font-size: 0.8rem; opacity: 0.8;">(Non-vocal)</span>`;
+                this.targetLabel.innerHTML = `<svg class="menu-svg" aria-hidden="true"><use href="#ico-search"/></svg> Target: <b>${escapeHtml(monName)}</b> <span style="font-size: 0.8rem; opacity: 0.8;">(Non-vocal)</span>`;
             } else {
-                this.targetLabel.innerHTML = `🗣️ Target: <b>${escapeHtml(monName)}</b>`;
+                this.targetLabel.innerHTML = `<svg class="menu-svg" aria-hidden="true"><use href="#ico-chat"/></svg> Target: <b>${escapeHtml(monName)}</b>`;
             }
         }
         if (this.inputQuery) {
@@ -5310,13 +5312,13 @@ class ChronicleManager {
                 ? this.grounder.resolveTacticalMonsterInsight(monName, activeRealm, monster)
                 : '';
             const stateBadgeLabel = stateObj.isTame
-                ? `🐾 Loyal Companion • ${mPct}% HP`
-                : (stateObj.isPeaceful ? `🕊️ Peaceful • ${mPct}% HP` : `❤️ ${mPct}% HP • ${stateObj.state || 'awake'}`);
+                ? `Loyal Companion • ${mPct}% HP`
+                : (stateObj.isPeaceful ? `Peaceful • ${mPct}% HP` : `${mPct}% HP • ${stateObj.state || 'awake'}`);
             let bodyHtml = `
                 <div class="chronicle-context-ribbon">
-                    <span class="chronicle-context-pill">📍 ${escapeHtml(locBadge)}</span>
+                    <span class="chronicle-context-pill"><svg class="menu-svg" aria-hidden="true"><use href="#ico-compass"/></svg> ${escapeHtml(locBadge)}</span>
                     <span class="chronicle-context-pill">${escapeHtml(stateBadgeLabel)}</span>
-                    ${heroRef.race || heroRef.class ? `<span class="chronicle-context-pill">🛡 ${escapeHtml((heroRef.race || '') + ' ' + (heroRef.class || heroRef.cls || ''))}</span>` : ''}
+                    ${heroRef.race || heroRef.class ? `<span class="chronicle-context-pill"><svg class="menu-svg" aria-hidden="true"><use href="#ico-shield"/></svg> ${escapeHtml((heroRef.race || '') + ' ' + (heroRef.class || heroRef.cls || ''))}</span>` : ''}
                 </div>
             `;
             if (res.prose) {
@@ -5341,10 +5343,10 @@ class ChronicleManager {
             const headingLabel = (stateObj.state === 'sleeping')
                 ? `Observation: ${escapeHtml(monName)} (Asleep)`
                 : (stateObj.isTame
-                    ? `🐾 Companion: ${escapeHtml(monName)}`
+                    ? `Companion: ${escapeHtml(monName)}`
                     : (stateObj.state === 'begging'
                         ? `Alms: ${escapeHtml(monName)}`
-                        : (stateObj.isPeaceful ? `🕊️ Encounter: ${escapeHtml(monName)}` : `Encounter: ${escapeHtml(monName)}`)));
+                        : (stateObj.isPeaceful ? `Encounter: ${escapeHtml(monName)}` : `Encounter: ${escapeHtml(monName)}`)));
 
             const actionBtnsHtml = stateObj.isTame
                 ? `
@@ -5456,7 +5458,7 @@ class ChronicleManager {
         // Show Contextual Object Target Pill
         if (this.targetPill && this.targetLabel) {
             this.targetPill.classList.remove('hidden');
-            this.targetLabel.innerHTML = `🔍 Target: <b>${escapeHtml(itemName)}</b> <span style="font-size: 0.8rem; opacity: 0.8;">(Appraising)</span>`;
+            this.targetLabel.innerHTML = `<svg class="menu-svg" aria-hidden="true"><use href="#ico-search"/></svg> Target: <b>${escapeHtml(itemName)}</b> <span style="font-size: 0.8rem; opacity: 0.8;">(Appraising)</span>`;
         }
         if (this.inputQuery) {
             this.inputQuery.placeholder = `Ask ${this.getLorekeeperName()} about ${itemName}...`;
@@ -5486,7 +5488,7 @@ class ChronicleManager {
 
             card.innerHTML = `
                 <div class="chapter-header-row">
-                    <span class="chapter-heading object-chat-speaker">🔍 ${escapeHtml(appraisal.title)}</span>
+                    <span class="chapter-heading object-chat-speaker"><svg class="menu-svg" aria-hidden="true"><use href="#ico-search"/></svg> ${escapeHtml(appraisal.title)}</span>
                     <button class="chapter-replay-btn" title="Listen to appraisal">▶ Play</button>
                 </div>
                 <p class="chapter-prose" style="margin-bottom: 6px;">${escapeHtml(appraisal.prose)}</p>

@@ -1373,7 +1373,12 @@ function wave4_r128_kit_norm_fow_x4000_toast_and_chronicle_polish() {
     // 5. ChronicleManager inspect popover & mythic vow labels contain zero UI-DARK-01 emojis
     const cmSrc = readPublic('js/chronicle/chronicle-manager.js');
     assert.ok(!/chatBtnLabel:\s*'[^']*[\u{1F300}-\u{1FAFF}]/u.test(cmSrc), 'chatBtnLabel must not contain emoji');
-    assert.ok(!/Sworn:|activeMythicVow\.epithet/.test('') && !cmSrc.includes('🕯️'), 'Mythic vow badges/toasts must not contain candle emoji');
+    const vowLines = cmSrc.split(/\r?\n/).filter((l) => /Sworn:|activeMythicVow\.epithet|swearMythicVow|inspect-popover-vow-btn/.test(l));
+    assert.ok(vowLines.length > 0, 'Must locate mythic vow lines in chronicle-manager.js');
+    for (const vl of vowLines) {
+        assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u.test(vl), `Mythic vow / inspect vow line must not contain raw emoji: ${vl.trim()}`);
+    }
+    assert.ok(!cmSrc.includes('🕯️'), 'Mythic vow badges/toasts must not contain candle emoji');
 }
 
 function wave5_veins_portal_sanctum_mobile_and_emoji_polish() {
@@ -1519,6 +1524,239 @@ function wave5_veins_portal_sanctum_mobile_and_emoji_polish() {
         'dungeon3d.js ensureLevelReady must check canonical Angband magma (11/13) and quartz (12/14) hex feature codes');
 }
 
+async function wave6_sweep11_npc_idle_nameplates_and_kits() {
+    // 1. Sweep 11 [YASD-W4-H1]: zero emojis in live ChronicleManager badges/toasts/encounter cards & JP->EN label reset
+    const cmSrc = readPublic('js/chronicle/chronicle-manager.js');
+    const cmLines = cmSrc.split(/\r?\n/);
+    const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+    for (const [start, end] of [[2065, 2115], [2855, 2950], [4475, 4550], [5120, 5500]]) {
+        for (let ln = start; ln <= end && ln <= cmLines.length; ln++) {
+            const line = cmLines[ln - 1];
+            if (/^\s*\/\//.test(line)) continue;
+            assert.ok(!emojiRe.test(line), `chronicle-manager.js:${ln} must not contain raw emoji: ${line.trim()}`);
+        }
+    }
+    // Execute real ChronicleManager.prototype.showEntityPopover in jp then en modes to prove runtime JP -> EN reset
+    const mockVoiceBtn = { innerHTML: '', style: {}, onclick: null };
+    const mockVowBtn = { innerHTML: '', textContent: '', style: {}, onclick: null };
+    const mockChatBtn = { innerHTML: '', style: {}, onclick: null };
+    const mockPopover = {
+        style: {},
+        classList: { toggle() {}, remove() {}, add() {} },
+        getBoundingClientRect: () => ({ width: 260, height: 180 })
+    };
+    const cmWin = { innerWidth: 1440, innerHeight: 900, __langMode: 'jp' };
+    const { ctx: cmCtx } = loadModuleInVm('js/chronicle/chronicle-manager.js', {
+        document: {
+            getElementById(id) {
+                if (id === 'inspect-popover-vow-btn') return mockVowBtn;
+                if (id === 'inspect-popover-parley-btn') return { style: {} };
+                return null;
+            }
+        },
+        window: cmWin
+    });
+    const CMClass = vm.runInContext('ChronicleManager', cmCtx);
+    const mockCm = {
+        currentHero: { depth: 0, x: 5, y: 5 },
+        isStandalone: false,
+        visible: false,
+        inspectPopover: mockPopover,
+        inspectVoiceBtn: mockVoiceBtn,
+        inspectChatBtn: mockChatBtn,
+        escapeHtml: (s) => String(s || ''),
+        getActiveRealm: () => 'hengband',
+        getLanguageMode: () => cmWin.__langMode,
+        _buildCoreMonsterInspection: () => ({
+            badge: 'o', name: 'Orc', pillClass: 'inspect-popover-pill', pillText: 'Hostile',
+            showHp: true, hpPct: 100, hpText: '10/10', prose: 'An orc.', tactics: '', chatBtnLabel: 'Chronicle'
+        })
+    };
+    CMClass.prototype.showEntityPopover.call(mockCm, 'monster', { name: 'Orc', glyph: 'o' }, 400, 300);
+    assert.ok(mockVoiceBtn.innerHTML.includes('朗読') && mockVowBtn.innerHTML.includes('誓い'),
+        `JP mode must render Japanese labels, got voice=${mockVoiceBtn.innerHTML}, vow=${mockVowBtn.innerHTML}`);
+    cmWin.__langMode = 'en';
+    CMClass.prototype.showEntityPopover.call(mockCm, 'monster', { name: 'Orc', glyph: 'o' }, 400, 300);
+    assert.ok(mockVoiceBtn.innerHTML.includes('Listen') && !mockVoiceBtn.innerHTML.includes('朗読'),
+        `EN mode after JP must reset inspectVoiceBtn to Listen, got ${mockVoiceBtn.innerHTML}`);
+    assert.ok(mockVowBtn.innerHTML.includes('Vow') && !mockVowBtn.innerHTML.includes('誓い') && !emojiRe.test(mockVowBtn.innerHTML),
+        `EN mode after JP must reset vowBtn to emoji-free Vow, got ${mockVowBtn.innerHTML}`);
+    const hudSrc = readPublic('js/hud.js');
+    assert.ok(!hudSrc.includes('📜 LOG') && !hudSrc.includes('📜 ログ') && !hudSrc.includes('🎲 Reroll') && !hudSrc.includes('🛠 Custom') && !hudSrc.includes('🕹︎ D-Pad'),
+        'hud.js must not contain raw scroll/die/wrench/joystick emojis in HUD chrome');
+
+    // 2. Sweep 11 [YASD-W4-M2] + Wave 6B desktop LOG clearance in sightline-polish.css (scoped selectors, zero tautology)
+    const slCss = readPublic('css/sightline-polish.css');
+    const mobToastMatch = slCss.match(/body\s+\.realm-toast,\s*\.realm-toast\s*\{([^}]*)\}/);
+    assert.ok(mobToastMatch, 'Must find mobile portrait .realm-toast rule');
+    const portTop = Number((mobToastMatch[1].match(/top:\s*calc\((\d+)px/) || [])[1] || 0);
+    assert.ok(portTop >= 188, `Mobile portrait .realm-toast top must be >= 188px to clear 182px #minimap-window, got ${portTop}`);
+    assert.ok(/orientation:\s*landscape[\s\S]{0,1400}#app-container\s+\.realm-toast,\s*body\s+\.realm-toast,\s*body\s+\.realm-toast\.show,\s*\.realm-toast,\s*\.realm-toast\.show\s*\{/m.test(slCss),
+        'Landscape mobile media query must include body .realm-toast.show selector to beat .realm-toast.show (0,2,0) specificity');
+    const desktopLogMatches = slCss.match(/#app-container\s+#message-feed-window[^{]*\{[^}]*width:\s*clamp\([^\n;]+,\s*(\d+)px\);/g) || [];
+    assert.ok(desktopLogMatches.length >= 2, `Expected scoped desktop #message-feed-window clamp rules, found ${desktopLogMatches.length}`);
+    for (const rule of desktopLogMatches) {
+        const maxPx = Number((rule.match(/,\s*(\d+)px\);/) || [])[1] || 999);
+        assert.ok(maxPx <= 340, `Desktop #message-feed-window max width must be <= 340px to clear 1-tile nameplates, got ${maxPx}px`);
+    }
+
+    // 3. Sweep 11 [YASD-W4-M3]: Dungeon3DRealmKits disposes source gltf.scene geometries, unused materials & unused textures while preserving cloned mat textures, AND disposes late in-flight assets after dispose(d3d)
+    const threeModPath = path.join(ROOT, 'node_modules', 'three', 'build', 'three.module.js');
+    let RealThree;
+    if (fs.existsSync(threeModPath)) {
+        RealThree = await import(require('url').pathToFileURL(threeModPath).href);
+    } else {
+        const tCtx = { console, Math, Float32Array, Uint16Array, Uint8Array, Int16Array, Int8Array, Int32Array, Uint32Array, ArrayBuffer, DataView, Object, Array, Number, String, Boolean, Map, Set, WeakMap, Error, RegExp };
+        tCtx.window = tCtx; tCtx.self = tCtx; tCtx.globalThis = tCtx;
+        vm.runInNewContext(readPublic('js/vendor/three.min.js'), tCtx, { filename: 'js/vendor/three.min.js' });
+        RealThree = tCtx.THREE;
+    }
+    const { exports: Kits } = loadModuleInVm('js/dungeon3d-realm-kits.js', { THREE: RealThree });
+    let geoDisposed = 0, usedTexDisposed = 0, unusedTexDisposed = 0, srcMatDisposed = 0, unusedMatDisposed = 0;
+    const sharedColorTex = { dispose() { usedTexDisposed++; } };
+    const extraUnusedTex = { dispose() { unusedTexDisposed++; } };
+    const srcUsedMat = {
+        map: sharedColorTex,
+        clone() { return { map: this.map, color: new RealThree.Color(), dispose() {} }; },
+        dispose() { srcMatDisposed++; }
+    };
+    const srcUnusedMat = {
+        map: extraUnusedTex,
+        dispose() { unusedMatDisposed++; }
+    };
+    const srcGeo1 = new RealThree.BufferGeometry();
+    srcGeo1.setAttribute('position', new RealThree.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
+    const origDispose1 = srcGeo1.dispose.bind(srcGeo1);
+    srcGeo1.dispose = () => { geoDisposed++; origDispose1(); };
+    const srcGeo2 = new RealThree.BufferGeometry();
+    srcGeo2.setAttribute('position', new RealThree.BufferAttribute(new Float32Array([0, 0, 0, 0, 1, 0, 0, 0, 1]), 3));
+    const origDispose2 = srcGeo2.dispose.bind(srcGeo2);
+    srcGeo2.dispose = () => { geoDisposed++; origDispose2(); };
+    const fakeScene = {
+        updateMatrixWorld() {},
+        traverse(cb) {
+            cb({ isMesh: true, geometry: srcGeo1, material: srcUsedMat, matrixWorld: new RealThree.Matrix4() });
+            cb({ isMesh: true, geometry: srcGeo2, material: srcUnusedMat, matrixWorld: new RealThree.Matrix4() });
+        }
+    };
+    const fakeD3dKit = {
+        _getGltfLoader() {
+            return { load(_u, onLoad) { onLoad({ scene: fakeScene }); } };
+        }
+    };
+    const loaded = await Kits.loadKitPbrAsset(fakeD3dKit, '/assets/models/test_kit.glb');
+    assert.ok(loaded && loaded.geo && loaded.mat, 'loadKitPbrAsset must return merged geo and cloned mat');
+    assert.strictEqual(geoDisposed, 2, `Both source geometries must be disposed after merge, got ${geoDisposed}`);
+    assert.strictEqual(srcMatDisposed, 1, `Original uncloned source material must be disposed, got ${srcMatDisposed}`);
+    assert.strictEqual(unusedMatDisposed, 1, `Unused source material must be disposed, got ${unusedMatDisposed}`);
+    assert.strictEqual(unusedTexDisposed, 1, `Unused source texture must be disposed, got ${unusedTexDisposed}`);
+    assert.strictEqual(usedTexDisposed, 0, `Texture shared by preserved cloned material must NOT be disposed, got ${usedTexDisposed}`);
+
+    // Verify in-flight race: if dispose(d3d) clears _realmKitState before load resolves, late merged geometry is immediately disposed
+    let lateResolveCb = null;
+    let lateSrcGeoDisposed = 0;
+    const raceD3d = {
+        _getGltfLoader() {
+            return { load(_u, onLoad) { lateResolveCb = onLoad; } };
+        }
+    };
+    const raceP = Kits.syncWallFixture(raceD3d, 'iron_cresset');
+    Kits.dispose(raceD3d);
+    const raceGeo = new RealThree.BufferGeometry();
+    raceGeo.setAttribute('position', new RealThree.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
+    raceGeo.dispose = () => { lateSrcGeoDisposed++; };
+    if (lateResolveCb) {
+        lateResolveCb({ scene: { updateMatrixWorld() {}, traverse(cb) { cb({ isMesh: true, geometry: raceGeo, material: null, matrixWorld: new RealThree.Matrix4() }); } } });
+    }
+    const raceRes = await raceP;
+    assert.strictEqual(raceRes, false, 'Late-resolving fixture after dispose(d3d) must return false');
+    assert.strictEqual(lateSrcGeoDisposed, 1, 'Source geometry from late-resolving fixture must be disposed');
+
+    // 4. Wave 6A & 6B using real Three.js math (real Vector3/Quaternion/Bone/PerspectiveCamera)
+    const { exports: Tactical } = loadModuleInVm('js/dungeon3d-tactical.js', {
+        THREE: RealThree,
+        document: {
+            getElementById(id) {
+                if (id !== 'message-feed-window') return null;
+                return {
+                    classList: { contains: () => false },
+                    getBoundingClientRect: () => ({ left: 296, top: 620, right: 780, bottom: 740, width: 484, height: 120 })
+                };
+            }
+        }
+    });
+
+    // 4a. Unarmed idle humanoid with flared A-pose arms (~45 deg out) gets smoothly relaxed downward
+    const rootGroup = new RealThree.Group();
+    const upperL = new RealThree.Bone(); upperL.position.set(0.18, 1.35, 0);
+    const lowerL = new RealThree.Bone(); lowerL.position.set(0.22, -0.22, 0); // 45 deg outward A-pose
+    const handL = new RealThree.Bone(); handL.position.set(0.18, -0.22, 0);
+    upperL.add(lowerL); lowerL.add(handL);
+    const upperR = new RealThree.Bone(); upperR.position.set(-0.18, 1.35, 0);
+    const lowerR = new RealThree.Bone(); lowerR.position.set(-0.22, -0.22, 0);
+    const handR = new RealThree.Bone(); handR.position.set(-0.18, -0.22, 0);
+    upperR.add(lowerR); lowerR.add(handR);
+    const spine = new RealThree.Bone();
+    rootGroup.add(spine); rootGroup.add(upperL); rootGroup.add(upperR);
+    rootGroup.updateMatrixWorld(true);
+
+    const npcEntity = {
+        templateKey: 'char_female_peasant',
+        modelTemplateKey: 'char_female_peasant',
+        _mixer: {},
+        _activeAnimState: 'idle',
+        _heldAttachments: [],
+        _bobPhase: 0.4,
+        monsterData: { race: 'Lamp-Oracle' },
+        creatureMesh: rootGroup,
+        _rigBones: { upperarm_l: upperL, lowerarm_l: lowerL, hand_l: handL, upperarm_r: upperR, lowerarm_r: lowerR, hand_r: handR, spine_01: spine }
+    };
+    const p0 = new RealThree.Vector3(), p1 = new RealThree.Vector3();
+    upperL.getWorldPosition(p0); lowerL.getWorldPosition(p1);
+    const beforeDirL = p1.clone().sub(p0).normalize();
+    assert.ok(beforeDirL.y > -0.80, `Precondition: flared A-pose armL.y should be > -0.80, got ${beforeDirL.y}`);
+    const didRelax = Tactical.relaxUnarmedHumanoidIdlePose({}, npcEntity, 1000);
+    assert.strictEqual(didRelax, true, 'relaxUnarmedHumanoidIdlePose must relax flared unarmed idle humanoid');
+    rootGroup.updateMatrixWorld(true);
+    upperL.getWorldPosition(p0); lowerL.getWorldPosition(p1);
+    const afterDirL = p1.clone().sub(p0).normalize();
+    assert.ok(afterDirL.y < -0.92, `Relaxed armL.y must hang naturally below -0.92, got ${afterDirL.y}`);
+
+    // Skip walking, attacking, sleeping, and fully armed humanoids
+    npcEntity._activeAnimState = 'walk';
+    assert.strictEqual(Tactical.relaxUnarmedHumanoidIdlePose({}, npcEntity, 1000), false, 'Must skip walking NPCs');
+    npcEntity._activeAnimState = 'idle';
+    npcEntity.isAsleep = true;
+    assert.strictEqual(Tactical.relaxUnarmedHumanoidIdlePose({}, npcEntity, 1000), false, 'Must skip sleeping NPCs');
+    npcEntity.isAsleep = false;
+    npcEntity._heldAttachments = [{ role: 'weapon', bone: handR }, { role: 'shield', bone: handL }];
+    assert.strictEqual(Tactical.relaxUnarmedHumanoidIdlePose({}, npcEntity, 1000), false, 'Must skip weapon+shield armed humanoids');
+
+    // 4b. Wave 6B nameplate adaptive readability scaling & LOG HUD non-overlap lift
+    const cam = new RealThree.PerspectiveCamera(60, 1440 / 900, 0.1, 100);
+    cam.position.set(0, 1.35, 0);
+    cam.lookAt(0, 1.25, -5);
+    cam.updateMatrixWorld(true);
+    cam.updateProjectionMatrix();
+    const d3dNp = {
+        camera: cam,
+        renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1440, height: 900 }) } }
+    };
+    const petNp = { visible: true, _baseScaleW: 0.68, _baseScaleH: 0.19, scale: new RealThree.Vector3(0.68, 0.19, 1), position: new RealThree.Vector3(0, 0.65, 0) };
+    const farNp = { visible: true, _baseScaleW: 0.68, _baseScaleH: 0.19, scale: new RealThree.Vector3(0.68, 0.19, 1), position: new RealThree.Vector3(0, 1.9, 0) };
+    const petEnt = { position: new RealThree.Vector3(0, 0, -2.2), modelHeight: 0.55, nameplate: petNp };
+    const farEnt = { position: new RealThree.Vector3(0, 0, -8.25), modelHeight: 1.66, nameplate: farNp };
+    Tactical.updateNameplatePresentation(d3dNp, [
+        { entity: petEnt, dist: 2.2 },
+        { entity: farEnt, dist: 8.25 }
+    ], 1000);
+    // Pet nameplate overlaps logRect top=620 at y=0.76 -> must be lifted cleanly above baseY=0.76
+    assert.ok(petNp.position.y > 0.85, `Short 1-tile pet nameplate colliding with LOG rect must lift cleanly above 0.85m, got ${petNp.position.y}`);
+    assert.ok(petNp.scale.x <= 0.68, `Close 2.2m nameplate should clamp scale <= 1.0x (0.68), got ${petNp.scale.x}`);
+    // Far 8.25m NPC nameplate must scale up adaptively for readability (> 1.6x base)
+    assert.ok(farNp.scale.x > 0.68 * 1.6, `Distant 8.25m NPC nameplate must scale up > 1.6x for legibility, got ${(farNp.scale.x / 0.68).toFixed(2)}x`);
+}
+
 async function runAll() {
     console.log('=== YASD 3D v14.6 Visual & HUD Regression Suite ===');
     runNamedTest(fow_wall_floor_and_monster_rim);
@@ -1530,6 +1768,7 @@ async function runAll() {
     await asyncRunNamedTest(sweep3_and_m1_fow_paperdoll_vfx_css_tactical);
     runNamedTest(wave4_r128_kit_norm_fow_x4000_toast_and_chronicle_polish);
     runNamedTest(wave5_veins_portal_sanctum_mobile_and_emoji_polish);
+    await asyncRunNamedTest(wave6_sweep11_npc_idle_nameplates_and_kits);
     console.log(`ALL ${passedTests}/${totalTests} v14.6 visual & HUD checks PASSED.`);
 }
 
