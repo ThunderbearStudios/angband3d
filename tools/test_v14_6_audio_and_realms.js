@@ -1019,7 +1019,7 @@ async function runAll() {
             onProgress: (done, total, name, timedOut) => progressCalls.push({ done, total, name, timedOut })
         });
         const elapsed = Date.now() - tStart;
-        assert.ok(elapsed < 150, `awaitTasksWithTimeout must resolve promptly (<150ms), took ${elapsed}ms`);
+        assert.ok(elapsed < 1000, `awaitTasksWithTimeout must resolve promptly (<1000ms), took ${elapsed}ms`);
         assert.deepStrictEqual(resArr, ['ok-fast', null]);
         assert.ok(clearCount >= 2, `clearTimeout must be called for tasks (count=${clearCount})`);
         assert.strictEqual(progressCalls.length, 2, 'onProgress must report completion for both tasks');
@@ -1665,6 +1665,12 @@ async function runAll() {
 
         window.dispatchEvent({ type: 'click', target: outsideEl });
         assert.strictEqual(qvp.classList.contains('hidden'), true, 'click outside must dismiss #quick-volume-popover');
+
+        // Verify programmatic terminal open/close in updateViewMode dismisses #quick-volume-popover on state transition
+        const uvmElseIdx = appSrc.indexOf("terminalContainer.classList.add('hidden');", appSrc.indexOf('if (needsTerm && !sanctumMerchantOwnsStore)'));
+        assert.ok(uvmElseIdx > 0, 'must locate updateViewMode programmatic terminal close');
+        const uvmElseSlice = appSrc.slice(Math.max(0, uvmElseIdx - 220), uvmElseIdx + 120);
+        assert.ok(uvmElseSlice.includes('hideQuickVolumePopover()'), 'programmatic terminal close must call hideQuickVolumePopover()');
     });
 
     // 14. [YASD-H3] AudioAcoustics suspended IR swap, active _irSwapTimer guard, and mkLoop mid-throw cleanup

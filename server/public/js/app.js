@@ -7512,6 +7512,7 @@ function __initApp() {
         if (needsTerm && !sanctumMerchantOwnsStore) {
             wasInStore = inStore;
             const isInGameModal = Boolean(currentFrame && currentFrame.phase === 'play' && !forceTerminal);
+            if (terminalContainer.classList.contains('hidden')) hideQuickVolumePopover();
             terminalContainer.classList.remove('hidden');
             terminalContainer.classList.toggle('in-game-modal', isInGameModal);
             document.body.classList.add('terminal-mode-active', 'terminal-active');
@@ -7547,6 +7548,7 @@ function __initApp() {
                 terminal.render(currentFrame.term);
             }
         } else {
+            if (!terminalContainer.classList.contains('hidden') || document.body.classList.contains('terminal-mode-active')) hideQuickVolumePopover();
             terminalContainer.classList.add('hidden');
             terminalContainer.classList.remove('in-game-modal');
             document.body.classList.remove('terminal-mode-active', 'terminal-active', 'grimoire-primary-open');
