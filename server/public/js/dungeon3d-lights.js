@@ -14,12 +14,12 @@
 
     const REALM_SCONCE_COLORS = Object.freeze({
         angband:        [1.12, 0.64, 0.24],
-        silq:           [0.72, 0.88, 1.12],
+        silq:           [0.80, 0.96, 1.24],
         hengband:       [1.15, 0.46, 0.26],
         frogcomposband: [0.96, 0.56, 1.12],
         nethack:        [1.04, 0.72, 0.34],
-        dcss:           [1.06, 0.82, 0.44],
-        brogue:         [0.42, 0.98, 0.84],
+        dcss:           [1.12, 0.86, 0.48],
+        brogue:         [0.46, 1.38, 1.18],
         rogue:          [1.16, 0.78, 0.26],
         ryod:           [0.98, 0.64, 1.05]
     });
@@ -245,7 +245,7 @@
 
         if (Array.isArray(sconces)) {
             const sr = sconceRgb[0], sg = sconceRgb[1], sb = sconceRgb[2];
-            const sconceInvR2 = 1.0 / 54.0;
+            const sconceInvR2 = realmKey === 'brogue' ? (1.0 / 68.0) : (1.0 / 54.0);
             for (let i = 0; i < sconces.length; i++) {
                 const s = sconces[i];
                 if (!s) continue;

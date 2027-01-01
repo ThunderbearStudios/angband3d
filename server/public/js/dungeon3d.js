@@ -3879,8 +3879,13 @@ class Dungeon3D {
                     if (!fRow) continue;
                     if (!mapHasTrees && (fRow.includes('29') || fRow.includes('2a'))) mapHasTrees = true;
                     if (!mapHasDoors && (fRow.includes('06') || fRow.includes('07') || fRow.includes('08') || fRow.includes('09'))) mapHasDoors = true;
-                    if (!mapHasQuartz && (fRow.includes('0e') || fRow.includes('32'))) mapHasQuartz = true;
-                    if (!mapHasMagma && (fRow.includes('0f') || fRow.includes('33'))) mapHasMagma = true;
+                    if (!mapHasQuartz || !mapHasMagma) {
+                        for (let ci = 0; ci + 1 < fRow.length; ci += 2) {
+                            const hx = fRow.slice(ci, ci + 2);
+                            if (hx === '12' || hx === '14') mapHasQuartz = true;
+                            else if (hx === '11' || hx === '13') mapHasMagma = true;
+                        }
+                    }
                 }
             }
 

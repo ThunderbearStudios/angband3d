@@ -119,6 +119,8 @@
             <symbol id="ico-gamepad" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4.5" width="12" height="7" rx="2.5"/><path d="M5 6.5v3M3.5 8h3M10.5 7.2h.01M12 8.8h.01"/></symbol>
             <symbol id="ico-walk" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="3" r="1.4"/><path d="M6.5 6.5l2-1 2 2M8 5.5l-1.5 4.2-2.2 3.3M8 9.2l2.3 1.3.7 3"/></symbol>
             <symbol id="ico-mute" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="3,6 6,6 9.5,3 9.5,13 6,10 3,10" fill="currentColor" fill-opacity="0.18"/><path d="M11.5 5.8l3 4.4M14.5 5.8l-3 4.4"/></symbol>
+            <symbol id="ico-bolt" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.8L4 9h4l-1.5 5.2L12 7H8l1.5-5.2z"/></symbol>
+            <symbol id="ico-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></symbol>
         </svg>
         <!-- 3D Dungeon WebGL Viewport -->
         <canvas id="viewport-canvas"></canvas>
@@ -1023,20 +1025,21 @@
                     <div class="main-menu-subtitle" id="pause-char-display">Current Character: Hero</div>
                 </div>
 
-                <div class="pause-audio-toolbar" style="flex-wrap:wrap; gap:8px;">
-                    <button id="btn-pause-mute" class="btn-pause-mute" title="Toggle Sound / Mute"><svg class="menu-svg" aria-hidden="true"><use href="#ico-audio"/></svg> Sound On</button>
+                <div class="pause-audio-toolbar">
+                    <div class="pause-audio-pair"><button id="btn-pause-mute" class="btn-pause-mute" title="Toggle Sound / Mute"><svg class="menu-svg" aria-hidden="true"><use href="#ico-audio"/></svg> Sound On</button>
                     <div class="pause-volume-wrap">
                         <span class="pause-vol-label">Volume:</span>
                         <input type="range" id="pause-volume-slider" class="volume-range-slider" min="0" max="100" value="75" step="1" title="Adjust Volume" aria-label="Master Volume">
                         <span id="pause-volume-label" class="volume-label">75%</span>
-                    </div>
-                    <button type="button" id="btn-pause-music-mute" class="btn-pause-mute" title="Toggle Music Mute"><svg class="menu-svg" aria-hidden="true"><use href="#ico-spark"/></svg> Music: ON</button>
+                    </div></div>
+                    <div class="pause-audio-pair"><button type="button" id="btn-pause-music-mute" class="btn-pause-mute" title="Toggle Music Mute"><svg class="menu-svg" aria-hidden="true"><use href="#ico-spark"/></svg> Music: ON</button>
                     <div class="pause-volume-wrap">
                         <span class="pause-vol-label">Music:</span>
                         <input type="range" id="pause-music-slider" class="volume-range-slider" min="0" max="100" value="85" step="1" title="Adjust Music Volume" aria-label="Music Volume">
                         <span id="pause-music-label" class="volume-label">85%</span>
-                    </div>
+                    </div></div>
                     <button id="btn-pause-invert" class="btn-pause-invert" title="Toggle Invert Drag Look"><svg class="menu-svg" aria-hidden="true"><use href="#ico-refresh"/></svg> Drag: Normal</button>
+                    <button type="button" id="btn-pause-audio-mixer" class="btn-pause-mute" title="Open Full Audio, Reverb & Voice Mixer" aria-controls="quick-volume-popover" aria-expanded="false"><svg class="menu-svg" aria-hidden="true"><use href="#ico-settings"/></svg> Mixer</button>
                 </div>
 
                 <div class="pause-section-header">Display &amp; Controls</div>
@@ -1050,7 +1053,7 @@
                     <button id="btn-graphics-preset" class="icon-btn" title="Cycle 3D Graphics Quality Preset (Ultra Realism / Enhanced / Classic)"><span class="gfx-icon"><svg class="menu-svg" aria-hidden="true"><use href="#ico-spark"/></svg></span> <span class="gfx-label">GFX: Ultra</span></button>
                     <button id="btn-pause-reset-hud" class="icon-btn" title="Reset all HUD panels &amp; D-Pad to default positions">↺ Reset HUD</button>
                     <button type="button" id="btn-open-settings" class="icon-btn" title="Graphics, Audio, Handheld &amp; Interface Settings"><svg class="menu-svg" aria-hidden="true"><use href="#ico-wrench"/></svg> Settings</button>
-                    <div class="pause-volume-wrap" title="Camera Head Bob &amp; Hit Shake Intensity">
+                    <div class="pause-sliders-row"><div class="pause-volume-wrap" title="Camera Head Bob &amp; Hit Shake Intensity">
                         <span class="pause-vol-label">Bob/Shake:</span>
                         <input type="range" id="pause-headbob-slider" class="volume-range-slider" min="0" max="100" value="100" step="5" aria-label="Head Bob and Shake Intensity">
                         <span id="pause-headbob-label" class="volume-label">100%</span>
@@ -1059,7 +1062,7 @@
                         <label for="hud-scale-range" class="pause-vol-label">HUD Scale:</label>
                         <input type="range" id="hud-scale-range" class="volume-range-slider" min="0.85" max="1.25" step="0.05" value="1" aria-label="HUD Scale">
                         <span id="hud-scale-val" class="volume-label">100%</span>
-                    </div>
+                    </div></div>
                 </div>
 
                 <div class="main-menu-options" id="pause-menu-options">

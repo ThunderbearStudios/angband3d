@@ -1376,6 +1376,149 @@ function wave4_r128_kit_norm_fow_x4000_toast_and_chronicle_polish() {
     assert.ok(!/Sworn:|activeMythicVow\.epithet/.test('') && !cmSrc.includes('🕯️'), 'Mythic vow badges/toasts must not contain candle emoji');
 }
 
+function wave5_veins_portal_sanctum_mobile_and_emoji_polish() {
+    const MockThree = createMockThree();
+
+    // 1. Tactical PBR vein shader unlocks on uHasArmMap > 0.5 without requiring missing KTX2 disp heightMap
+    const { exports: Tactical } = loadModuleInVm('js/dungeon3d-tactical.js', { THREE: MockThree });
+    const fakeVeinMat = {
+        roughnessMap: { _isKtx2: true },
+        userData: {},
+        color: { setRGB() {} },
+        onBeforeCompile: null
+    };
+    Tactical.applyWorldPbrShader({}, fakeVeinMat, 'vein', 0);
+    assert.strictEqual(typeof fakeVeinMat.onBeforeCompile, 'function', 'applyWorldPbrShader must wire onBeforeCompile for vein');
+    const fakeShader = {
+        uniforms: {},
+        vertexShader: '#include <common>\n#include <begin_vertex>\n#include <project_vertex>',
+        fragmentShader: '#include <uv_pars_fragment>\n#include <logdepthbuf_fragment>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n#include <normal_fragment_maps>\n#include <emissivemap_fragment>\n#include <lights_fragment_end>\n#include <opaque_fragment>'
+    };
+    fakeVeinMat.onBeforeCompile(fakeShader);
+    assert.ok(!fakeShader.fragmentShader.includes('uHasArmMap > 0.5 && uHasHeightMap > 0.5'),
+        'Vein shader must not gate photorealistic basalt/seam rendering on missing uHasHeightMap');
+    assert.ok(fakeShader.fragmentShader.includes('if (uHasArmMap > 0.5)'),
+        'Vein shader must activate whenever KTX2 ARM map is present');
+    assert.ok(fakeShader.fragmentShader.includes('uHasHeightMap > 0.5 ? texture2D(uHeightMap, yasdUv).r') || fakeShader.fragmentShader.includes('(uHasHeightMap > 0.5) ? texture2D(uHeightMap, yasdUv).r'),
+        'Vein shader must safely fall back hVal when uHasHeightMap is 0');
+
+    // 2. Brogue bioluminescent sconce palette & wider reach in Dungeon3DLights
+    const { exports: Lights } = loadModuleInVm('js/dungeon3d-lights.js', { THREE: MockThree });
+    const fakeD3d = {
+        realm: 'brogue',
+        cellSize: 2.0,
+        camera: { position: new MockThree.Vector3(0, 1.5, 0) },
+        _dynLightHookedMaterials: new Set()
+    };
+    const count = Lights.syncFromScene(fakeD3d, { x: 0, y: 0 }, [{ x: 2, y: 2, z: 0 }]);
+    assert.strictEqual(count, 1, 'Brogue sconce must sync into dynamic light array');
+    const pos0 = fakeD3d._dynLightArrayState.posArr[0];
+    const col0 = fakeD3d._dynLightArrayState.colArr[0];
+    assert.ok(Math.abs(pos0.w - (1 / 68)) < 1e-4, `Brogue sconce invR2 expected 1/68, got ${pos0.w}`);
+    assert.ok(col0.y > 1.2 && col0.z > 1.0, `Brogue sconce must emit vivid cyan-emerald glow, got (${col0.x},${col0.y},${col0.z})`);
+
+    // 3. SanctumUI Escape dismisses #quick-volume-popover first without closing Sanctum
+    let qvpOpen = true;
+    let hideQvpCalls = 0;
+    const qvpEl = {
+        classList: {
+            contains: (c) => c === 'hidden' ? !qvpOpen : false,
+            add: (c) => { if (c === 'hidden') qvpOpen = false; },
+            remove: () => {}
+        },
+        matches: (sel) => sel === ':popover-open' ? qvpOpen : false,
+        hidePopover: () => { qvpOpen = false; }
+    };
+    const mkMockEl = (tag) => {
+        const cls = new Set();
+        const children = [];
+        const node = {
+            tagName: String(tag || 'DIV').toUpperCase(),
+            id: '', className: '', textContent: '', value: '', type: '', style: {}, dataset: {},
+            children,
+            classList: {
+                add: (...a) => a.forEach((c) => cls.add(c)),
+                remove: (...a) => a.forEach((c) => cls.delete(c)),
+                toggle: (c, f) => (f === undefined ? (cls.has(c) ? cls.delete(c) : cls.add(c)) : (f ? cls.add(c) : cls.delete(c))),
+                contains: (c) => cls.has(c)
+            },
+            appendChild(c) { if (c) children.push(c); return c; },
+            append(...args) { for (const a of args) if (a) children.push(a); },
+            replaceChildren(...args) { children.length = 0; for (const a of args) if (a) children.push(a); },
+            remove() {},
+            contains: (t) => t === node || children.some((c) => c && typeof c.contains === 'function' && c.contains(t)),
+            addEventListener() {},
+            setAttribute() {},
+            getAttribute: () => null,
+            focus() {},
+            blur() {},
+            querySelector: () => null,
+            querySelectorAll: () => []
+        };
+        return node;
+    };
+    const mockBody = mkMockEl('body');
+    const mockDoc = {
+        activeElement: null,
+        body: mockBody,
+        getElementById: (id) => (id === 'quick-volume-popover' ? qvpEl : null),
+        createElement: (tag) => mkMockEl(tag),
+        createElementNS: (_ns, tag) => mkMockEl(tag),
+        createTextNode: (t) => ({ textContent: String(t || '') }),
+        querySelector: () => null,
+        querySelectorAll: () => []
+    };
+    const { exports: Sanctum } = loadModuleInVm('js/sanctum-ui.js', {
+        document: mockDoc,
+        window: {
+            __app: { hideQuickVolumePopover: () => { hideQvpCalls++; qvpOpen = false; } },
+            addEventListener() {}
+        }
+    });
+    Sanctum.show({ player: { name: 'Hero', hp: 10, maxHp: 10, inventory: [], equipment: [] } }, 'angband', null, 'gear', 'pack');
+    assert.strictEqual(Sanctum.isOpen(), true, 'Sanctum must be open before Escape test');
+    let prevented = 0;
+    Sanctum.handleKeyDown({ key: 'Escape', preventDefault() { prevented++; } });
+    assert.strictEqual(hideQvpCalls, 1, 'First Escape must dismiss #quick-volume-popover');
+    assert.strictEqual(Sanctum.isOpen(), true, 'First Escape while popover is open must NOT close Sanctum');
+    Sanctum.handleKeyDown({ key: 'Escape', preventDefault() { prevented++; } });
+    assert.strictEqual(Sanctum.isOpen(), false, 'Second Escape must close Sanctum');
+    assert.strictEqual(prevented, 2, 'Both Escape presses must call preventDefault');
+
+    // 4. CSS contracts: mobile realm-pill transparent .rp-info, balanced 3-col mobile action bar (Hero 2 cols + More col 3), accessible 11px 18/xx stat fit & banner clearance
+    const w7Css = readPublic('css/wave7-ui-overhaul.css');
+    assert.ok(/@media\s*\(max-width:\s*960px\)[\s\S]{0,160}#main-menu-overlay\s+\.realm-pill-btn\s+\.rp-info\s*\{[^}]*background:\s*transparent/i.test(w7Css),
+        'wave7-ui-overhaul.css must reset mobile .realm-pill-btn .rp-info background to transparent');
+    const slCss = readPublic('css/sightline-polish.css');
+    assert.ok(slCss.includes('grid-column:1 / 3') && slCss.includes('#btn-action-more') && slCss.includes('grid-column:3 / 4'),
+        'sightline-polish.css mobile action bar must pair #btn-hero-action (cols 1-2) and #btn-action-more (col 3) on row 1 to eliminate orphan More row');
+    assert.ok(/#char-panel\s+#stats-strip\s+\.stat-value\s*\{[^}]*font-size:\s*11px[^}]*text-overflow:\s*clip/i.test(slCss),
+        'sightline-polish.css must keep accessible 11px #stats-strip .stat-value with non-truncating clip');
+
+    // 5. #btn-pause-audio-mixer registered in index.html, app.js (AUDIO_CFG_BTN_IDS + 3 outside-dismiss guards), and input.js
+    const htmlSrc = readPublic('index.html');
+    const appSrc = readPublic('js/app.js');
+    const inputSrc = readPublic('js/input.js');
+    const hudSrc = readPublic('js/hud.js');
+    assert.ok(htmlSrc.includes('id="btn-pause-audio-mixer"'), 'index.html must include #btn-pause-audio-mixer');
+    assert.ok(appSrc.includes("'btn-pause-audio-mixer'"), 'app.js AUDIO_CFG_BTN_IDS must include btn-pause-audio-mixer');
+    assert.ok((appSrc.match(/#btn-pause-audio-mixer/g) || []).length >= 3, 'app.js outside-dismiss guards must all include #btn-pause-audio-mixer');
+    assert.ok(inputSrc.includes("'btn-pause-audio-mixer'"), 'input.js _dismissQuickVolumePopover must reset btn-pause-audio-mixer');
+
+    // 6. Zero UI-DARK-01 raw emojis / Sil-Q tofu glyphs in app.js, hud.js, and input.js context pills
+    assert.ok(!appSrc.includes('📈 Spend Skill XP') && !appSrc.includes('🌟 SIL-Q') && !appSrc.includes('🧭 3D:') && !appSrc.includes('⚡ Local [0ms]'),
+        'app.js must not contain raw Sil-Q/compass/bolt emojis');
+    assert.ok(!hudSrc.includes('⚡ Local [0ms]') && !hudSrc.includes('☀️ Daylight') && !hudSrc.includes('⚡ Spd'),
+        'hud.js must not contain raw bolt/sun emojis in ping/footer');
+    assert.ok(!inputSrc.includes("icon: '💬'") && !inputSrc.includes("icon: '⛲'") && !inputSrc.includes("icon: '🧪'"),
+        'input.js context tile pills must use pure-DOM SVG icons instead of raw emojis');
+
+    // 7. dungeon3d.js ensureLevelReady detects canonical 0x11/0x12/0x13/0x14 magma/quartz feature IDs (fixes DL1 vein preload)
+    const d3dSrc = readPublic('js/dungeon3d.js');
+    assert.ok(d3dSrc.includes("hx === '12' || hx === '14'") && d3dSrc.includes("hx === '11' || hx === '13'"),
+        'dungeon3d.js ensureLevelReady must check canonical Angband magma (11/13) and quartz (12/14) hex feature codes');
+}
+
 async function runAll() {
     console.log('=== YASD 3D v14.6 Visual & HUD Regression Suite ===');
     runNamedTest(fow_wall_floor_and_monster_rim);
@@ -1386,6 +1529,7 @@ async function runAll() {
     runNamedTest(v2_pipeline_dispose_clears_scene_environment);
     await asyncRunNamedTest(sweep3_and_m1_fow_paperdoll_vfx_css_tactical);
     runNamedTest(wave4_r128_kit_norm_fow_x4000_toast_and_chronicle_polish);
+    runNamedTest(wave5_veins_portal_sanctum_mobile_and_emoji_polish);
     console.log(`ALL ${passedTests}/${totalTests} v14.6 visual & HUD checks PASSED.`);
 }
 

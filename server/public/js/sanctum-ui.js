@@ -1599,6 +1599,17 @@
 
         if (e.key === 'Escape') {
             e.preventDefault();
+            const qvp = typeof document !== 'undefined' ? document.getElementById('quick-volume-popover') : null;
+            const qvpOpen = Boolean(qvp && ((typeof qvp.matches === 'function' && qvp.matches(':popover-open')) || !qvp.classList.contains('hidden')));
+            if (qvpOpen) {
+                if (root && root.__app && typeof root.__app.hideQuickVolumePopover === 'function') {
+                    root.__app.hideQuickVolumePopover();
+                } else {
+                    try { if (typeof qvp.hidePopover === 'function') qvp.hidePopover(); } catch (_) {}
+                    qvp.classList.add('hidden');
+                }
+                return true;
+            }
             if (inInput && typeof active.blur === 'function') {
                 active.blur();
             } else {

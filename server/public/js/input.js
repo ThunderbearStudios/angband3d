@@ -794,20 +794,20 @@ class InputController {
                 ctxAlt = { icon: '🕯️', label: 'Offer', key: '#offer', keyLabel: '#offer', title: 'Offer a corpse or item at this altar (#offer)' };
             }
         } else if (standingFountain && (curRealm === 'nethack' || curRealm === 'dcss' || curRealm === 'ryod' || curRealm === 'brogue')) {
-            ctxPrimary = { icon: '⛲', label: 'Drink', key: 'q', keyLabel: 'q', title: 'Drink from this fountain (q)' };
+            ctxPrimary = { svgId: 'ico-flask', icon: '', label: 'Drink', key: 'q', keyLabel: 'q', title: 'Drink from this fountain (q)' };
             if (curRealm === 'nethack') {
-                ctxAlt = { icon: '🧪', label: 'Dip', key: '#dip', keyLabel: '#dip', title: 'Dip an item into this fountain (#dip)' };
+                ctxAlt = { svgId: 'ico-flask', icon: '', label: 'Dip', key: '#dip', keyLabel: '#dip', title: 'Dip an item into this fountain (#dip)' };
             }
         } else if (standingForge) {
-            ctxPrimary = { icon: '⚒️', label: 'Forge', key: '0', keyLabel: '0', title: 'Smith at the Forge (0)' };
+            ctxPrimary = { svgId: 'ico-wrench', icon: '', label: 'Forge', key: '0', keyLabel: '0', title: 'Smith at the Forge (0)' };
         } else if (onAnvil) {
-            ctxPrimary = { icon: '⚒️', label: 'Anvil', key: '0', keyLabel: '0', title: 'Use Forging Anvil (0)' };
+            ctxPrimary = { svgId: 'ico-wrench', icon: '', label: 'Anvil', key: '0', keyLabel: '0', title: 'Use Forging Anvil (0)' };
         } else if (nearCage) {
-            ctxPrimary = { icon: '🔓', label: 'Free', key: 'p', keyLabel: 'p', title: 'Free captive ally from cage (p)' };
+            ctxPrimary = { svgId: 'ico-key', icon: '', label: 'Free', key: 'p', keyLabel: 'p', title: 'Free captive ally from cage (p)' };
         }
 
         if (nearNpc) {
-            const chatSpec = { icon: '💬', label: 'Chat', key: '#chat', keyLabel: '#chat', title: 'Talk to adjacent peaceful NPC (#chat)' };
+            const chatSpec = { svgId: 'ico-chat', icon: '', label: 'Chat', key: '#chat', keyLabel: '#chat', title: 'Talk to adjacent peaceful NPC (#chat)' };
             if (!ctxPrimary) ctxPrimary = chatSpec;
             else if (!ctxAlt) ctxAlt = chatSpec;
         }
@@ -826,10 +826,18 @@ class InputController {
                 const iconEl = el.querySelector('.act-icon');
                 const labelEl = el.querySelector('.act-label');
                 const keyEl = el.querySelector('.act-key');
-                if (iconEl) iconEl.textContent = spec.icon;
+                if (iconEl) {
+                    if (spec.svgId && typeof document.createElementNS === 'function') {
+                        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                        svg.setAttribute('class', 'act-svg'); svg.setAttribute('aria-hidden', 'true');
+                        const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+                        use.setAttribute('href', `#${spec.svgId}`); svg.appendChild(use);
+                        iconEl.replaceChildren(svg);
+                    } else iconEl.textContent = spec.icon || '';
+                }
                 if (labelEl) labelEl.textContent = spec.label;
                 if (keyEl) keyEl.textContent = spec.keyLabel;
-                if (!iconEl && !labelEl) el.textContent = `${spec.icon} ${spec.label} (${spec.keyLabel})`;
+                if (!iconEl && !labelEl) el.textContent = `${spec.label} (${spec.keyLabel})`;
             };
             applyCtxPill('btn-context-tile', ctxPrimary);
             applyCtxPill('btn-context-alt', ctxAlt);
@@ -1302,7 +1310,7 @@ class InputController {
         if (window.__app && typeof window.__app.hideQuickVolumePopover === 'function') { window.__app.hideQuickVolumePopover(); return true; }
         try { if (typeof qvPop.hidePopover === 'function' && (!qvPop.matches || qvPop.matches(':popover-open'))) qvPop.hidePopover(); } catch (_) {}
         qvPop.classList.add('hidden'); qvPop.classList.remove('is-open', ':popover-open');
-        for (const id of ['btn-sound-config', 'btn-global-audio-config', 'btn-term-audio-config', 'btn-menu-audio-settings', 'btn-sanctum-audio-config', 'btn-top-music']) {
+        for (const id of ['btn-sound-config', 'btn-global-audio-config', 'btn-term-audio-config', 'btn-menu-audio-settings', 'btn-sanctum-audio-config', 'btn-pause-audio-mixer', 'btn-top-music']) {
             const btn = document.getElementById(id);
             if (btn) { btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false'); }
         }

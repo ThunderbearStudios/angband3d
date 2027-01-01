@@ -104,7 +104,7 @@ class WebHUD {
     setPing(ms) {
         if (this.pingBadge) {
             if (ms === 0) {
-                this.pingBadge.textContent = '⚡ Local [0ms]';
+                this.pingBadge.textContent = 'Local [0ms]';
                 this.pingBadge.style.color = '#38bdf8';
             } else {
                 this.pingBadge.textContent = `Cloud [${ms}ms]`;
@@ -2203,7 +2203,7 @@ class WebHUD {
                 const spdStr = isSilQ ? (_fSpd > 0 ? `Fast (+${_fSpd})` : (_fSpd < 0 ? `Slow (${_fSpd})` : 'Normal (0)'))
                     : (_fSpd >= 110 ? (_fSpd > 110 ? `Fast (+${_fSpd - 110})` : 'Normal (0)') : (_fSpd > 0 ? `Slow (-${110 - _fSpd})` : (_fSpd < 0 ? `Slow (${_fSpd})` : 'Normal (0)')));
                 this._lastSpdStr = spdStr;
-                _sf(this.footerSpeed, (realm === 'hengband' && _fLang === 'jp') ? `⚡ 速度 ${spdStr.replace('Normal', '普通').replace('Fast', '加速').replace('Slow', '減速')}` : (realm === 'hengband' && _fLang === 'bilingual' ? `⚡ Spd (速度) ${spdStr}` : `⚡ Spd ${spdStr}`));
+                _sf(this.footerSpeed, (realm === 'hengband' && _fLang === 'jp') ? `速度 ${spdStr.replace('Normal', '普通').replace('Fast', '加速').replace('Slow', '減速')}` : (realm === 'hengband' && _fLang === 'bilingual' ? `Spd (速度) ${spdStr}` : `Spd ${spdStr}`));
             }
             if (this.footerLight) {
                 let lightItemName = (player.light_item && typeof player.light_item === 'object') ? String(player.light_item.name || player.light_item.desc || '') : String(player.light_item || '');
@@ -2219,13 +2219,13 @@ class WebHUD {
                 const cleanLightName = lightItemName ? lightItemName.replace(/\s*\(\d+\s*turns?[^)]*\)/i, '').trim() : 'None';
                 const hasLightItem = Boolean(lightItemName && lightItemName !== 'None');
                 const isLowFuel = hasLightItem && lightFuel > 0 && lightFuel <= 500;
-                let lightStr = depth === 0 ? (hasLightItem ? `☀️ ${cleanLightName}${lightFuel > 0 ? ` (${lightFuel}t)` : ''}` : '☀️ Daylight')
-                    : (hasLightItem ? `${isLowFuel ? '⚠️ ' : '🔥 '}${cleanLightName} (${lightFuel > 0 ? `${lightFuel}t` : `R:${_fLr}`})` : (_fLr > 0 ? `🔥 Light ${_fLr}` : '🌑 Dark'));
+                let lightStr = depth === 0 ? (hasLightItem ? `${cleanLightName}${lightFuel > 0 ? ` (${lightFuel}t)` : ''}` : 'Daylight')
+                    : (hasLightItem ? `${isLowFuel ? 'Low: ' : ''}${cleanLightName} (${lightFuel > 0 ? `${lightFuel}t` : `R:${_fLr}`})` : (_fLr > 0 ? `Light ${_fLr}` : 'Dark'));
                 if (realm === 'hengband' && (_fLang === 'jp' || _fLang === 'bilingual')) {
                     const jp = _fLang === 'jp';
-                    if (lightStr.includes('Daylight')) lightStr = jp ? '☀️ 昼光' : '☀️ Daylight (昼光)';
-                    else if (lightStr.includes('Dark')) lightStr = jp ? '🌑 暗闇' : '🌑 Dark (暗闇)';
-                    else if (lightStr.includes('Light')) lightStr = jp ? `🏮 光源 ${_fLr}` : `🏮 Light (光源) ${_fLr}`;
+                    if (lightStr.includes('Daylight')) lightStr = jp ? '昼光' : 'Daylight (昼光)';
+                    else if (lightStr.includes('Dark')) lightStr = jp ? '暗闇' : 'Dark (暗闇)';
+                    else if (lightStr.includes('Light')) lightStr = jp ? `光源 ${_fLr}` : `Light (光源) ${_fLr}`;
                 }
                 _sf(this.footerLight, lightStr, isLowFuel ? '#fbbf24' : '');
             }

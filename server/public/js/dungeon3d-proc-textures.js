@@ -1288,16 +1288,17 @@ function procCreateMagmaTexture(seedSize = 64) {
     const dGrid = procGetVeinDistGrid(s, 512, 77, false);
     return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
         const d = dGrid[iy * s + ix];
-        if (d < 0.20) {
-            const heat = 1.0 - d / 0.20;
-            return [0.92 + heat * 0.08, 0.24 + heat * 0.54, 0.02 + heat * 0.20];
+        if (d < 0.075) {
+            const heat = 1.0 - d / 0.075;
+            return [0.78 + heat * 0.18, 0.18 + heat * 0.42, 0.02 + heat * 0.10];
         }
         const stone = procAshlarVeinStoneBase(x, y, 0.64, 0.03);
-        if (d < 0.28) {
-            const slag = (0.28 - d) / 0.08;
-            return [stone[0] * (1 - slag * 0.5) + 0.22 * slag, stone[1] * (1 - slag * 0.6), stone[2] * (1 - slag * 0.6)];
+        const basalt = [stone[0] * 0.44, stone[1] * 0.44, stone[2] * 0.44];
+        if (d < 0.12) {
+            const slag = (0.12 - d) / 0.045;
+            return [basalt[0] * (1 - slag * 0.55) + 0.16 * slag, basalt[1] * (1 - slag * 0.72), basalt[2] * (1 - slag * 0.78)];
         }
-        return stone;
+        return basalt;
     }, true);
 }
 
@@ -1306,9 +1307,9 @@ function procCreateMagmaEmission(seedSize = 64) {
     const dGrid = procGetVeinDistGrid(s, 512, 77, false);
     return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
         const d = dGrid[iy * s + ix];
-        if (d < 0.20) {
-            const heat = 1.0 - d / 0.20;
-            return [0.96, 0.30 + heat * 0.46, 0.04 + heat * 0.14];
+        if (d < 0.075) {
+            const heat = 1.0 - d / 0.075;
+            return [0.78, 0.20 + heat * 0.34, 0.02 + heat * 0.08];
         }
         return [0, 0, 0];
     });
@@ -1401,11 +1402,13 @@ function procCreateQuartzTexture(seedSize = 64) {
     const dGrid = procGetVeinDistGrid(s, 512, 44, true);
     return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
         const d = dGrid[iy * s + ix];
-        if (d < 0.21) {
-            const facet = (procSmoothNoise(x * 0.26, y * 0.26, 12) - 0.5) * 0.22, core = (1.0 - d / 0.21) * 0.16;
-            return [Math.min(1, 0.76 + core + facet), Math.min(1, 0.84 + core + facet), Math.min(1, 0.92 + core + facet)];
+        if (d < 0.08) {
+            const facet = (procSmoothNoise(x * 0.26, y * 0.26, 12) - 0.5) * 0.16, core = (1.0 - d / 0.08) * 0.18;
+            return [Math.min(1, 0.68 + core + facet), Math.min(1, 0.76 + core + facet), Math.min(1, 0.86 + core + facet)];
         }
-        return procAshlarVeinStoneBase(x, y, 0.80, -0.01);
+        const st = procAshlarVeinStoneBase(x, y, 0.54, -0.01);
+        if (d < 0.13) { const t = (d - 0.08) / 0.05; return [st[0] * (0.8 + 0.2 * t), st[1] * (0.84 + 0.16 * t), Math.min(1, st[2] * (0.94 + 0.06 * t))]; }
+        return st;
     }, true);
 }
 
@@ -1414,7 +1417,7 @@ function procCreateQuartzEmission(seedSize = 64) {
     const dGrid = procGetVeinDistGrid(s, 512, 44, true);
     return procCreateSeedTexture(seedSize, 512, (x, y, ix, iy) => {
         const d = dGrid[iy * s + ix];
-        if (d < 0.19) { const c = (1.0 - d / 0.19) * 0.36; return [c * 0.45, c * 0.82, c]; }
+        if (d < 0.08) { const c = (1.0 - d / 0.08) * 0.22; return [c * 0.45, c * 0.78, c]; }
         return [0, 0, 0];
     });
 }
@@ -2527,6 +2530,10 @@ Dungeon3DProto.getContextualTextureSet = function getContextualTextureSet(theme,
     if (!this._suppressMenuPbrLoads && typeof this.ensurePbrSetReady === 'function') {
         const coreIds = [wallPhId, floorPhId, permPhId, ceilPhId].filter(Boolean);
         for (const id of coreIds) this.ensurePbrSetReady(id);
+        if (!outdoors && typeof THREE !== 'undefined' && THREE.IS_THREE_V2 && (curRealm === 'angband' || curRealm === 'silq' || curRealm === 'hengband' || curRealm === 'frogcomposband' || curRealm === 'ryod')) {
+            this.ensurePbrSetReady('marble_cliff_02');
+            this.ensurePbrSetReady('marble_cliff_01');
+        }
     }
 
     const wSet = ph.get(wallPhId), fSet = ph.get(floorPhId), pSet = ph.get(permPhId), cSet = ph.get(ceilPhId);

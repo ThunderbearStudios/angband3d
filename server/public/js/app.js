@@ -4836,7 +4836,7 @@ function __initApp() {
     // Audio Configuration Popover Drawer Lifecycle
     // # ROOT-CAUSE: Remove the 7500ms auto-close timer and the broken mouseleave -> showQuickVolumePopover() listener (which re-opened the popover on the same frame when clicking ✕ or ⚙), and decouple #btn-sound (instant Global Mute on HUD) from #btn-sound-config (deterministic open/close toggle for #quick-volume-popover underneath).
     let popoverDismissTimer = null;
-    const AUDIO_CFG_BTN_IDS = ['btn-sound-config', 'btn-global-audio-config', 'btn-term-audio-config', 'btn-menu-audio-settings', 'btn-sanctum-audio-config', 'btn-top-music'];
+    const AUDIO_CFG_BTN_IDS = ['btn-sound-config', 'btn-global-audio-config', 'btn-term-audio-config', 'btn-menu-audio-settings', 'btn-sanctum-audio-config', 'btn-pause-audio-mixer', 'btn-top-music'];
     function setConfigBtnExpanded(isOpen) {
         AUDIO_CFG_BTN_IDS.forEach((id) => {
             const cfgBtn = document.getElementById(id);
@@ -5081,7 +5081,7 @@ function __initApp() {
         quickVolPop.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
         document.addEventListener('pointerdown', (e) => {
             if ((!quickVolPop.matches || !quickVolPop.matches(':popover-open')) && quickVolPop.classList.contains('hidden')) return;
-            if (e.target && e.target.closest('#quick-volume-popover, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings, #btn-sanctum-audio-config, #btn-top-music')) return;
+            if (e.target && e.target.closest('#quick-volume-popover, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings, #btn-sanctum-audio-config, #btn-pause-audio-mixer, #btn-top-music')) return;
             hideQuickVolumePopover();
         });
     }
@@ -5193,12 +5193,12 @@ function __initApp() {
 
     // # ROOT-CAUSE: Include #btn-global-audio-config and #btn-term-audio-config in outside-click dismissal exclusion and wire #btn-load-close-x, #btn-pause-close-x, and backdrop click-outside on #load-modal and #pause-modal.
     window.addEventListener('click', (e) => {
-        if (!e.target.closest('#sound-control-group, #quick-volume-popover, #btn-sound, #btn-top-music, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings, #btn-sanctum-audio-config')) {
+        if (!e.target.closest('#sound-control-group, #quick-volume-popover, #btn-sound, #btn-top-music, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings, #btn-sanctum-audio-config, #btn-pause-audio-mixer')) {
             hideQuickVolumePopover();
         }
     });
     window.addEventListener('touchstart', (e) => {
-        if (!e.target.closest('#sound-control-group, #quick-volume-popover, #btn-sound, #btn-top-music, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings, #btn-sanctum-audio-config')) {
+        if (!e.target.closest('#sound-control-group, #quick-volume-popover, #btn-sound, #btn-top-music, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings, #btn-sanctum-audio-config, #btn-pause-audio-mixer')) {
             hideQuickVolumePopover();
         }
     }, { passive: true });
@@ -6546,14 +6546,14 @@ function __initApp() {
                 { key: 'enter', badge: '[⏎]', label: '✓ Accept Skills', gold: true },
                 { key: 'up', badge: '[▲]', label: '▲ Skill' }, { key: 'down', badge: '[▼]', label: '▼ Skill' },
                 { key: 'left', badge: '[◀]', label: '◀ -1' }, { key: 'right', badge: '[▶]', label: '▶ +1' },
-                { key: 'r', badge: '[r]', label: '🔄 Reset' },
-                { key: 'tab', badge: '[Tab]', label: '🌟 View Abilities', gold: true },
+                { key: 'r', badge: '[r]', label: 'Reset' },
+                { key: 'tab', badge: '[Tab]', label: 'View Abilities', gold: true },
                 { key: 'escape', badge: '[Esc]', label: 'Cancel' }
             ]));
         } else if (subForMirrors && subForMirrors.isSilqAbilityTree) {
             terminalTitle.textContent = subForMirrors.isSilqAbilityConfirm
-                ? '🌟 SIL-Q — CONFIRM ABILITY UNLOCK [y/n]'
-                : (subForMirrors.isSilqAbilityMenu2 ? '🌟 SIL-Q — SELECT & GAIN ABILITY' : '🌟 SIL-Q — CHOOSE SKILL PILLAR [a-h]');
+                ? 'SIL-Q — CONFIRM ABILITY UNLOCK [y/n]'
+                : (subForMirrors.isSilqAbilityMenu2 ? 'SIL-Q — SELECT & GAIN ABILITY' : 'SIL-Q — CHOOSE SKILL PILLAR [a-h]');
             setTermDpadVisible(true);
             if (subForMirrors.isSilqAbilityConfirm) {
                 setCtxActions(renderCtxButtons([
@@ -6564,10 +6564,10 @@ function __initApp() {
                 populateLetterRibbon(null, ['y', 'n']);
             } else if (subForMirrors.isSilqAbilityMenu2) {
                 setCtxActions(renderCtxButtons([
-                    { key: 'enter', badge: '[⏎]', label: '✨ Gain Highlighted Ability', gold: true },
+                    { key: 'enter', badge: '[⏎]', label: 'Gain Highlighted Ability', gold: true },
                     { key: 'left', badge: '[◀]', label: '◀ Skill Pillars', gold: true },
                     { key: 'up', badge: '[▲]', label: '▲ Up' }, { key: 'down', badge: '[▼]', label: '▼ Down' },
-                    { key: 'tab', badge: '[Tab]', label: '📈 Spend Skill XP' },
+                    { key: 'tab', badge: '[Tab]', label: 'Spend Skill XP' },
                     { key: 'escape', badge: '[Esc]', label: 'Close', gold: true }
                 ]));
                 const abilKeys = Array.isArray(subForMirrors.multiColumnItems) ? subForMirrors.multiColumnItems.map(it => it.key).filter(Boolean) : [];
@@ -6576,13 +6576,13 @@ function __initApp() {
                 setCtxActions(renderCtxButtons([
                     { key: 'right', badge: '[▶]', label: '▶ View Abilities', gold: true },
                     { key: 'up', badge: '[▲]', label: '▲ Up' }, { key: 'down', badge: '[▼]', label: '▼ Down' },
-                    { key: 'tab', badge: '[Tab]', label: '📈 Spend Skill XP', gold: true },
+                    { key: 'tab', badge: '[Tab]', label: 'Spend Skill XP', gold: true },
                     { key: 'escape', badge: '[Esc]', label: 'Close', gold: true }
                 ]));
                 populateLetterRibbon(null, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
             }
         } else if (isYesNoPrompt) {
-            terminalTitle.textContent = isHeng ? hengTitle('🎴 CONFIRM ACTION [y/n]', '🎴 CONFIRM ACTION / 確認 [y/n]', '🎴 確認 [y/n]') : '⚔ CONFIRM ACTION [y/n]';
+            terminalTitle.textContent = isHeng ? hengTitle('CONFIRM ACTION [y/n]', 'CONFIRM ACTION / 確認 [y/n]', '確認 [y/n]') : 'CONFIRM ACTION [y/n]';
             setCtxActions(renderCtxButtons([
                 { key: 'y', badge: '[y]', label: hengLabel('✓ Yes', '✓ Yes / はい', '✓ はい'), gold: true },
                 { key: 'n', badge: '[n]', label: hengLabel('✕ No', '✕ No / いいえ', '✕ いいえ'), outline: true },
@@ -6590,7 +6590,7 @@ function __initApp() {
             ]));
             populateLetterRibbon(effFrame.term ? effFrame.term.rows : null, ['y', 'n']);
         } else if (isQuantityPrompt) {
-            terminalTitle.textContent = '📦 ENTER QUANTITY';
+            terminalTitle.textContent = 'ENTER QUANTITY';
             setCtxActions(renderCtxButtons([
                 { key: 'enter', badge: '⏎', label: 'All (Default)', gold: true },
                 { key: '1', badge: '[1]', label: 'Just 1' },
@@ -6992,7 +6992,7 @@ function __initApp() {
         if (termFacingBadge) {
             if (inPlay && !isStore) {
                 termFacingBadge.style.display = 'inline-flex';
-                termFacingBadge.textContent = `🧭 3D: ${facingName} (${facingArrow})`;
+                termFacingBadge.textContent = `3D: ${facingName} (${facingArrow})`;
                 termFacingBadge.title = `Your 3D camera is facing ${facingName}. In classic view, the golden cone shows this view direction.`;
             } else {
                 termFacingBadge.style.display = 'none';
@@ -8402,7 +8402,7 @@ function __initApp() {
         network.onStatus = (status) => {
             if (hud.setStatus) {
                 if (engineMode === 'local') {
-                    hud.setStatus(status.includes('Error') ? status : '⚡ Local [0ms]');
+                    hud.setStatus(status.includes('Error') ? status : 'Local [0ms]');
                 } else {
                     hud.setStatus(status.includes('Connecting') ? 'Cloud [Connecting...]' : (status.includes('Connected') ? 'Cloud [Connected]' : status));
                 }
