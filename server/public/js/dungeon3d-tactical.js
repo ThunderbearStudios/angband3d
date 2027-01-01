@@ -2159,6 +2159,22 @@
             if (!d3d || !d3d.darkPortalMesh || !counts || counts.portal >= 1024) return;
             if (d3d.getFeatAt(map, x, y) === 2) return;
             const cs = d3d.cellSize || 2.0;
+            const lf = d3d.lastFrame;
+            if (lf && d3d._portalMonSeq !== lf.seq) {
+                d3d._portalMonSeq = lf.seq;
+                const mSet = d3d._portalMonCoords || (d3d._portalMonCoords = new Set());
+                mSet.clear();
+                const mons = lf.monsters;
+                if (Array.isArray(mons)) {
+                    for (let mi = 0; mi < mons.length; mi++) {
+                        const m = mons[mi];
+                        if (m && !m.dead && m.visible !== false && typeof m.x === 'number' && typeof m.y === 'number') {
+                            mSet.add(m.y * w + m.x);
+                        }
+                    }
+                }
+            }
+            const monCoords = d3d._portalMonCoords;
             const dirs = [
                 { dx: 0, dy: -1, yaw: 0 },
                 { dx: 0, dy: 1, yaw: Math.PI },
@@ -2171,8 +2187,22 @@
                 const d = dirs[i];
                 const nx = x + d.dx, ny = y + d.dy;
                 if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+                if (monCoords && monCoords.has(ny * w + nx)) continue;
                 const { feat: nFeat } = this._getEffectiveFeatAndGlyph(d3d, map, w, h, nx, ny, false);
                 if (nFeat !== 0) continue;
+                // Never drop an opaque black veil across a dark corridor sightline that reveals a monster or lit room ahead
+                let openSightline = false;
+                for (let step = 2; step <= 8; step++) {
+                    const rx = x + d.dx * step, ry = y + d.dy * step;
+                    if (rx < 0 || rx >= w || ry < 0 || ry >= h) break;
+                    if (monCoords && monCoords.has(ry * w + rx)) { openSightline = true; break; }
+                    const rf = this._getEffectiveFeatAndGlyph(d3d, map, w, h, rx, ry, false).feat;
+                    if (rf !== 0) {
+                        if (d3d.isWalkableOrPortal ? d3d.isWalkableOrPortal(rf) : (rf === 1 || rf === 4 || rf === 5 || rf === 6)) openSightline = true;
+                        break;
+                    }
+                }
+                if (openSightline) continue;
                 dummy.position.set(nx * cs, 0, ny * cs);
                 dummy.rotation.set(0, d.yaw, 0);
                 dummy.scale.set(1, sclY, 1);

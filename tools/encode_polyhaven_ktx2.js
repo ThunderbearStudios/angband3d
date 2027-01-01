@@ -15,6 +15,12 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const PH_TEX_ROOT = path.join(ROOT, 'server', 'public', 'assets', 'polyhaven', 'textures');
+const LOCAL_TEX_ROOT = path.join(ROOT, 'server', 'public', 'assets', 'textures');
+const LOCAL_PLASTER_MAPS = [
+    { stem: 'T_Plaster_BaseColor', role: 'diff' },
+    { stem: 'T_Plaster_Normal', role: 'nor_gl' },
+    { stem: 'T_Plaster_ORM', role: 'arm' }
+];
 const FORCE = process.argv.includes('--force');
 const ROLES_ARG = process.argv.find((a) => a.startsWith('--roles='));
 const TARGET_ROLES = new Set(ROLES_ARG ? ROLES_ARG.slice('--roles='.length).split(',').map((s) => s.trim()).filter(Boolean) : ['diff', 'nor_gl', 'arm']);
@@ -65,6 +71,75 @@ async function main() {
     let totalJpgBytes = 0;
     let totalKtxBytes = 0;
 
+    const getRoleOpts = (role) => {
+        if (role === 'diff') {
+            return {
+                isKTX2File: true,
+                isUASTC: false,
+                isYFlip: true,
+                generateMipmap: true,
+                isPerceptual: true,
+                isSetKTX2SRGBTransferFunc: true,
+                qualityLevel: 210,
+                compressionLevel: 2,
+                imageDecoder: dec1024
+            };
+        }
+        if (role === 'arm') {
+            return {
+                isKTX2File: true,
+                isUASTC: false,
+                isYFlip: true,
+                generateMipmap: true,
+                isPerceptual: false,
+                isSetKTX2SRGBTransferFunc: false,
+                qualityLevel: 192,
+                compressionLevel: 2,
+                imageDecoder: dec512
+            };
+        }
+        return {
+            isKTX2File: true,
+            isUASTC: true,
+            needSupercompression: true,
+            uastcLDRQualityLevel: 1,
+            enableRDO: true,
+            rdoQualityLevel: 1.0,
+            isNormalMap: true,
+            isYFlip: true,
+            generateMipmap: true,
+            isPerceptual: false,
+            isSetKTX2SRGBTransferFunc: false,
+            imageDecoder: dec512
+        };
+    };
+
+    const encodeOne = async (srcPath, ktxPath, role, label) => {
+        const srcStat = fs.statSync(srcPath);
+        totalJpgBytes += srcStat.size;
+
+        const shouldReencode = TARGET_ROLES.has(role) && FORCE;
+        if (!shouldReencode && fs.existsSync(ktxPath)) {
+            const ktxStat = fs.statSync(ktxPath);
+            const head = fs.readFileSync(ktxPath).subarray(0, 12);
+            if ((FORCE && !TARGET_ROLES.has(role) || ktxStat.mtimeMs >= srcStat.mtimeMs) && ktxStat.size > 128 && head.equals(KTX2_MAGIC)) {
+                totalKtxBytes += ktxStat.size;
+                skipped++;
+                return;
+            }
+        }
+
+        const srcBuf = fs.readFileSync(srcPath);
+        const ktxBytes = await encodeToKTX2(new Uint8Array(srcBuf), getRoleOpts(role));
+        const outBuf = Buffer.from(ktxBytes.buffer, ktxBytes.byteOffset, ktxBytes.byteLength);
+        if (outBuf.length < 64 || !outBuf.subarray(0, 12).equals(KTX2_MAGIC)) {
+            throw new Error(`Invalid KTX2 magic generated for ${label}`);
+        }
+        fs.writeFileSync(ktxPath, outBuf);
+        totalKtxBytes += outBuf.length;
+        encoded++;
+    };
+
     for (const setId of sets) {
         const dir = path.join(PH_TEX_ROOT, setId);
         for (const role of ['diff', 'nor_gl', 'arm']) {
@@ -73,75 +148,20 @@ async function main() {
             if (!fs.existsSync(jpgPath)) {
                 throw new Error(`Missing PolyHaven map: ${jpgPath}`);
             }
-            const jpgStat = fs.statSync(jpgPath);
-            totalJpgBytes += jpgStat.size;
-
-            const shouldReencode = TARGET_ROLES.has(role) && FORCE;
-            if (!shouldReencode && fs.existsSync(ktxPath)) {
-                const ktxStat = fs.statSync(ktxPath);
-                const head = fs.readFileSync(ktxPath).subarray(0, 12);
-                if ((FORCE && !TARGET_ROLES.has(role) || ktxStat.mtimeMs >= jpgStat.mtimeMs) && ktxStat.size > 128 && head.equals(KTX2_MAGIC)) {
-                    totalKtxBytes += ktxStat.size;
-                    skipped++;
-                    continue;
-                }
-            }
-
-            const srcBuf = fs.readFileSync(jpgPath);
-            let opts;
-            if (role === 'diff') {
-                opts = {
-                    isKTX2File: true,
-                    isUASTC: false,
-                    isYFlip: true,
-                    generateMipmap: true,
-                    isPerceptual: true,
-                    isSetKTX2SRGBTransferFunc: true,
-                    qualityLevel: 210,
-                    compressionLevel: 2,
-                    imageDecoder: dec1024
-                };
-            } else if (role === 'arm') {
-                opts = {
-                    isKTX2File: true,
-                    isUASTC: false,
-                    isYFlip: true,
-                    generateMipmap: true,
-                    isPerceptual: false,
-                    isSetKTX2SRGBTransferFunc: false,
-                    qualityLevel: 192,
-                    compressionLevel: 2,
-                    imageDecoder: dec512
-                };
-            } else {
-                opts = {
-                    isKTX2File: true,
-                    isUASTC: true,
-                    needSupercompression: true,
-                    uastcLDRQualityLevel: 1,
-                    enableRDO: true,
-                    rdoQualityLevel: 1.0,
-                    isNormalMap: true,
-                    isYFlip: true,
-                    generateMipmap: true,
-                    isPerceptual: false,
-                    isSetKTX2SRGBTransferFunc: false,
-                    imageDecoder: dec512
-                };
-            }
-
-            const ktxBytes = await encodeToKTX2(new Uint8Array(srcBuf), opts);
-            const outBuf = Buffer.from(ktxBytes.buffer, ktxBytes.byteOffset, ktxBytes.byteLength);
-            if (outBuf.length < 64 || !outBuf.subarray(0, 12).equals(KTX2_MAGIC)) {
-                throw new Error(`Invalid KTX2 magic generated for ${setId}/${role}.ktx2`);
-            }
-            fs.writeFileSync(ktxPath, outBuf);
-            totalKtxBytes += outBuf.length;
-            encoded++;
+            await encodeOne(jpgPath, ktxPath, role, `${setId}/${role}.ktx2`);
         }
     }
 
-    console.log(`[encode_polyhaven_ktx2] PASS: ${sets.length} sets (${encoded} encoded, ${skipped} fresh) | JPG ${(totalJpgBytes / 1048576).toFixed(2)} MB -> KTX2 ${(totalKtxBytes / 1048576).toFixed(2)} MB`);
+    for (const { stem, role } of LOCAL_PLASTER_MAPS) {
+        const webpPath = path.join(LOCAL_TEX_ROOT, `${stem}.webp`);
+        const ktxPath = path.join(LOCAL_TEX_ROOT, `${stem}.ktx2`);
+        if (!fs.existsSync(webpPath)) {
+            throw new Error(`Missing local plaster map: ${webpPath}`);
+        }
+        await encodeOne(webpPath, ktxPath, role, `${stem}.ktx2`);
+    }
+
+    console.log(`[encode_polyhaven_ktx2] PASS: ${sets.length} sets + ${LOCAL_PLASTER_MAPS.length} plaster maps (${encoded} encoded, ${skipped} fresh) | SRC ${(totalJpgBytes / 1048576).toFixed(2)} MB -> KTX2 ${(totalKtxBytes / 1048576).toFixed(2)} MB`);
 }
 
 main().catch((err) => {

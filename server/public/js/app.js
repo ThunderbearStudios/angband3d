@@ -588,6 +588,7 @@ function __initApp() {
     };
     let quickBirthIgnoreUntilSeq = 0;
     let quickBirthIgnoreExpiresAt = 0;
+    let quickBirthIgnorePrompt = '';
     let fcbRaceDone = false;
     let fcbClassDone = false;
     let fcbPersDone = false;
@@ -610,6 +611,7 @@ function __initApp() {
         clearQuickBirthStallTimer();
         quickBirthIgnoreUntilSeq = 0;
         quickBirthIgnoreExpiresAt = 0;
+        quickBirthIgnorePrompt = '';
         fcbRaceDone = false;
         fcbClassDone = false;
         fcbPersDone = false;
@@ -723,6 +725,26 @@ function __initApp() {
         }
     };
 
+    function classifyQuickBirthPrompt(screenText) {
+        if (!screenText) return '';
+        if (screenText.includes('allocate points to skills') || screenText.includes('skill increases') || screenText.includes('accept skills')) return 'silq-skills';
+        if (screenText.includes('allocate points to stats') || screenText.includes('accept stats')) return 'silq-stats';
+        if (screenText.includes('enter accept name') || screenText.includes('accept name') || screenText.includes('tab random name')) return 'silq-name';
+        if (screenText.includes('toggle personalities') || screenText.includes('choose 2 or more')) return 'fcb-personality';
+        if (screenText.includes('enter a name for your character') || screenText.includes("enter your player's name") || screenText.includes('enter name:') || screenText.includes('名前を入力') || screenText.includes('キャラクターの名前')) return 'enter-name';
+        if (screenText.includes('accept character') || screenText.includes('start over, or enter to continue') || screenText.includes('pre-embark character review')) return 'review';
+        return '';
+    }
+
+    const armQuickBirthIgnore = (frameSeq, keyCount, minMs, perKeyMs, promptTag) => {
+        if (typeof frameSeq !== 'number' || keyCount <= 0) return;
+        const isLocal = Boolean(network && (network.isLocal || network.isLocalBridge || (network.bridge && network.bridge.isLocal)));
+        const rawDur = Math.max(minMs, keyCount * perKeyMs);
+        quickBirthIgnoreUntilSeq = frameSeq + keyCount;
+        quickBirthIgnoreExpiresAt = Date.now() + (isLocal ? Math.min(rawDur, 1100) : rawDur);
+        quickBirthIgnorePrompt = promptTag || '';
+    };
+
     function stepQuickBirth(frame) {
         if (!quickBirthActive || !frame) return;
         const rawText = rawTermText(frame);
@@ -742,11 +764,14 @@ function __initApp() {
             lastQuickBirthFrameSeq = frame.seq;
         }
         if (quickBirthIgnoreUntilSeq > 0) {
-            if (Date.now() <= quickBirthIgnoreExpiresAt && (typeof frame.seq !== 'number' || frame.seq < quickBirthIgnoreUntilSeq)) {
+            const curPromptTag = classifyQuickBirthPrompt(screenText);
+            const promptChanged = Boolean(quickBirthIgnorePrompt && curPromptTag && curPromptTag !== quickBirthIgnorePrompt);
+            if (!promptChanged && Date.now() <= quickBirthIgnoreExpiresAt && (typeof frame.seq !== 'number' || frame.seq < quickBirthIgnoreUntilSeq)) {
                 return;
             }
             quickBirthIgnoreUntilSeq = 0;
             quickBirthIgnoreExpiresAt = 0;
+            quickBirthIgnorePrompt = '';
         }
         const isSilqReviewFrame = activeRealm === 'silq' && (screenText.includes('accept character') || (silqNameSent && screenText.includes('step back')));
         const isFinalEmbarkFrame = screenText.includes('pre-embark character review')
@@ -935,10 +960,7 @@ function __initApp() {
             const pKeys = Array.isArray(planner.fcbPersonalityKeys) ? planner.fcbPersonalityKeys : ['a', 'd'];
             pKeys.forEach(pk => network.sendKey(pk));
             network.sendKey('enter');
-            if (typeof frame.seq === 'number') {
-                quickBirthIgnoreUntilSeq = frame.seq + pKeys.length + 1;
-                quickBirthIgnoreExpiresAt = Date.now() + Math.max(3500, (pKeys.length + 1) * 350);
-            }
+            armQuickBirthIgnore(frame.seq, pKeys.length + 1, 3500, 350, 'fcb-personality');
             return;
         }
         // 9. Sil-Q Skills & Stats Allocation
@@ -951,10 +973,7 @@ function __initApp() {
                     ? planner.computeSilqSkillKeys(rawText)
                     : (Array.isArray(planner.silqSkillSequence) ? planner.silqSkillSequence : ['6', '6', '6', '2', '2', '6', '6', '2', '2', '6', '6', 'enter']);
                 skillKeys.forEach(k => network.sendKey(k));
-                if (typeof frame.seq === 'number' && skillKeys.length > 1) {
-                    quickBirthIgnoreUntilSeq = frame.seq + skillKeys.length;
-                    quickBirthIgnoreExpiresAt = Date.now() + Math.max(4500, skillKeys.length * 350);
-                }
+                if (skillKeys.length > 1) armQuickBirthIgnore(frame.seq, skillKeys.length, 4500, 350, 'silq-skills');
             } else if (expLeft < 0) {
                 network.sendKey('r');
                 silqSkillAllocated = false;
@@ -974,10 +993,7 @@ function __initApp() {
                 let sentCount = seq.length;
                 if (ptsLeft !== 13) { network.sendKey('r'); sentCount++; }
                 seq.forEach(k => network.sendKey(k));
-                if (typeof frame.seq === 'number' && sentCount > 1) {
-                    quickBirthIgnoreUntilSeq = frame.seq + sentCount;
-                    quickBirthIgnoreExpiresAt = Date.now() + Math.max(4500, sentCount * 350);
-                }
+                if (sentCount > 1) armQuickBirthIgnore(frame.seq, sentCount, 4500, 350, 'silq-stats');
             } else if (ptsLeft < 0) {
                 network.sendKey('r');
                 silqStatAllocated = false;
@@ -994,17 +1010,11 @@ function __initApp() {
         if (screenText.includes('enter accept name') || screenText.includes('accept name') || screenText.includes('tab random name')) {
             if (!silqNameSent) {
                 silqNameSent = true;
-                if (typeof frame.seq === 'number') {
-                    quickBirthIgnoreUntilSeq = frame.seq + 1;
-                    quickBirthIgnoreExpiresAt = Date.now() + 2500;
-                }
+                armQuickBirthIgnore(frame.seq, 1, 2500, 0, 'silq-name');
                 network.sendKey('tab');
                 return;
             }
-            if (typeof frame.seq === 'number') {
-                quickBirthIgnoreUntilSeq = frame.seq + 1;
-                quickBirthIgnoreExpiresAt = Date.now() + 2500;
-            }
+            armQuickBirthIgnore(frame.seq, 1, 2500, 0, 'silq-name');
             network.sendKey('enter');
             return;
         }
@@ -1031,8 +1041,11 @@ function __initApp() {
                 network.sendKey('enter');
                 sentKeys++;
                 if (typeof frame.seq === 'number' && sentKeys > 1) {
+                    const isLocal = Boolean(network && (network.isLocal || network.isLocalBridge || (network.bridge && network.bridge.isLocal)));
+                    const rawDur = Math.max(3000, sentKeys * 250);
                     quickBirthIgnoreUntilSeq = frame.seq + sentKeys;
-                    quickBirthIgnoreExpiresAt = Date.now() + Math.max(3000, sentKeys * 250);
+                    quickBirthIgnoreExpiresAt = Date.now() + (isLocal ? Math.min(rawDur, 1100) : rawDur);
+                    quickBirthIgnorePrompt = 'enter-name';
                 }
             } else {
                 network.sendKey('enter');

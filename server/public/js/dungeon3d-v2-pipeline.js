@@ -16,6 +16,7 @@
 
     const POLYHAVEN_KTX2_RE = /\/assets\/polyhaven\/textures\/([^/?#]+)\/(diff|nor_gl|arm)\.(?:jpg|webp|png)(?:\?([^#]*))?$/i;
     const SPRITE_ATLAS_KTX2_RE = /\/assets\/sprites\/(?:monsters|items)\/(?:monster|item)_(?:atlas|normal)\.(?:webp|png)(?:\?([^#]*))?$/i;
+    const LOCAL_PBR_KTX2_RE = /\/assets\/textures\/T_Plaster_(?:BaseColor|Normal|ORM)\.(?:webp|png|jpg)(?:\?([^#]*))?$/i;
     const PMREM_LRU_CAP = 8;
     const SAFE_NORM_GLSL = '#ifndef YASD_V2_SAFE_NORM\n#define YASD_V2_SAFE_NORM\nvec3 yasdV2Norm(vec3 v, vec3 fb) { float l2 = dot(v, v); return l2 > 1e-8 ? v * inversesqrt(l2) : fb; }\n#endif\n';
 
@@ -43,7 +44,7 @@
 
     function toKtx2Url(url) {
         if (!url || typeof url !== 'string') return null;
-        if (!POLYHAVEN_KTX2_RE.test(url) && !SPRITE_ATLAS_KTX2_RE.test(url)) return null;
+        if (!POLYHAVEN_KTX2_RE.test(url) && !SPRITE_ATLAS_KTX2_RE.test(url) && !LOCAL_PBR_KTX2_RE.test(url)) return null;
         return url.replace(/\.(jpg|jpeg|png|webp)(\?[^#]*)?$/i, '.ktx2$2');
     }
 

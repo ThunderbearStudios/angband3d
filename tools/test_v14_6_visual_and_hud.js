@@ -383,6 +383,13 @@ function fow_wall_floor_and_monster_rim() {
         const fowHeader = Dungeon3DFowTex.getFragHeaderGlsl();
         const fowColor = Dungeon3DFowTex.getColorApplyGlsl();
         assert.ok(/0\.24/.test(fowHeader), 'Wall FoW inset must be 0.24');
+        assert.ok(/float\s+yasdSampleFowAt\s*\(/.test(fowHeader), 'getFragHeaderGlsl must define yasdSampleFowAt helper');
+        assert.ok(/\bvisIn\b/.test(fowHeader) && /\bvisOut\b/.test(fowHeader),
+            'getFragHeaderGlsl must sample dual-side corridor wall FoW (visIn, visOut)');
+        assert.ok(/0\.42/.test(fowHeader) && /0\.82/.test(fowHeader),
+            'getFragHeaderGlsl must sample outward floor offset 0.42 with 0.82 wall illumination factor');
+        assert.ok(/max\s*\(\s*visIn\s*,\s*visOut\s*\*\s*0\.82\s*\)/.test(fowHeader),
+            'Wall FoW must combine max(visIn, visOut * 0.82) for lit corridor walls');
         assert.ok(fowHeader.includes('#define YASD_HAS_FOW_RAW 1'), 'getFragHeaderGlsl must declare #define YASD_HAS_FOW_RAW');
         assert.ok(/yasdFowRaw\s*=\s*fVis\s*;/.test(fowColor), 'getColorApplyGlsl must assign yasdFowRaw = fVis');
 
@@ -518,12 +525,16 @@ function threat_roster_non_overlap_and_paperdoll_focus() {
         delete require.cache[trPath];
         const ThreatRoster = require(trPath);
 
+        const compassRect = { left: 550, top: 54, width: 340, height: 26, right: 890, bottom: 80 };
+        const minimapRect = { left: 12, top: 54, width: 180, height: 180, right: 192, bottom: 234 };
+
         const deskClosed = ThreatRoster.computeDockRect({
             viewportWidth: 1440,
             viewportHeight: 900,
             isHandheld: false,
             chronicleRect: null,
-            minimapRect: null,
+            compassRect,
+            minimapRect,
             charPanelRect: null,
             bannerRect: null
         });
@@ -531,19 +542,52 @@ function threat_roster_non_overlap_and_paperdoll_focus() {
         assert.strictEqual(deskClosed.right, 12);
         assert.strictEqual(deskClosed.top, 56);
         assert.strictEqual(deskClosed.maxRows, 6);
+        assert.strictEqual(rectsOverlap(deskClosed, compassRect), false, 'Desktop default ThreatRoster must not overlap compass');
+        assert.strictEqual(rectsOverlap(deskClosed, minimapRect), false, 'Desktop default ThreatRoster must not overlap minimap');
 
-        const chronicleRect = { left: 980, top: 56, width: 448, height: 600, right: 1428, bottom: 656 };
-        const deskChronicle = ThreatRoster.computeDockRect({
+        const normalChronicleRect = { left: 984, top: 52, width: 440, height: 460, right: 1424, bottom: 512 };
+        const deskChronicleUnder = ThreatRoster.computeDockRect({
             viewportWidth: 1440,
             viewportHeight: 900,
             isHandheld: false,
-            chronicleRect,
-            minimapRect: null,
+            chronicleRect: normalChronicleRect,
+            compassRect,
+            minimapRect,
             charPanelRect: null,
             bannerRect: null
         });
-        assert.strictEqual(rectsOverlap(deskChronicle, chronicleRect), false,
-            `ThreatRoster (${JSON.stringify(deskChronicle)}) must have ZERO overlap with open #chronicle-window`);
+        assert.strictEqual(deskChronicleUnder.mode, 'desktop-under-chronicle',
+            `Normal 460px Chronicle must dock ThreatRoster cleanly underneath, got ${deskChronicleUnder.mode}`);
+        assert.ok(deskChronicleUnder.top >= normalChronicleRect.bottom + 10,
+            `ThreatRoster top (${deskChronicleUnder.top}) must be >= ${normalChronicleRect.bottom + 10}`);
+        assert.strictEqual(rectsOverlap(deskChronicleUnder, normalChronicleRect), false,
+            `ThreatRoster (${JSON.stringify(deskChronicleUnder)}) must have ZERO overlap with open 460px #chronicle-window`);
+        assert.strictEqual(rectsOverlap(deskChronicleUnder, compassRect), false,
+            `ThreatRoster (${JSON.stringify(deskChronicleUnder)}) must have ZERO overlap with compass`);
+        assert.strictEqual(rectsOverlap(deskChronicleUnder, minimapRect), false,
+            `ThreatRoster (${JSON.stringify(deskChronicleUnder)}) must have ZERO overlap with minimap`);
+
+        const tallChronicleRect = { left: 980, top: 56, width: 448, height: 780, right: 1428, bottom: 836 };
+        const deskChronicleLeft = ThreatRoster.computeDockRect({
+            viewportWidth: 1440,
+            viewportHeight: 900,
+            isHandheld: false,
+            chronicleRect: tallChronicleRect,
+            compassRect,
+            minimapRect,
+            charPanelRect: null,
+            bannerRect: null
+        });
+        assert.strictEqual(deskChronicleLeft.mode, 'desktop-left-of-chronicle',
+            `Tall 780px Chronicle must dock ThreatRoster left-of-chronicle, got ${deskChronicleLeft.mode}`);
+        assert.ok(deskChronicleLeft.top >= compassRect.bottom + 10,
+            `Left-of-chronicle ThreatRoster top (${deskChronicleLeft.top}) must clear compass bottom (${compassRect.bottom})`);
+        assert.strictEqual(rectsOverlap(deskChronicleLeft, tallChronicleRect), false,
+            `ThreatRoster (${JSON.stringify(deskChronicleLeft)}) must have ZERO overlap with tall #chronicle-window`);
+        assert.strictEqual(rectsOverlap(deskChronicleLeft, compassRect), false,
+            `ThreatRoster (${JSON.stringify(deskChronicleLeft)}) must have ZERO overlap with compass`);
+        assert.strictEqual(rectsOverlap(deskChronicleLeft, minimapRect), false,
+            `ThreatRoster (${JSON.stringify(deskChronicleLeft)}) must have ZERO overlap with minimap`);
 
         const mobMinimap = { left: 12, top: 54, width: 112, height: 104, right: 124, bottom: 158 };
         const mobCharPanel = { left: 12, top: 54, width: 188, height: 94, right: 200, bottom: 148 };
@@ -552,6 +596,7 @@ function threat_roster_non_overlap_and_paperdoll_focus() {
             viewportHeight: 844,
             isHandheld: true,
             chronicleRect: null,
+            compassRect: null,
             minimapRect: mobMinimap,
             charPanelRect: mobCharPanel,
             bannerRect: null
@@ -728,6 +773,51 @@ function unseen_fow_stays_zero() {
         }
         const exploredSconce = glslSmoothstep(edge0, edge1, 88 / 255);
         assert.ok(exploredSconce > 0.99, `Explored floor tile (88/255) must still receive sconce light, got ${exploredSconce}`);
+
+        // Verify yasdSampleFowAt dual-side corridor wall sampling contract (visOut * 0.82 vs unseen 0.0)
+        const fowHeader = Dungeon3DFowTex.getFragHeaderGlsl();
+        assert.ok(/float\s+yasdSampleFowAt\s*\(/.test(fowHeader), 'unseen_fow_stays_zero requires yasdSampleFowAt helper');
+        assert.ok(/max\s*\(\s*visIn\s*,\s*visOut\s*\*\s*0\.82\s*\)/.test(fowHeader),
+            'Wall FoW must combine max(visIn, visOut * 0.82)');
+        const evalDualWallFow = (visIn, visOut) => Math.max(visIn, visOut * 0.82);
+        assert.strictEqual(evalDualWallFow(0.0, 1.0), 0.82,
+            'Corridor wall facing lit floor (visIn=0.0, visOut=1.0) must illuminate to visOut * 0.82');
+        assert.strictEqual(evalDualWallFow(0.0, 0.0), 0.0,
+            'Unseen wall + unseen floor (visIn=0.0, visOut=0.0) must stay strictly 0.0');
+
+        // Verify emitUnexploredFrontierPortals never places an opaque darkPortalMesh over a live visible monster
+        const tacPath = require.resolve(path.join(PUBLIC_DIR, 'js', 'dungeon3d-tactical.js'));
+        delete require.cache[tacPath];
+        const Dungeon3DTactical = require(tacPath);
+        const portalMatrices = [];
+        const mockD3d = {
+            cellSize: 2.0,
+            darkPortalMesh: { setMatrixAt(idx, mat) { portalMatrices.push({ idx, tx: mat.tx, tz: mat.tz }); } },
+            dummy: {
+                position: new MockThree.Vector3(),
+                rotation: new MockThree.Vector3(),
+                scale: new MockThree.Vector3(1, 1, 1),
+                matrix: new MockThree.Matrix4(),
+                updateMatrix() { this.matrix.makeTranslation(this.position.x, this.position.y, this.position.z); }
+            },
+            lastFrame: { seq: 42, monsters: [{ x: 5, y: 4, visible: true, dead: false }, { x: 2, y: 5, visible: true, dead: false }] },
+            getFeatAt: () => 1,
+            getFlagAt: () => 0,
+            getGlyphAt: () => ' '
+        };
+        const prevGetEff = Dungeon3DTactical._getEffectiveFeatAndGlyph;
+        Dungeon3DTactical._getEffectiveFeatAndGlyph = () => ({ feat: 0, glyph: ' ' });
+        try {
+            const counts = { portal: 0 };
+            Dungeon3DTactical.emitUnexploredFrontierPortals(mockD3d, { rows: [] }, 10, 10, 5, 5, 3.0, null, null, counts);
+            assert.strictEqual(counts.portal, 2, 'Should emit dark portals on 2 empty unexplored neighbors and skip both adjacent monster (5,4) and dark-corridor sightline to monster (2,5)');
+            assert.strictEqual(portalMatrices.some((p) => p.tx === 10 && p.tz === 8), false,
+                'darkPortalMesh must NEVER occlude a tile occupied by a live visible monster');
+            assert.strictEqual(portalMatrices.some((p) => p.tx === 8 && p.tz === 10), false,
+                'darkPortalMesh must NEVER drop a black curtain across a dark-corridor sightline to a visible monster');
+        } finally {
+            Dungeon3DTactical._getEffectiveFeatAndGlyph = prevGetEff;
+        }
     } finally {
         if (prevThree === undefined) delete global.THREE; else global.THREE = prevThree;
     }

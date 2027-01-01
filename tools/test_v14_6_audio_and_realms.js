@@ -1319,6 +1319,101 @@ async function runAll() {
         }
     });
 
+    // 11. silq_quickbirth_prompt_change_releases_seq_guard
+    test('silq_quickbirth_prompt_change_releases_seq_guard', () => {
+        const appSrc = readPublic('js/app.js');
+        const startIdx = appSrc.indexOf('function classifyQuickBirthPrompt(');
+        const endIdx = appSrc.indexOf('const rerollHero = () => {');
+        assert.ok(startIdx > 0 && endIdx > startIdx, 'must locate quickBirth helpers and stepQuickBirth in app.js');
+        const quickBirthSlice = appSrc.slice(startIdx, endIdx);
+
+        let mockNow = 1000000;
+        const sentKeys = [];
+        const network = { isLocal: true, currentChar: 'Adventurer', sendKey(k) { sentKeys.push(k); } };
+        const MockDate = { now: () => mockNow };
+
+        const sandbox = vm.createContext({
+            Date: MockDate,
+            Math, Number, String, Boolean, Array, Object, RegExp, parseInt, console,
+            window: {},
+            network,
+            activeRealm: 'silq',
+            wantBirthReview: false,
+            quickBirthActive: true,
+            quickBirthStep: 0,
+            lastQuickBirthSig: '',
+            quickBirthStallCount: 0,
+            quickBirthArchetype: null,
+            quickBirthPlanner: null,
+            silqStatAllocated: false,
+            silqSkillAllocated: false,
+            silqNameSent: false,
+            quickBirthNameSent: false,
+            quickBirthStatsLowered: false,
+            lastQuickBirthFrameSeq: -1,
+            quickBirthIgnoreUntilSeq: 0,
+            quickBirthIgnoreExpiresAt: 0,
+            quickBirthIgnorePrompt: '',
+            fcbRaceDone: false,
+            fcbClassDone: false,
+            fcbPersDone: false,
+            rawTermText: (f) => (f && f.term && f.term.rows ? f.term.rows.map(r => r.g || '').join('\n') : ''),
+            decodeHengbandText: (s) => s,
+            finalizeHeroBirth: () => {},
+            enterBirthReview: () => {},
+            setLoadingCurtain: () => {},
+            updateViewMode: () => {},
+            formatDisplayHeroName: (s) => s
+        });
+        vm.runInContext(
+            quickBirthSlice + '\nthis.__qb = { stepQuickBirth, classifyQuickBirthPrompt, armQuickBirthIgnore, state: () => ({ quickBirthIgnoreUntilSeq, quickBirthIgnoreExpiresAt, quickBirthIgnorePrompt }) };',
+            sandbox
+        );
+
+        const { stepQuickBirth, classifyQuickBirthPrompt, armQuickBirthIgnore, state } = sandbox.__qb;
+
+        // Verify prompt classifier tags
+        assert.strictEqual(classifyQuickBirthPrompt('allocate points to stats'), 'silq-stats');
+        assert.strictEqual(classifyQuickBirthPrompt('allocate points to skills'), 'silq-skills');
+        assert.strictEqual(classifyQuickBirthPrompt('tab random name'), 'silq-name');
+        assert.strictEqual(classifyQuickBirthPrompt('choose 2 or more'), 'fcb-personality');
+        assert.strictEqual(classifyQuickBirthPrompt('enter name:'), 'enter-name');
+        assert.strictEqual(classifyQuickBirthPrompt('accept character'), 'review');
+        assert.strictEqual(classifyQuickBirthPrompt('press any key'), '');
+
+        // Frame 1: silq-stats sends 12-key sequence and caps local bridge ignore wait <= 1100ms
+        stepQuickBirth({ seq: 10, phase: 'setup', term: { rows: [{ g: 'Allocate points to stats\nPoints Left: 13' }], cursor: { x: 0, y: 0 } } });
+        assert.strictEqual(sentKeys.length, 12, 'silq-stats must send 12 allocation keys');
+        const st1 = state();
+        assert.strictEqual(st1.quickBirthIgnoreUntilSeq, 22);
+        assert.strictEqual(st1.quickBirthIgnorePrompt, 'silq-stats');
+        assert.ok(st1.quickBirthIgnoreExpiresAt - mockNow <= 1100, `local bridge cap must keep expiresAt - now <= 1100ms (got ${st1.quickBirthIgnoreExpiresAt - mockNow})`);
+
+        // Frame 2: staying on silq-stats with seq < 22 and now <= expiresAt suppresses duplicate sends
+        sentKeys.length = 0;
+        mockNow += 10;
+        stepQuickBirth({ seq: 11, phase: 'setup', term: { rows: [{ g: 'Allocate points to stats\nPoints Left: 0' }], cursor: { x: 0, y: 0 } } });
+        assert.strictEqual(sentKeys.length, 0, 'staying on silq-stats inside seq guard must suppress duplicate sends');
+
+        // Frame 2b: transient partial/blank redraw frame (curPromptTag === '') must NOT prematurely release guard
+        mockNow += 5;
+        stepQuickBirth({ seq: 12, phase: 'setup', term: { rows: [{ g: '' }], cursor: { x: 0, y: 0 } } });
+        assert.strictEqual(sentKeys.length, 0, 'transient blank frame must not prematurely release seq guard');
+
+        // Frame 3: transitioning to silq-skills at seq=13 (< 22) and only +20ms elapsed immediately releases guard
+        mockNow += 5;
+        stepQuickBirth({ seq: 13, phase: 'setup', term: { rows: [{ g: 'Allocate points to skills\nPoints Left: 5000' }], cursor: { x: 0, y: 0 } } });
+        assert.strictEqual(sentKeys.length, 12, 'prompt transition silq-stats -> silq-skills must release seq guard with 0ms delay');
+        const st3 = state();
+        assert.strictEqual(st3.quickBirthIgnorePrompt, 'silq-skills');
+        assert.ok(st3.quickBirthIgnoreExpiresAt - mockNow <= 1100, 'local bridge cap must apply to silq-skills as well');
+
+        // Verify remote (non-local) bridge keeps full minMs duration
+        sandbox.network.isLocal = false;
+        armQuickBirthIgnore(50, 12, 4500, 350, 'silq-stats');
+        assert.strictEqual(state().quickBirthIgnoreExpiresAt - mockNow, 4500, 'remote bridge must preserve full 4500ms ignore window');
+    });
+
     allFinished = true;
     console.log(`\nAll tests passed! (${passedTests}/${totalTests})`);
 }

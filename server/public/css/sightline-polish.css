@@ -191,22 +191,22 @@ dialog.yasd-modal-dialog,
         padding-bottom: 10px;
     }
 
-    /* Non-Overlapping Notification Toasts Clear of #reticle-target-card & #minimap */
+    /* Non-Overlapping Notification Toasts Clear of #yasd-compass-tape, #chronicle-window & #minimap */
     .realm-toast {
-        top:calc(48px + var(--safe-top, 0px));
-        right:calc(272px + var(--safe-right, 0px));
-        left:auto;
-        max-width:min(340px, 30vw);
-        transform:translateY(-16px);
+        top:calc(88px + var(--safe-top, 0px));
+        left:50%;
+        right:auto;
+        max-width:min(400px, 42vw);
+        transform:translateX(-50%) translateY(-12px);
     }
 
     .realm-toast.show {
-        transform:translateY(0);
+        transform:translateX(-50%) translateY(0);
     }
 
     #chronicle-hud-toast {
-        top:calc(96px + var(--safe-top, 0px));
-        right:calc(272px + var(--safe-right, 0px));
+        top:calc(140px + var(--safe-top, 0px));
+        right:calc(16px + var(--safe-right, 0px));
         left:auto;
         max-width:min(340px, 30vw);
     }

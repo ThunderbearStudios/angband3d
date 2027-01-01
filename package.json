@@ -1,6 +1,6 @@
 {
   "name": "angband3d-app",
-  "version": "14.5.1",
+  "version": "14.6.0",
   "private": true,
   "scripts": {
     "cap": "cap",

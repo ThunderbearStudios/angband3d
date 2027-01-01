@@ -111,6 +111,8 @@ html.yasd-immersive-dvh #app-container {
     font-size: 13.5px;
     font-weight: 500;
     color: #e0e6ed;
+    min-width: 0;
+    flex: 1 1 auto;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

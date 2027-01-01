@@ -86,9 +86,7 @@
         return { left, top, right: left + width, bottom: top + height, width, height };
     }
 
-    function getVisibleRectById(id, vw, vh, minSize) {
-        if (typeof document === 'undefined') return null;
-        const el = document.getElementById(id);
+    function getVisibleRectByEl(el, vw, vh, minSize) {
         if (!el || el.hidden || (el.classList && el.classList.contains('hidden'))) return null;
         if (typeof getComputedStyle === 'function') {
             const st = getComputedStyle(el);
@@ -99,6 +97,16 @@
         if (!r || r.width <= minDim || r.height <= minDim) return null;
         if (r.right <= 0 || r.left >= vw || r.bottom <= 0 || r.top >= vh) return null;
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    }
+
+    function getVisibleRectById(id, vw, vh, minSize) {
+        if (typeof document === 'undefined') return null;
+        return getVisibleRectByEl(document.getElementById(id), vw, vh, minSize);
+    }
+
+    function getVisibleRectBySelector(selector, vw, vh, minSize) {
+        if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
+        return getVisibleRectByEl(document.querySelector(selector), vw, vh, minSize);
     }
 
     function computeDockRect(opts) {
@@ -116,6 +124,7 @@
         const minimapRect = o.minimapRect !== undefined ? o.minimapRect : getVisibleRectById('minimap-container', vw, vh, 16);
         const charPanelRect = o.charPanelRect !== undefined ? o.charPanelRect : getVisibleRectById('char-panel', vw, vh, 16);
         const bannerRect = o.bannerRect !== undefined ? o.bannerRect : getVisibleRectById('top-message-banner', vw, vh, 16);
+        const compassRect = o.compassRect !== undefined ? o.compassRect : (getVisibleRectById('compass-tape', vw, vh, 16) || getVisibleRectBySelector('.yasd-compass-tape', vw, vh, 16));
 
         if (isNarrow) {
             const width = Math.max(120, Math.min(210, vw - 24));
@@ -147,21 +156,38 @@
         let mode = 'desktop-default';
 
         if (chronicleRect && chronicleRect.right > vw * 0.5) {
-            const shiftedRight = Math.max(12, Math.round(vw - chronicleRect.left + 12));
-            const candidateLeft = vw - shiftedRight - width;
-            const minFromMinimap = (minimapRect && minimapRect.right < vw * 0.6) ? Math.ceil(minimapRect.right) + 12 : 12;
-            const minSafeLeft = Math.max(minFromMinimap, Math.round(vw * 0.42));
-            const leftCandidateRect = makeRect(candidateLeft, top, width, height);
-            const hitsMinimap = minimapRect ? rectsOverlap(leftCandidateRect, minimapRect) : false;
-            const fitsUnder = chronicleRect.bottom + 12 + height <= vh - 12;
-
-            if ((candidateLeft >= minSafeLeft || !fitsUnder) && candidateLeft >= minFromMinimap && !hitsMinimap) {
-                right = shiftedRight;
-                mode = 'desktop-left-of-chronicle';
-            } else {
-                top = Math.ceil(chronicleRect.bottom + 12);
+            const fitsUnder = chronicleRect.bottom + 10 + height <= vh - 76;
+            if (fitsUnder) {
+                top = Math.ceil(chronicleRect.bottom + 10);
                 right = 12;
                 mode = 'desktop-under-chronicle';
+            } else {
+                const shiftedRight = Math.max(12, Math.round(vw - chronicleRect.left + 12));
+                const candidateLeft = vw - shiftedRight - width;
+                const minFromMinimap = (minimapRect && minimapRect.right < vw * 0.6) ? Math.ceil(minimapRect.right) + 12 : 12;
+                if (candidateLeft >= minFromMinimap) {
+                    const leftCandidateRect = makeRect(candidateLeft, top, width, height);
+                    const hitsCompass = compassRect ? rectsOverlap(leftCandidateRect, compassRect) : false;
+                    const hitsMinimap = minimapRect ? rectsOverlap(leftCandidateRect, minimapRect) : false;
+                    if (hitsCompass || hitsMinimap) {
+                        const clearCompass = Math.ceil((compassRect ? compassRect.bottom : 80) + 10);
+                        const clearMinimap = (hitsMinimap && minimapRect) ? Math.ceil(minimapRect.bottom + 12) : 0;
+                        top = Math.max(top, clearCompass, clearMinimap);
+                    }
+                    right = shiftedRight;
+                    mode = 'desktop-left-of-chronicle';
+                } else {
+                    top = Math.ceil(chronicleRect.bottom + 10);
+                    right = 12;
+                    mode = 'desktop-under-chronicle';
+                }
+            }
+        }
+
+        if (compassRect) {
+            const curRect = makeRect(vw - right - width, top, width, height);
+            if (rectsOverlap(curRect, compassRect)) {
+                top = Math.max(top, Math.ceil(compassRect.bottom + 10));
             }
         }
 
@@ -175,7 +201,7 @@
         if (chronicleRect) {
             const curRect = makeRect(vw - right - width, top, width, height);
             if (rectsOverlap(curRect, chronicleRect)) {
-                top = Math.ceil(chronicleRect.bottom + 12);
+                top = Math.ceil(chronicleRect.bottom + 10);
                 mode = 'desktop-under-chronicle';
             }
         }
@@ -228,19 +254,24 @@
         if (_observersAttached || typeof window === 'undefined' || typeof document === 'undefined') return;
         _observersAttached = true;
         window.addEventListener('resize', scheduleDockSync, { passive: true });
-        const watchedIds = ['chronicle-window', 'minimap-container', 'char-panel', 'top-message-banner'];
+        const watchedIds = ['chronicle-window', 'minimap-container', 'char-panel', 'top-message-banner', 'compass-tape'];
+        const watchedNodes = [];
+        for (let i = 0; i < watchedIds.length; i++) {
+            const node = document.getElementById(watchedIds[i]);
+            if (node) watchedNodes.push(node);
+        }
+        const compassNode = typeof document.querySelector === 'function' ? document.querySelector('.yasd-compass-tape') : null;
+        if (compassNode && watchedNodes.indexOf(compassNode) === -1) watchedNodes.push(compassNode);
         if (typeof MutationObserver === 'function') {
             const mo = new MutationObserver(scheduleDockSync);
-            for (let i = 0; i < watchedIds.length; i++) {
-                const node = document.getElementById(watchedIds[i]);
-                if (node) mo.observe(node, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+            for (let i = 0; i < watchedNodes.length; i++) {
+                mo.observe(watchedNodes[i], { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
             }
         }
         if (typeof ResizeObserver === 'function') {
             const ro = new ResizeObserver(scheduleDockSync);
-            for (let i = 0; i < watchedIds.length; i++) {
-                const node = document.getElementById(watchedIds[i]);
-                if (node) ro.observe(node);
+            for (let i = 0; i < watchedNodes.length; i++) {
+                ro.observe(watchedNodes[i]);
             }
         }
     }
