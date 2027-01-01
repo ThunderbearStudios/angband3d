@@ -353,6 +353,7 @@
             const frame = this.lastFrame || this.getLastFrame();
             const model = this._classify(frame);
             const extraSteps = step.dynamic(model, frame);
+            if (this.state === 'Idle') return;
             this.plan.splice(this.stepIndex, 1, ...(Array.isArray(extraSteps) ? extraSteps : []));
             this._executeStep();
             return;
@@ -361,6 +362,7 @@
             const frame = this.lastFrame || this.getLastFrame();
             const model = this._classify(frame);
             const check = step.verify(model, frame);
+            if (this.state === 'Idle') return;
             if (check === 'handoff') {
                 this._finish('Handoff', 'item-mismatch');
                 return; } else if (check === false) {
@@ -656,26 +658,61 @@
                     : ((rawItemSrc === 'ground' || rawItemSrc === 'floor') ? 'floor' : (rawItemSrc === 'quiver' ? 'quiver' : (rawItemSrc === 'pack' || rawItemSrc === 'inven' || rawItemSrc === 'inventory' ? 'pack' : '')));
                 const isAngbandFamily = (r === 'angband' || r === 'frogcomposband' || r === 'hengband' || r === 'silq');
                 const expectItemName = (intent.item && typeof intent.item === 'object' && intent.item.name) ? String(intent.item.name).toLowerCase() : '';
+                const isPromptClosed = (model, fr) => Boolean(
+                    !model || model.isIdle || Boolean(fr && fr.ui && fr.ui.more) ||
+                    (model.prompt && model.prompt.kind === 'more') ||
+                    (r === 'frogcomposband' && Boolean(fr && fr.ui && fr.ui.awaiting_command) && model.owner !== 'engine-prompt' && !(model.legacy && model.legacy.isItemPrompt))
+                );
                 if (isAngbandFamily && normItemSrc && !['takeoff', 'remove', 'pickup'].includes(vLower)) {
                     steps.push({
                         dynamic: (model, fr) => {
-                            const row0 = ((fr && fr.term && fr.term.rows && fr.term.rows[0] && fr.term.rows[0].g) || '').toLowerCase();
+                            if (isPromptClosed(model, fr)) {
+                                this._finish('Done', 'prompt-already-resolved');
+                                return [];
+                            }
+                            const rows = (fr && fr.term && Array.isArray(fr.term.rows)) ? fr.term.rows : [];
+                            const row0 = ((rows[0] && rows[0].g) || '').toLowerCase();
                             const pTxt = String((model && model.prompt && model.prompt.text) || row0).toLowerCase();
+                            const lk = (model && model.legacy && model.legacy.listKind) || '';
+                            let curSrc = '';
+                            if (r === 'frogcomposband') {
+                                for (let ri = 0; ri < Math.min(rows.length, 6) && !curSrc; ri++) {
+                                    const gRaw = String((rows[ri] && rows[ri].g) || '');
+                                    const gLow = gRaw.toLowerCase();
+                                    if (!/\b(?:pack|inventory|equip|equipment|quiver|floor)\b/i.test(gLow)) continue;
+                                    const isTabBar = gLow.includes('|') && /\b(?:pack|inventory|equip|equipment|quiver|floor)\s*\|/.test(gLow);
+                                    const aStr = String((rows[ri] && rows[ri].a) || '');
+                                    if (isTabBar && aStr.length >= gRaw.length * 2) {
+                                        for (const [src, re] of [['pack', /\b(?:pack|inventory)\b/i], ['equip', /\b(?:equip|equipment)\b/i], ['quiver', /\bquiver\b/i], ['floor', /\bfloor\b/i]]) {
+                                            const m = re.exec(gRaw);
+                                            if (m) {
+                                                const attr = parseInt(aStr.slice(m.index * 2, m.index * 2 + 2), 16);
+                                                if (!isNaN(attr) && attr !== 8 && attr !== 0) { curSrc = src; break; }
+                                            }
+                                        }
+                                    } else if (!isTabBar && /^\s*(?:pack|inventory|equip|equipment|quiver|floor)(?:\s*:|\s*$|\s*\()/i.test(gLow)) {
+                                        if (/^\s*(?:equip|equipment)\b/i.test(gLow)) curSrc = 'equip';
+                                        else if (/^\s*quiver\b/i.test(gLow)) curSrc = 'quiver';
+                                        else if (/^\s*floor\b/i.test(gLow)) curSrc = 'floor';
+                                        else if (/^\s*(?:pack|inventory)\b/i.test(gLow)) curSrc = 'pack';
+                                    }
+                                }
+                            }
                             const cleanHdr = pTxt.replace(/\/?\s*(?:for|to see)\s+(?:equip|inven|quiver|equipment|inventory)\b|\|\s*(?:for|to see)\s+quiver\b|-\s*(?:for|to see)\s+floor\b|\/?\s*装備品/g, '');
                             const hasEquipHdr = /(?:^|\s|\()(?:\(?equip:|equipped gear|装備:|装備：)|\bequip:/i.test(cleanHdr) || /(?:どれを装備からはず|どれを外しますか)/i.test(pTxt);
                             const hasQuiverHdr = /\(?quiver:|矢筒/i.test(cleanHdr);
                             const hasFloorHdr = /(?:^|\s|\()(?:\(?floor:|on ground|床の上|足元)/i.test(cleanHdr);
                             const hasInvenHdr = /(?:^|\s|\()(?:\(?inven:|inventory pack|持ち物)/i.test(cleanHdr);
-                            const lk = (model && model.legacy && model.legacy.listKind) || '';
-                            let curSrc = '';
-                            if (hasEquipHdr && !hasInvenHdr) curSrc = 'equip';
-                            else if (hasQuiverHdr && !hasInvenHdr && !hasEquipHdr) curSrc = 'quiver';
-                            else if (hasFloorHdr && !hasInvenHdr && !hasEquipHdr) curSrc = 'floor';
-                            else if (hasInvenHdr && !hasEquipHdr) curSrc = 'pack';
-                            else if (lk === 'equip' || lk === 'equipment') curSrc = 'equip';
-                            else if (lk === 'quiver') curSrc = 'quiver';
-                            else if (lk === 'floor' || lk === 'ground') curSrc = 'floor';
-                            else if (lk === 'inven' || lk === 'inventory') curSrc = 'pack';
+                            if (!curSrc) {
+                                if (hasEquipHdr && !hasInvenHdr) curSrc = 'equip';
+                                else if (hasQuiverHdr && !hasInvenHdr && !hasEquipHdr) curSrc = 'quiver';
+                                else if (hasFloorHdr && !hasInvenHdr && !hasEquipHdr) curSrc = 'floor';
+                                else if (hasInvenHdr && !hasEquipHdr) curSrc = 'pack';
+                                else if (lk === 'equip' || lk === 'equipment') curSrc = 'equip';
+                                else if (lk === 'quiver') curSrc = 'quiver';
+                                else if (lk === 'floor' || lk === 'ground') curSrc = 'floor';
+                                else if (lk === 'inven' || lk === 'inventory' || lk === 'pack') curSrc = 'pack';
+                            }
                             const visible = (model && Array.isArray(model.items) && model.items.length) ? model.items : ((model && model.legacy && Array.isArray(model.legacy.items)) ? model.legacy.items : []);
                             const normExp = normItemTxt(expectItemName);
                             const foundInVisible = Boolean(expectItemName && visible.some((it) => {
@@ -685,11 +722,19 @@
                                 const nn = normItemTxt(nm);
                                 return Boolean(normExp && nn && (nn.includes(normExp) || normExp.includes(nn)));
                             }));
+                            const hasLegacySwitchHint = /\/?\s*(?:for|to see)\s+(?:equip|inven|quiver|equipment|inventory)\b|\|\s*(?:for|to see)\s+quiver\b|-\s*(?:for|to see)\s+floor\b/i.test(pTxt);
                             let switchKey = '';
-                            if (normItemSrc === 'equip' && curSrc !== 'equip' && !foundInVisible) switchKey = '/';
-                            else if (normItemSrc === 'pack' && (curSrc === 'equip' || curSrc === 'quiver' || curSrc === 'floor') && !foundInVisible) switchKey = '/';
-                            else if (normItemSrc === 'floor' && curSrc !== 'floor' && !foundInVisible) switchKey = '-';
-                            else if (normItemSrc === 'quiver' && r !== 'silq' && curSrc !== 'quiver' && !foundInVisible) switchKey = '|';
+                            if (r === 'frogcomposband' && !hasLegacySwitchHint) {
+                                if (normItemSrc === 'pack' && (curSrc === 'equip' || curSrc === 'quiver' || curSrc === 'floor') && !foundInVisible) switchKey = 'C-p';
+                                else if (normItemSrc === 'equip' && curSrc !== 'equip' && !foundInVisible) switchKey = 'C-e';
+                                else if (normItemSrc === 'quiver' && curSrc !== 'quiver' && !foundInVisible) switchKey = 'C-q';
+                                else if (normItemSrc === 'floor' && curSrc !== 'floor' && !foundInVisible) switchKey = 'C-f';
+                            } else {
+                                if (normItemSrc === 'equip' && curSrc !== 'equip' && !foundInVisible) switchKey = '/';
+                                else if (normItemSrc === 'pack' && (curSrc === 'equip' || curSrc === 'quiver' || curSrc === 'floor') && !foundInVisible) switchKey = '/';
+                                else if (normItemSrc === 'floor' && curSrc !== 'floor' && !foundInVisible) switchKey = '-';
+                                else if (normItemSrc === 'quiver' && r !== 'silq' && curSrc !== 'quiver' && !foundInVisible) switchKey = '|';
+                            }
                             if (!switchKey) return [];
                             return [{
                                 send: switchKey,
@@ -699,7 +744,7 @@
                         }
                     });
                 }
-                steps.push({ send: targetLetter, itemObj: typeof intent.item === 'object' ? intent.item : null, verify: (model) => { const visible = (model.items && model.items.length) ? model.items : (model.legacy && model.legacy.items) || []; if (visible.length > 0) { const match = visible.find(it => (it.key || it.letter) === targetLetter); const expectName = (intent.item && intent.item.name) ? intent.item.name.toLowerCase() : ''; const nameOf = (it) => String((it && (it.name || it.rowLabel || (it.label && it.label.length > 1 ? it.label : '') || '')) || '').toLowerCase(); if (r === 'frogcomposband' && expectName) { const matchesExpect = (s) => { const low = String(s || '').toLowerCase(); return Boolean(low && (low.includes(expectName) || (low.length >= 6 && expectName.includes(low)))); }; if (!match || (!matchesExpect(nameOf(match)) && !matchesExpect(match.rowLabel))) { const reindexed = visible.find(it => matchesExpect(it.name) || matchesExpect(it.rowLabel) || matchesExpect(it.label)); if (reindexed && (reindexed.key || reindexed.letter)) { const curStep = this.plan && this.plan[this.stepIndex]; if (curStep) curStep.send = reindexed.key || reindexed.letter; return true; } } } if (!match) return 'handoff'; if (expectName) { const actualName = nameOf(match); const ne = normItemTxt(expectName), na = normItemTxt(actualName); if (actualName && !actualName.includes(expectName) && !(actualName.length >= 6 && expectName.includes(actualName)) && !(ne && na && (na.includes(ne) || ne.includes(na)))) { return 'handoff'; } } } return true; }, expect: (model, fr) => { if (r === 'frogcomposband' && (intent.verb === 'wield' || intent.verb === 'wear') && /choose an equipment slot/i.test((model && model.prompt && model.prompt.text) || '')) { return true; } if (intent.verb === 'browse' || intent.verb === 'study' || intent.verb === 'inscribe') { return Boolean((model.prompt && (model.prompt.kind === 'spell' || model.prompt.kind === 'string' || model.prompt.kind === 'screen')) || (fr && fr.ui && (fr.ui.overlay > 0 || !fr.ui.awaiting_command || fr.ui.more)) || model.isIdle); } if (intent.verb === 'drop' && intent.qty !== undefined) { return Boolean((model.prompt && model.prompt.kind === 'quantity') || (model.legacy && model.legacy.isQuantityPrompt) || (fr && fr.ui && !fr.ui.awaiting_command)); } if (intent.verb === 'aim' || intent.verb === 'zap' || intent.verb === 'throw' || intent.verb === 'fire') { return (intent.dir || intent.target) ? Boolean((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || (fr && fr.ui && !fr.ui.awaiting_command)) : (model.isIdle || (fr.ui && fr.ui.more) || Boolean(model.prompt && model.prompt.kind === 'direction') || Boolean(model.legacy && model.legacy.isTargeting)); } return model.isIdle || (fr.ui && fr.ui.more); }, desc: `item:${targetLetter}` });
+                steps.push({ send: targetLetter, itemObj: typeof intent.item === 'object' ? intent.item : null, verify: (model, fr) => { if (isPromptClosed(model, fr)) { this._finish('Done', 'prompt-already-resolved'); return true; } const visible = (model.items && model.items.length) ? model.items : (model.legacy && model.legacy.items) || []; if (visible.length > 0) { const match = visible.find(it => (it.key || it.letter) === targetLetter); const expectName = (intent.item && intent.item.name) ? intent.item.name.toLowerCase() : ''; const nameOf = (it) => String((it && (it.name || it.rowLabel || (it.label && it.label.length > 1 ? it.label : '') || '')) || '').toLowerCase(); if (r === 'frogcomposband' && expectName) { const matchesExpect = (s) => { const low = String(s || '').toLowerCase(); return Boolean(low && (low.includes(expectName) || (low.length >= 6 && expectName.includes(low)))); }; if (!match || (!matchesExpect(nameOf(match)) && !matchesExpect(match.rowLabel))) { const reindexed = visible.find(it => matchesExpect(it.name) || matchesExpect(it.rowLabel) || matchesExpect(it.label)); if (reindexed && (reindexed.key || reindexed.letter)) { const curStep = this.plan && this.plan[this.stepIndex]; if (curStep) curStep.send = reindexed.key || reindexed.letter; return true; } } } if (!match) return 'handoff'; if (expectName) { const actualName = nameOf(match); const ne = normItemTxt(expectName), na = normItemTxt(actualName); if (actualName && !actualName.includes(expectName) && !(actualName.length >= 6 && expectName.includes(actualName)) && !(ne && na && (na.includes(ne) || ne.includes(na)))) { return 'handoff'; } } } return true; }, expect: (model, fr) => { if (r === 'frogcomposband' && (intent.verb === 'wield' || intent.verb === 'wear') && /choose an equipment slot/i.test((model && model.prompt && model.prompt.text) || '')) { return true; } if (intent.verb === 'browse' || intent.verb === 'study' || intent.verb === 'inscribe') { return Boolean((model.prompt && (model.prompt.kind === 'spell' || model.prompt.kind === 'string' || model.prompt.kind === 'screen')) || (fr && fr.ui && (fr.ui.overlay > 0 || !fr.ui.awaiting_command || fr.ui.more)) || model.isIdle); } if (intent.verb === 'drop' && intent.qty !== undefined) { return Boolean((model.prompt && model.prompt.kind === 'quantity') || (model.legacy && model.legacy.isQuantityPrompt) || (fr && fr.ui && !fr.ui.awaiting_command)); } if (intent.verb === 'aim' || intent.verb === 'zap' || intent.verb === 'throw' || intent.verb === 'fire') { return (intent.dir || intent.target) ? Boolean((model.prompt && model.prompt.kind === 'direction') || (model.legacy && model.legacy.isTargeting) || (fr && fr.ui && !fr.ui.awaiting_command)) : (model.isIdle || (fr.ui && fr.ui.more) || Boolean(model.prompt && model.prompt.kind === 'direction') || Boolean(model.legacy && model.legacy.isTargeting)); } return model.isIdle || (fr.ui && fr.ui.more); }, desc: `item:${targetLetter}` });
                 if (r === 'frogcomposband' && (intent.verb === 'wield' || intent.verb === 'wear')) {
                     steps.push({
                         dynamic: (model) => /choose an equipment slot/i.test((model && model.prompt && model.prompt.text) || '')

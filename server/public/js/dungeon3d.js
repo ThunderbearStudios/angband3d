@@ -3970,15 +3970,14 @@ class Dungeon3D {
             nonPbrTotal = Math.max(0, total - tier1Ids.length);
             if (total > 0) {
                 if (typeof onProgress === 'function') onProgress(0, total, 'Loading High-Res Stone & Dungeon Textures...');
-                const gateAll = Promise.all(tier1Tasks.map((p, idx) => p.then((res) => {
-                    completed++;
-                    if (idx >= tier1Ids.length) nonPbrDone++;
-                    if (!gateDone && typeof onProgress === 'function') {
-                        reportDetailedProgress();
-                    }
-                    return res;
-                })));
-                await Promise.race([gateAll, new Promise((r) => setTimeout(r, 22000))]);
+                const v2p = (typeof window !== 'undefined' && window.Dungeon3DV2Pipeline) || (typeof Dungeon3DV2Pipeline !== 'undefined' ? Dungeon3DV2Pipeline : null);
+                const onLate = () => { if (!this._disposed) { this.upgradeAllMonsterEntities?.(); this.upgradeAllItemEntities?.(); this.renderGovernor?.wake?.(350); } };
+                const onStep = (done) => { completed = done; nonPbrDone = Math.max(nonPbrDone, Math.max(0, done - tier1Ids.length)); if (!gateDone && typeof onProgress === 'function') reportDetailedProgress(); };
+                if (v2p && typeof v2p.awaitTasksWithTimeout === 'function') {
+                    await v2p.awaitTasksWithTimeout(tier1Tasks.map((p, idx) => ({ name: `tier1-${idx}`, promise: p, onLateResolve: onLate })), { timeoutMs: 8000, onProgress: onStep });
+                } else {
+                    await Promise.race([Promise.all(tier1Tasks.map((p, idx) => p.then((r) => { onStep(idx + 1); return r; }))), new Promise((r) => setTimeout(r, 8000))]);
+                }
                 gateDone = true;
             }
 

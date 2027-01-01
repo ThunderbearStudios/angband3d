@@ -567,7 +567,7 @@ function __initApp() {
         if (quickBirthStallTimer) clearTimeout(quickBirthStallTimer);
         quickBirthStallTimer = setTimeout(() => {
             quickBirthStallTimer = null;
-            if (appState !== 'game' || currentPhase === 'play' || (!quickBirthActive && !birthConfirming)) return;
+            if (appState !== 'game' || (currentPhase === 'play' && lastFrame && lastFrame.map) || (!quickBirthActive && !birthConfirming)) return;
             const lf = lastFrame;
             const s = rawTermText(lf).toLowerCase();
             if (quickBirthIdleNudges < 3 && network && typeof network.sendKey === 'function') {
@@ -826,6 +826,7 @@ function __initApp() {
         // 3. Hengband Birth Options screen -> escape to accept options
         if (screenText.includes('esc:accept') || screenText.includes('birth options') || screenText.includes('esc to return') ||
             screenText.includes('smart_learn') || (screenText.includes('esc:終了') && screenText.includes('初期オプション'))) {
+            quickBirthStatsLowered = false;
             network.sendKey('escape');
             return;
         }
@@ -924,6 +925,7 @@ function __initApp() {
             screenText.includes('choose your race') || screenText.includes('choose your class') ||
             screenText.includes('choose house') || screenText.includes('choose a house') ||
             screenText.includes('choose your role') || screenText.includes('choose your adventurer')) {
+            quickBirthStatsLowered = false;
             const isCartridgeRoleMenu = screenText.includes('choose your adventurer') || screenText.includes('choose your role');
             network.sendKey((isCartridgeRoleMenu && quickBirthArchetype && planner.cartridgeRoleKey) ? planner.cartridgeRoleKey : '*');
             return;
@@ -4569,6 +4571,27 @@ function __initApp() {
             if (lb) lb.textContent = labelTxt;
             else if (!ic) btn.textContent = labelTxt;
         };
+        const setMuteBtnLabel = (btn, iconId, labelTxt, pressed, titleTxt) => {
+            if (!btn) return;
+            const svgEl = typeof btn.querySelector === 'function' ? btn.querySelector('svg') : null;
+            if (svgEl) {
+                const useEl = typeof svgEl.querySelector === 'function' ? svgEl.querySelector('use') : null;
+                if (useEl) useEl.setAttribute('href', `#${iconId}`);
+                const spanEl = typeof btn.querySelector === 'function' ? btn.querySelector('span') : null;
+                if (spanEl) {
+                    spanEl.textContent = labelTxt;
+                } else {
+                    const txtNode = Array.from(btn.childNodes || []).find((n) => n && n.nodeType === 3 && n.textContent.trim().length > 0);
+                    if (txtNode) txtNode.textContent = ` ${labelTxt}`;
+                    else if (typeof document !== 'undefined') btn.appendChild(document.createTextNode(` ${labelTxt}`));
+                }
+            } else {
+                btn.textContent = labelTxt;
+            }
+            btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+            btn.title = titleTxt;
+            btn.classList.toggle('muted', pressed);
+        };
         const btnSound = document.getElementById('btn-sound');
         if (btnSound) {
             setIconLabel(btnSound, '.sound-icon', isMuted ? 'ico-mute' : 'ico-audio', '.sound-label', isMuted ? 'Muted' : 'Sound');
@@ -4590,8 +4613,7 @@ function __initApp() {
         setVal('popover-volume-slider', volPct, isMuted);
         const btnPopoverMute = document.getElementById('btn-popover-mute');
         if (btnPopoverMute) {
-            btnPopoverMute.textContent = isMuted ? 'Sound: OFF' : 'Sound: ON';
-            btnPopoverMute.classList.toggle('muted', isMuted);
+            setMuteBtnLabel(btnPopoverMute, isMuted ? 'ico-mute' : 'ico-audio', isMuted ? 'Sound: OFF' : 'Sound: ON', isMuted, isMuted ? 'Unmute Sound' : 'Mute Sound');
         }
         const btnPopoverMusicMute = document.getElementById('btn-popover-music-mute');
         if (btnPopoverMusicMute) {
@@ -4600,20 +4622,29 @@ function __initApp() {
         }
         setTxt('popover-music-badge', effMusicMuted ? 'Muted' : `${musicPct}%`);
         setVal('popover-music-slider', musicPct, effMusicMuted);
-        const voiceVol = (window.chronicleManager && window.chronicleManager.audio && typeof window.chronicleManager.audio.getVoiceVolume === 'function')
-            ? window.chronicleManager.audio.getVoiceVolume()
+        const chronAudio = window.chronicleManager && window.chronicleManager.audio;
+        let voiceMutedByPref = true;
+        try { voiceMutedByPref = localStorage.getItem('angband_chronicle_muted') !== 'false'; } catch (_) {}
+        const isVoiceMuted = isMuted || voiceMutedByPref || Boolean(chronAudio && (chronAudio.muted || (typeof chronAudio.isMuted === 'function' && chronAudio.isMuted())));
+        const voiceVol = (chronAudio && typeof chronAudio.getVoiceVolume === 'function')
+            ? chronAudio.getVoiceVolume()
             : (parseFloat(localStorage.getItem('angband3d_tome_voice_volume')) || 1.0);
         const voicePct = Math.round(voiceVol * 100);
-        setTxt('popover-voice-badge', isMuted ? '0%' : `${voicePct}%`);
-        setVal('popover-voice-slider', voicePct, isMuted);
+        setTxt('popover-voice-badge', isVoiceMuted ? 'Off' : `${voicePct}%`);
+        setVal('popover-voice-slider', isVoiceMuted ? 0 : voicePct, isVoiceMuted);
         const sfxVol = (audio && typeof audio.getSfxVolume === 'function') ? audio.getSfxVolume() : 1.0;
         const sfxPct = Math.round(sfxVol * 100);
         setTxt('popover-sfx-badge', isMuted ? '0%' : `${sfxPct}%`);
         setVal('popover-sfx-slider', sfxPct, isMuted);
-        const revVol = (window.chronicleManager && window.chronicleManager.audio && typeof window.chronicleManager.audio.reverbWet === 'number')
-            ? window.chronicleManager.audio.reverbWet
-            : (parseFloat(localStorage.getItem('angband_chronicle_reverb')) || 0.10);
-        const revPct = Math.round(revVol * 100);
+        let savedRevLevel = NaN;
+        try { savedRevLevel = parseFloat(localStorage.getItem('angband3d_reverb_level')); } catch (_) {}
+        const revLvl = (typeof audio.reverbLevel === 'number')
+            ? audio.reverbLevel
+            : (!isNaN(savedRevLevel) ? savedRevLevel
+                : (chronAudio && typeof chronAudio.reverbWet === 'number'
+                    ? Math.min(1, chronAudio.reverbWet / 0.35)
+                    : Math.min(1, (parseFloat(localStorage.getItem('angband_chronicle_reverb')) || 0.10) / 0.35)));
+        const revPct = Math.max(0, Math.min(100, Math.round(revLvl * 100)));
         setTxt('popover-reverb-badge', `${revPct}%`);
         setVal('popover-reverb-slider', revPct, false);
         document.querySelectorAll('.vol-preset-btn').forEach(btn => {
@@ -4622,15 +4653,13 @@ function __initApp() {
         });
         const btnPauseMute = document.getElementById('btn-pause-mute');
         if (btnPauseMute) {
-            btnPauseMute.textContent = isMuted ? 'Sound: OFF' : 'Sound: ON';
-            btnPauseMute.classList.toggle('muted', isMuted);
+            setMuteBtnLabel(btnPauseMute, isMuted ? 'ico-mute' : 'ico-audio', isMuted ? 'Sound: OFF' : 'Sound: ON', isMuted, isMuted ? 'Unmute Sound' : 'Mute Sound');
         }
         setVal('pause-volume-slider', volPct, isMuted);
         setTxt('pause-volume-label', isMuted ? '0%' : `${volPct}%`);
         const btnPauseMusicMute = document.getElementById('btn-pause-music-mute');
         if (btnPauseMusicMute) {
-            btnPauseMusicMute.textContent = effMusicMuted ? 'Music: OFF' : 'Music: ON';
-            btnPauseMusicMute.classList.toggle('muted', effMusicMuted);
+            setMuteBtnLabel(btnPauseMusicMute, effMusicMuted ? 'ico-mute' : 'ico-spark', effMusicMuted ? 'Music: OFF' : 'Music: ON', effMusicMuted, effMusicMuted ? 'Unmute Music' : 'Mute Music');
         }
         setVal('pause-music-slider', musicPct, effMusicMuted);
         setTxt('pause-music-label', effMusicMuted ? '0%' : `${musicPct}%`);
@@ -5093,15 +5122,27 @@ function __initApp() {
         }
     });
     bindPopoverSlider('popover-voice-slider', (val) => {
-        if (window.chronicleManager && window.chronicleManager.audio) window.chronicleManager.audio.setVoiceVolume(val);
+        const chronAudio = window.chronicleManager && window.chronicleManager.audio;
+        if (val > 0) {
+            try { localStorage.setItem('angband_chronicle_muted', 'false'); } catch (_) {}
+            if (chronAudio && typeof chronAudio.setMuted === 'function') chronAudio.setMuted(false);
+            if (window.chronicleManager && typeof window.chronicleManager.syncAudioButton === 'function') window.chronicleManager.syncAudioButton();
+        } else {
+            try { localStorage.setItem('angband_chronicle_muted', 'true'); } catch (_) {}
+            if (chronAudio && typeof chronAudio.setMuted === 'function') chronAudio.setMuted(true);
+        }
+        if (chronAudio && typeof chronAudio.setVoiceVolume === 'function') chronAudio.setVoiceVolume(val);
         else try { localStorage.setItem('angband3d_tome_voice_volume', val.toString()); } catch (_) {}
     });
     bindPopoverSlider('popover-sfx-slider', (val) => {
         if (audio) { audio.unlock(); audio.setSfxVolume(val); }
     }, true);
     bindPopoverSlider('popover-reverb-slider', (val) => {
-        if (window.chronicleManager && window.chronicleManager.audio) window.chronicleManager.audio.setReverbVolume(val);
-        else try { localStorage.setItem('angband_chronicle_reverb', val.toString()); } catch (_) {}
+        if (audio && typeof audio.setReverbLevel === 'function') audio.setReverbLevel(val);
+        else try { localStorage.setItem('angband3d_reverb_level', val.toString()); } catch (_) {}
+        const chronAudio = window.chronicleManager && window.chronicleManager.audio;
+        if (chronAudio && typeof chronAudio.setReverbVolume === 'function') chronAudio.setReverbVolume(val * 0.35);
+        else try { localStorage.setItem('angband_chronicle_reverb', (val * 0.35).toString()); } catch (_) {}
     });
 
     // Preset volume buttons ([Mute], [25%], [50%], [75%], [100%])
@@ -7891,8 +7932,9 @@ function __initApp() {
             }
         };
         network.onSpells = (msg) => {
-            if (msg && Array.isArray(msg.spells)) {
-                lastSpells = msg.spells;
+            const list = Array.isArray(msg?.list) ? msg.list : (Array.isArray(msg?.spells) ? msg.spells : null);
+            if (list) {
+                lastSpells = list;
             }
         };
         network.onFrame = (frame) => {
@@ -7978,10 +8020,10 @@ function __initApp() {
             }
             if (window.__app) window.__app.lastFrame = frame;
             currentPhase = frame.phase || 'play';
-            if (currentPhase !== 'play') {
+            if (currentPhase !== 'play' || !frame?.map) {
                 if (quickBirthActive || birthConfirming) {
                     setLoadingCurtain(true, 'Forging Hero & Entering Realm...', 32);
-                    const setupSig = rawTermText(frame).trim();
+                    const setupSig = rawTermText(frame).replace(/\s+/g, '');
                     if (setupSig && setupSig !== lastSetupStallSig) {
                         lastSetupStallSig = setupSig;
                         quickBirthIdleNudges = 0;
@@ -7989,7 +8031,7 @@ function __initApp() {
                     armQuickBirthStallTimer();
                 } else {
                     clearQuickBirthStallTimer();
-                    setLoadingCurtain(false);
+                    if (currentPhase !== 'play') setLoadingCurtain(false);
                 }
             } else {
                 clearQuickBirthStallTimer();
@@ -8060,15 +8102,16 @@ function __initApp() {
                         if (screenText.includes('編集モード') || screenText.includes('character background - edit mode')) {
                             lastBirthConfirmSig = sig;
                             network.sendKey('escape');
-                        } else if ((frame.ui && frame.ui.more) || screenText.includes('-more-') || screenText.includes('-続く-') || screenText.includes('何かキーを押して')) {
+                        } else if ((frame.ui && frame.ui.more) || screenText.includes('-more-') || screenText.includes('-続く-') || screenText.includes('何かキーを押して') || screenText.includes('hit any key')) {
                             lastBirthConfirmSig = sig;
                             network.sendKey('space');
                         } else if (screenText.includes('[y/n]') || screenText.includes('(y/n)') ||
+                            screenText.includes('are you sure') ||
                             screenText.includes('よろしいですか') || screenText.includes('冒険に出ますか') ||
                             screenText.includes('決定しますか') || screenText.includes('この数値に決定')) {
                             lastBirthConfirmSig = sig;
                             network.sendKey('y');
-                        } else if (['enter a name for your character', 'character background', 'enter start game', 'start over, or enter to continue', "['q'uit, 's'tart over, or enter to continue]", 'into the vast and echoing gloom', 'down to the depths', 'down awful corridors', 'enter to continue', 'begin play', 'enter your starting stats', 'accept character', '名前を入力', '生い立ち', 'ゲーム開始', '能力値', '決定'].some(p => screenText.includes(p))) {
+                        } else if (['enter a name for your character', 'character background', 'enter start game', 'start over, or enter to continue', "['q'uit, 's'tart over, or enter to continue]", 'into the vast and echoing gloom', 'down to the depths', 'down awful corridors', 'enter to continue', 'begin play', 'enter your starting stats', 'accept character', "'r'eroll", 'or enter to accept', 'quick-start', 'choose a weapon', '2nd realm', '名前を入力', '生い立ち', 'ゲーム開始', '能力値', '決定'].some(p => screenText.includes(p))) {
                             lastBirthConfirmSig = sig;
                             network.sendKey('enter');
                         }
@@ -8183,6 +8226,7 @@ function __initApp() {
                 if (needsAssetGate) {
                     clearSceneAssetGateState();
                     let gateSettled = false;
+                    let gateAssetsReady = false;
                     const gateToken = ++sceneAssetGateSeq;
                     sceneAssetGateInFlight = true;
                     window.gameSceneAssetsLoading = true;
@@ -8200,10 +8244,12 @@ function __initApp() {
                         clearSceneAssetGateState();
                         window.gameSceneAssetsLoading = false;
                         const readyFrame = lastFrame || frame;
-                        try {
-                            dungeon.updateDungeon(readyFrame);
-                        } catch (err) {
-                            console.error('[Dungeon3D Error]', err);
+                        if (!gateAssetsReady || readyFrame !== frame) {
+                            try {
+                                dungeon.updateDungeon(readyFrame);
+                            } catch (err) {
+                                console.error('[Dungeon3D Error]', err);
+                            }
                         }
                         setLoadingCurtain(false);
                         if (isFirstPlayTransition && window.HudTelemetry && typeof window.HudTelemetry.triggerFirstRunCoachmark === 'function') {
@@ -8220,7 +8266,10 @@ function __initApp() {
                         const spanPct = isDepthChangedTransition ? 78 : 58;
                         const pct = Math.min(97, basePct + Math.round((done / Math.max(1, total)) * spanPct));
                         setLoadingCurtain(true, label || 'Compiling 3D Shaders & Lighting...', pct);
-                    }).then(finishAssetGate).catch((err) => {
+                    }).then((res) => {
+                        gateAssetsReady = (res === true);
+                        finishAssetGate();
+                    }).catch((err) => {
                         console.error('[Dungeon3D Asset Gate Error]', err);
                         finishAssetGate();
                     });

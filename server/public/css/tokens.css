@@ -478,7 +478,11 @@
     @supports (anchor-name: --x) and (position-area: block-end) {
         #btn-hud-panels { anchor-name: --yasd-hud-panels-trigger; }
         #btn-action-more { anchor-name: --yasd-action-more-trigger; }
-        #btn-sound-config { anchor-name: --yasd-audio-trigger; }
+        #btn-sound-config { anchor-name: --yasd-audio-hud; }
+        #btn-menu-audio-settings { anchor-name: --yasd-audio-menu; }
+        #btn-global-audio-config { anchor-name: --yasd-audio-global; }
+        #btn-term-audio-config { anchor-name: --yasd-audio-term; }
+        #btn-sanctum-audio-config { anchor-name: --yasd-audio-sanctum; }
 
         #hud-panels-popover:is(:popover-open, .\:popover-open) {
             position-anchor: --yasd-hud-panels-trigger;
@@ -497,12 +501,87 @@
         }
 
         #quick-volume-popover:is(:popover-open, .\:popover-open) {
-            position-anchor: --yasd-audio-trigger;
+            position-anchor: --yasd-audio-hud;
             inset: auto;
-            margin: 6px 0 0 0;
+            margin: 0;
             position-area: block-end span-inline-start;
             position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
         }
+
+        #quick-volume-popover.yasd-popover-fallback:is(:popover-open, .\:popover-open) {
+            position-anchor: none;
+            position-area: none;
+            position: fixed;
+            margin: 0;
+        }
+    }
+
+    #quick-volume-popover.yasd-popover-fallback:is(:popover-open, .\:popover-open) {
+        position: fixed;
+        margin: 0;
+    }
+
+    /* Compact Audio Quick Controls inside #yasd-settings-dialog */
+    .yasd-set-audio-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: #141925;
+        border: 1px solid rgba(196, 154, 69, 0.32);
+    }
+
+    .yasd-set-audio-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--brass-bright);
+    }
+
+    .yasd-set-audio-hdr-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .yasd-set-audio-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 2px;
+    }
+
+    .yasd-set-audio-btn {
+        background: #1b2231;
+        color: var(--text-heading);
+        border: 1px solid var(--brass-hairline);
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .yasd-set-audio-btn:hover {
+        border-color: var(--brass-bright);
+    }
+
+    .yasd-set-audio-btn.muted {
+        color: var(--text-muted);
+        border-color: var(--border-subtle);
+    }
+
+    .yasd-set-range {
+        width: 148px;
+        accent-color: var(--brass-accent);
+        cursor: pointer;
     }
 
     /* Cached Tab Panels (content-visibility: hidden + inert) */

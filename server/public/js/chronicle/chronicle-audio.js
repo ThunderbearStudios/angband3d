@@ -47,7 +47,7 @@ class ChronicleAudioRouter {
                 this.ttsEngine = 'gemini';
 
                 const savedReverb = parseFloat(localStorage.getItem('angband_chronicle_reverb'));
-                if (!isNaN(savedReverb) && savedReverb >= 0.0 && savedReverb <= 1.0) this.reverbWet = savedReverb;
+                if (!isNaN(savedReverb) && savedReverb >= 0.0 && savedReverb <= 1.0) this.reverbWet = Math.max(0.0, Math.min(0.35, savedReverb));
                 else this.reverbWet = 0.10; // Default 10% reverb per user request
             } catch (_) {}
         } else {
@@ -183,6 +183,10 @@ class ChronicleAudioRouter {
     }
 
     ensureAudioGraph() {
+        if (this.soundEngine && this.soundEngine.ctx && this.ctx !== this.soundEngine.ctx) {
+            this.init(this.soundEngine);
+            if (this.ctx && this.voiceMasterGain) return true;
+        }
         if (this.ctx && this.voiceMasterGain) return true;
         if (this.soundEngine) {
             if (!this.soundEngine.ctx && typeof this.soundEngine.init === 'function') {
@@ -223,9 +227,12 @@ class ChronicleAudioRouter {
 
     init(soundEngine) {
         if (soundEngine) this.soundEngine = soundEngine;
-        if (!this.soundEngine || !this.soundEngine.ctx) return;
-        if (this.ctx === this.soundEngine.ctx && this.voiceMasterGain) return;
-        this.ctx = this.soundEngine.ctx;
+        if (this.soundEngine && this.soundEngine.ctx) {
+            if (this.ctx === this.soundEngine.ctx && this.voiceMasterGain) return;
+            this.ctx = this.soundEngine.ctx;
+        }
+        if (!this.ctx) return;
+        if (this.voiceMasterGain && this.voiceMasterGain.context === this.ctx) return;
 
         try {
             // Master Voice Sub-Bus
@@ -260,9 +267,11 @@ class ChronicleAudioRouter {
             }
 
             this.voiceLowShelf.connect(this.voiceHighShelf);
-            // Universal Signal Flow: Route Tome Voice sub-bus directly through SoundEngine.masterGain
-            // so master volume and universal mute govern both SFX and voice simultaneously.
-            const masterDest = (this.soundEngine && this.soundEngine.masterGain) ? this.soundEngine.masterGain : this.ctx.destination;
+            // Universal Signal Flow: Route Tome Voice sub-bus through SoundEngine.masterCompressor
+            // when sharing the exact same AudioContext, else fall back to this.ctx.destination.
+            const masterDest = (this.soundEngine && this.soundEngine.ctx === this.ctx && this.soundEngine.masterCompressor)
+                ? this.soundEngine.masterCompressor
+                : this.ctx.destination;
             this.voiceHighShelf.connect(masterDest);
         } catch (e) {
             console.warn('[ChronicleAudio] Failed to bind Web Audio sub-graph:', e);
@@ -305,10 +314,16 @@ class ChronicleAudioRouter {
     }
 
     setReverbVolume(wetLevel) {
-        this.reverbWet = Math.max(0, Math.min(1.0, wetLevel));
+        const parsed = parseFloat(wetLevel);
+        this.reverbWet = Number.isFinite(parsed) ? Math.max(0.0, Math.min(0.35, parsed)) : 0.10;
         try { localStorage.setItem('angband_chronicle_reverb', this.reverbWet.toString()); } catch (_) {}
         if (this.reverbGain && this.ctx) {
-            this.reverbGain.gain.setTargetAtTime(this.reverbWet, this.ctx.currentTime, 0.05);
+            const now = this.ctx.currentTime;
+            const gp = this.reverbGain.gain;
+            const cur = gp.value;
+            if (typeof gp.cancelAndHoldAtTime === 'function') gp.cancelAndHoldAtTime(now);
+            else { gp.cancelScheduledValues(now); gp.setValueAtTime(cur, now); }
+            gp.setTargetAtTime(this.reverbWet, now, 0.05);
         }
     }
 
@@ -323,7 +338,12 @@ class ChronicleAudioRouter {
         this.voiceVolume = Math.max(0.0, Math.min(1.0, parseFloat(volume) || 0.0));
         try { localStorage.setItem('angband3d_tome_voice_volume', this.voiceVolume.toString()); } catch (_) {}
         if (this.voiceMasterGain && this.ctx) {
-            this.voiceMasterGain.gain.setValueAtTime(this.voiceVolume, this.ctx.currentTime);
+            const now = this.ctx.currentTime;
+            const gp = this.voiceMasterGain.gain;
+            const cur = gp.value;
+            if (typeof gp.cancelAndHoldAtTime === 'function') gp.cancelAndHoldAtTime(now);
+            else { gp.cancelScheduledValues(now); gp.setValueAtTime(cur, now); }
+            gp.setTargetAtTime(this.voiceVolume, now, 0.015);
         }
         if (this.voiceVolume > 0 && !this.enabled) {
             this.setMuted(false);
@@ -426,34 +446,27 @@ class ChronicleAudioRouter {
      * and ducks _activeThemeDeck.volume with a 0.35x multiplier, restoring cleanly on unduck.
      */
     duckGameAudio(duck = true) {
-        if (!this.soundEngine || !this.soundEngine.ctx) return;
-        const ctx = this.soundEngine.ctx;
-        const sfxBus = this.soundEngine.sfxGain || this.soundEngine.masterCompressor;
-        if (sfxBus) {
-            const baseVol = (typeof this.soundEngine.getSfxVolume === 'function') ? this.soundEngine.getSfxVolume() : 1.0;
-            const target = duck ? (baseVol * 0.42) : baseVol;
-            this.duckingActive = duck;
+        const se = this.soundEngine;
+        if (!se) return;
+        this.duckingActive = Boolean(duck);
+        const sfxMult = duck ? 0.35 : 1.0;
+        se._sfxDuckMultiplier = sfxMult;
+        if (se.ctx && se.sfxGain && se.sfxGain.gain) {
+            const baseVol = (typeof se.getSfxVolume === 'function') ? se.getSfxVolume() : (se.sfxVolume ?? 1.0);
+            const target = Math.max(0.0, Math.min(1.0, baseVol * sfxMult));
             try {
-                sfxBus.gain.setTargetAtTime(target, ctx.currentTime, 0.15); // Smooth 150ms ramp
+                const now = se.ctx.currentTime;
+                const gp = se.sfxGain.gain;
+                const cur = gp.value;
+                if (typeof gp.cancelAndHoldAtTime === 'function') gp.cancelAndHoldAtTime(now);
+                else { gp.cancelScheduledValues(now); gp.setValueAtTime(cur, now); }
+                gp.setTargetAtTime(target, now, 0.025);
             } catch (_) {}
         }
 
-        // BGM Theme Deck ducking (0.35x multiplier) & clean restore
-        if (this.soundEngine._activeThemeDeck) {
-            const deck = this.soundEngine._activeThemeDeck;
-            try {
-                if (duck) {
-                    if (this._preDuckThemeVol === undefined || this._preDuckThemeVol === null) {
-                        this._preDuckThemeVol = (typeof this.soundEngine._getThemeTargetVolume === 'function')
-                            ? this.soundEngine._getThemeTargetVolume()
-                            : (deck.volume || 1.0);
-                    }
-                    deck.volume = Math.max(0, this._preDuckThemeVol * 0.35);
-                } else if (this._preDuckThemeVol !== undefined && this._preDuckThemeVol !== null) {
-                    deck.volume = this._preDuckThemeVol;
-                    this._preDuckThemeVol = null;
-                }
-            } catch (_) {}
+        se._duckingMultiplier = duck ? 0.35 : 1.0;
+        if (typeof se._syncThemeVolume === 'function') {
+            try { se._syncThemeVolume(); } catch (_) {}
         }
     }
 
@@ -1824,10 +1837,11 @@ class ChronicleAudioRouter {
                 if ('preservesPitch' in audio) audio.preservesPitch = true;
                 this.currentAudio = audio;
 
-                // Sync audio volume to master volume if sound engine present
-                if (this.soundEngine && typeof this.soundEngine.masterVolume === 'number') {
-                    audio.volume = Math.max(0, Math.min(1, this.soundEngine.masterVolume));
-                }
+                // Sync audio volume to master volume & mute state if sound engine present
+                const masterVol = (this.soundEngine && typeof this.soundEngine.masterVolume === 'number') ? this.soundEngine.masterVolume : 1.0;
+                audio.volume = (this.soundEngine && this.soundEngine.enabled === false)
+                    ? 0
+                    : Math.max(0, Math.min(1, masterVol * this.voiceVolume));
 
                 audio.onended = () => {
                     this.currentAudio = null;

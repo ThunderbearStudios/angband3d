@@ -1773,8 +1773,10 @@ class InputController {
             if (d) {
                 const nx = lf.player.x + d[0], ny = lf.player.y + d[1], feat = this.getFeatAt(lf.map, nx, ny);
                 const monBlocking = Array.isArray(lf.monsters) && lf.monsters.some((m) => m && m.x === nx && m.y === ny && m.hp > 0);
-                const fDef = this.dungeon.featureDefs && this.dungeon.featureDefs[feat];
-                let featPassable = fDef ? fDef.passable !== false : ![0, 2, 15, 16, 17, 18, 19, 20, 21, 22, 29, 30, 32, 41, 60, 61].includes(feat);
+                const curRealm = String(this.realm || this.app?.getActiveRealm?.() || window.__app?.getActiveRealm?.() || window.__app?.realm || lf.realm || '').toLowerCase();
+                const fDef = curRealm !== 'frogcomposband' && this.dungeon.featureDefs && this.dungeon.featureDefs[feat];
+                const isBlocked = [0, 2, 15, 16, 17, 18, 19, 20, 21, 22, 25, 29, 30, 32, 41, 60, 61].includes(feat) || (feat >= 7 && feat <= 14) || (feat >= 33 && feat <= 40);
+                let featPassable = fDef ? (fDef.passable !== false && !isBlocked) : !isBlocked;
                 const canFlyP = Boolean(lf.player.levitating || lf.player.flying || this.dungeon._statusLevitating);
                 if (feat === 23 || feat === 41) featPassable = canFlyP;
                 else if (feat === 29) featPassable = canFlyP || Boolean(lf.player.can_swim || lf.player.water_walking);

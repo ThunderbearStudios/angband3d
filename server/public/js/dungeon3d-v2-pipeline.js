@@ -827,6 +827,63 @@ ${uvV}`;
         return wrap(rawUrl);
     }
 
+    /**
+     * Await asset promises with a per-task timeout so one stalled KTX2/GLB never hangs loading.
+     * Clears every timeout in .finally() and attaches onLateResolve if a timed-out task settles later.
+     */
+    function awaitTasksWithTimeout(tasks, opts) {
+        const list = Array.isArray(tasks) ? tasks : [];
+        if (list.length === 0) return Promise.resolve([]);
+        const o = opts || {};
+        const timeoutMs = (typeof o.timeoutMs === 'number' && o.timeoutMs > 0) ? o.timeoutMs : 8000;
+        const onProgress = typeof o.onProgress === 'function' ? o.onProgress : null;
+        const total = list.length;
+        let done = 0;
+        const wrapped = list.map((entry, idx) => {
+            const isRaw = entry && typeof entry.then === 'function';
+            const rawPromise = isRaw ? entry : (entry && entry.promise);
+            const name = (!isRaw && entry && entry.name) ? String(entry.name) : `task-${idx}`;
+            const onLateResolve = (!isRaw && entry && typeof entry.onLateResolve === 'function') ? entry.onLateResolve : null;
+            if (!rawPromise || typeof rawPromise.then !== 'function') {
+                done++;
+                if (onProgress) onProgress(done, total, name, false);
+                return Promise.resolve(entry);
+            }
+            let timedOut = false;
+            let finished = false;
+            let timer = null;
+            const guardedTask = Promise.resolve(rawPromise).then((res) => {
+                if (timedOut && onLateResolve) {
+                    try { onLateResolve(res); } catch (err) { console.warn(`[V2Pipeline] Late resolve error (${name}):`, err); }
+                }
+                finished = true;
+                return res;
+            }, (err) => {
+                finished = true;
+                console.warn(`[V2Pipeline] Task rejected (${name}):`, err);
+                return null;
+            });
+            const timeoutPromise = new Promise((resolve) => {
+                timer = setTimeout(() => {
+                    if (!finished) {
+                        timedOut = true;
+                        console.warn(`[V2Pipeline] Asset task timed out after ${timeoutMs}ms: ${name}`);
+                    }
+                    resolve(null);
+                }, timeoutMs);
+            });
+            return Promise.race([guardedTask, timeoutPromise]).finally(() => {
+                if (timer !== null) {
+                    clearTimeout(timer);
+                    timer = null;
+                }
+                done++;
+                if (onProgress) onProgress(done, total, name, timedOut);
+            });
+        });
+        return Promise.all(wrapped);
+    }
+
     function dispose(d3d) {
         if (!d3d) return;
         disposePostFx(d3d);
@@ -867,6 +924,7 @@ ${uvV}`;
         upgradeLiquidShaders,
         tickLiquidShaders,
         probeWebGPUCapability,
+        awaitTasksWithTimeout,
         dispose
     };
 });

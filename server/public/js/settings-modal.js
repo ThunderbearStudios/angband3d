@@ -49,6 +49,44 @@
         }
     }
 
+    function findVisibleAudioTrigger() {
+        const ids = ['btn-sound-config', 'btn-menu-audio-settings', 'btn-global-audio-config', 'btn-term-audio-config', 'btn-sanctum-audio-config'];
+        for (const id of ids) {
+            const el = document.getElementById(id);
+            if (!el || typeof el.getBoundingClientRect !== 'function') continue;
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) return el;
+        }
+        return null;
+    }
+
+    function syncAudioControls(dlg) {
+        const d = dlg || document.getElementById('yasd-settings-dialog');
+        if (!d) return;
+        const audio = typeof window !== 'undefined' ? window.__app?.audio : null;
+        const isMuted = Boolean(audio && typeof audio.isMuted === 'function' && audio.isMuted());
+        const masterPct = audio && typeof audio.getMasterVolume === 'function' ? Math.round(audio.getMasterVolume() * 100) : 75;
+        const musicPct = audio && typeof audio.getMusicVolume === 'function' ? Math.round(audio.getMusicVolume() * 100) : 85;
+        const sfxPct = audio && typeof audio.getSfxVolume === 'function' ? Math.round(audio.getSfxVolume() * 100) : 100;
+
+        const updateRange = (inputSel, labelSel, pct, mutedFlag) => {
+            const inp = d.querySelector(inputSel);
+            const lbl = d.querySelector(labelSel);
+            if (inp && document.activeElement !== inp) inp.value = String(pct);
+            if (lbl) lbl.textContent = mutedFlag ? 'Muted' : `${pct}%`;
+        };
+        updateRange('#yasd-set-vol', '#yasd-set-vol-val', masterPct, isMuted);
+        updateRange('#yasd-set-music', '#yasd-set-music-val', musicPct, isMuted);
+        updateRange('#yasd-set-sfx', '#yasd-set-sfx-val', sfxPct, isMuted);
+
+        const muteBtn = d.querySelector('#yasd-set-audio-mute');
+        if (muteBtn) {
+            muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+            muteBtn.textContent = isMuted ? 'Audio: Muted' : 'Audio: On';
+            muteBtn.classList.toggle('muted', isMuted);
+        }
+    }
+
     function ensureDialog() {
         if (typeof document === 'undefined' || !document.body) return null;
         let dlg = document.getElementById('yasd-settings-dialog');
@@ -62,8 +100,20 @@
         dlg.innerHTML = [
             '<div class="yasd-settings-shell">',
             '  <div class="yasd-settings-hdr">',
-            '    <h3>⚙ Graphics, Audio &amp; Interface Settings</h3>',
-            '    <button type="button" id="yasd-set-close" class="icon-btn" aria-label="Close Settings">✕</button>',
+            '    <h3><svg class="menu-svg" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.4"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg> Graphics, Audio &amp; Interface Settings</h3>',
+            '    <button type="button" id="yasd-set-close" class="icon-btn" aria-label="Close Settings"><svg class="menu-svg" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>',
+            '  </div>',
+            '  <div class="yasd-set-audio-group">',
+            '    <div class="yasd-set-audio-hdr">',
+            '      <span class="yasd-set-audio-hdr-title"><svg class="menu-svg" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="3,6 6,6 9.5,3 9.5,13 6,10 3,10" fill="currentColor" fill-opacity="0.18"/><path d="M11.5 5.5a3.5 3.5 0 010 5M13.2 4a5.5 5.5 0 010 8"/></svg> Audio Quick Controls</span>',
+            '    </div>',
+            '    <label class="yasd-set-row"><span>Master (<strong id="yasd-set-vol-val">75%</strong>)</span><input type="range" id="yasd-set-vol" class="yasd-set-range" min="0" max="100" step="1" value="75"></label>',
+            '    <label class="yasd-set-row"><span>Music (<strong id="yasd-set-music-val">85%</strong>)</span><input type="range" id="yasd-set-music" class="yasd-set-range" min="0" max="100" step="1" value="85"></label>',
+            '    <label class="yasd-set-row"><span>SFX (<strong id="yasd-set-sfx-val">100%</strong>)</span><input type="range" id="yasd-set-sfx" class="yasd-set-range" min="0" max="100" step="1" value="100"></label>',
+            '    <div class="yasd-set-audio-actions">',
+            '      <button type="button" id="yasd-set-audio-mute" class="yasd-set-audio-btn" aria-pressed="false">Audio: On</button>',
+            '      <button type="button" id="yasd-set-open-jukebox" class="yasd-set-audio-btn">Open Full Audio &amp; Jukebox</button>',
+            '    </div>',
             '  </div>',
             '  <div class="yasd-settings-grid">',
             '    <label class="yasd-set-row"><span>3D Render Budget</span><select id="yasd-set-gfx"><option value="auto">Auto-Detect GPU</option><option value="mobile-saver">Mobile Saver (Max Battery)</option><option value="integrated">Integrated / Tablet</option><option value="performance">Performance (High)</option><option value="ultra">Ultra Quality</option></select></label>',
@@ -85,19 +135,100 @@
             '</div>'
         ].join('\n');
         document.body.appendChild(dlg);
-        if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
-            dlg.addEventListener('click', (ev) => {
-                if (ev.target !== dlg) return;
-                const r = dlg.getBoundingClientRect();
-                if (ev.clientY < r.top || ev.clientY > r.top + r.height || ev.clientX < r.left || ev.clientX > r.left + r.width) close();
-            });
-        }
 
         const closeFn = () => close();
         dlg.querySelector('#yasd-set-close')?.addEventListener('click', closeFn);
         dlg.querySelector('#yasd-set-done')?.addEventListener('click', closeFn);
-        dlg.addEventListener('click', (e) => {
-            if (e.target === dlg) close();
+        dlg.addEventListener('click', (ev) => {
+            if (ev.target !== dlg) return;
+            const r = dlg.getBoundingClientRect();
+            if (ev.clientY < r.top || ev.clientY > r.top + r.height || ev.clientX < r.left || ev.clientX > r.left + r.width) close();
+        });
+        dlg.addEventListener('close', () => {
+            const invoker = _lastInvoker;
+            _lastInvoker = null;
+            const shouldRestore = _restoreFocusOnClose;
+            _restoreFocusOnClose = true;
+            if (shouldRestore && invoker && typeof invoker.focus === 'function') {
+                try { invoker.focus(); } catch (_) {}
+            }
+        });
+
+        dlg.querySelector('#yasd-set-vol')?.addEventListener('input', (e) => {
+            const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+            const audio = window.__app?.audio;
+            if (audio) {
+                audio.unlock?.();
+                audio.setMasterVolume?.(pct / 100);
+                if (pct > 0 && audio.isMuted?.()) audio.setMute?.(false);
+            }
+            window.__app?.syncAudioUI?.();
+            syncAudioControls(dlg);
+        });
+        dlg.querySelector('#yasd-set-music')?.addEventListener('input', (e) => {
+            const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+            const audio = window.__app?.audio;
+            if (audio) {
+                audio.unlock?.(true);
+                audio.setMusicVolume?.(pct / 100);
+                if (pct > 0 && audio.isMuted?.()) audio.setMute?.(false);
+            }
+            window.__app?.syncAudioUI?.();
+            syncAudioControls(dlg);
+        });
+        dlg.querySelector('#yasd-set-sfx')?.addEventListener('input', (e) => {
+            const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+            const audio = window.__app?.audio;
+            if (audio) {
+                audio.unlock?.();
+                audio.setSfxVolume?.(pct / 100);
+            }
+            window.__app?.syncAudioUI?.();
+            syncAudioControls(dlg);
+        });
+        dlg.querySelector('#yasd-set-audio-mute')?.addEventListener('click', () => {
+            const audio = window.__app?.audio;
+            if (audio) {
+                audio.unlock?.();
+                audio.toggleMute?.();
+            }
+            window.__app?.syncAudioUI?.();
+            syncAudioControls(dlg);
+        });
+        dlg.querySelector('#yasd-set-open-jukebox')?.addEventListener('click', (e) => {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            window.__app?.audio?.unlock?.();
+            close({ restoreFocus: false });
+            const qvp = document.getElementById('quick-volume-popover');
+            if (!qvp) return;
+            const visibleTrigger = findVisibleAudioTrigger();
+            const wp = window.YasdWebPrimitives || window.YasdPrimitives;
+            if (wp && typeof wp.openPopover === 'function') {
+                wp.openPopover(qvp, visibleTrigger);
+                if (!visibleTrigger && typeof wp.positionPopoverFallback === 'function') {
+                    wp.positionPopoverFallback(qvp, null, true);
+                }
+            } else {
+                qvp.classList.remove('hidden');
+                if (typeof qvp.showPopover === 'function') {
+                    try { qvp.showPopover({ source: visibleTrigger || undefined }); } catch (_) {
+                        try { qvp.showPopover(); } catch (_) {}
+                    }
+                }
+                if (wp && typeof wp.positionPopoverFallback === 'function') {
+                    wp.positionPopoverFallback(qvp, visibleTrigger, !visibleTrigger);
+                }
+            }
+        });
+        document.addEventListener('input', (e) => {
+            if (dlg.open && e.target?.id && /^(volume|global-volume|global-music|popover-volume|popover-music|popover-sfx)-slider$/.test(e.target.id)) {
+                syncAudioControls(dlg);
+            }
+        });
+        document.addEventListener('click', (e) => {
+            if (dlg.open && e.target?.closest?.('#btn-sound, #btn-global-sound, #btn-popover-mute, .vol-preset-btn')) {
+                setTimeout(() => syncAudioControls(dlg), 0);
+            }
         });
 
         dlg.querySelector('#yasd-set-gfx')?.addEventListener('change', (e) => applyGraphicsTier(e.target.value));
@@ -248,13 +379,16 @@
             nlEl.value = (nl === 'en' || nl === 'jp') ? nl : 'auto';
         }
         const moEl = d.querySelector('#yasd-set-motion'); if (moEl) moEl.checked = motion;
+        syncAudioControls(d);
     }
 
     let _lastInvoker = null;
-    function open() {
+    let _restoreFocusOnClose = true;
+    function open(invoker) {
         const dlg = ensureDialog();
         if (!dlg) return false;
-        _lastInvoker = document.activeElement || null;
+        _lastInvoker = invoker || document.activeElement || null;
+        _restoreFocusOnClose = true;
         syncControls(dlg);
         if (!dlg.open) {
             if (typeof dlg.showModal === 'function') dlg.showModal();
@@ -263,13 +397,22 @@
         return true;
     }
 
-    function close() {
+    function close(opts) {
         const dlg = document.getElementById('yasd-settings-dialog');
         if (!dlg) return;
-        if (dlg.open && typeof dlg.close === 'function') dlg.close();
-        else dlg.removeAttribute('open');
-        if (_lastInvoker && typeof _lastInvoker.focus === 'function') { try { _lastInvoker.focus(); } catch (_) {} }
-        _lastInvoker = null;
+        const restoreFocus = !opts || opts.restoreFocus !== false;
+        _restoreFocusOnClose = restoreFocus;
+        if (dlg.open && typeof dlg.close === 'function') {
+            dlg.close();
+        } else {
+            dlg.removeAttribute('open');
+            const invoker = _lastInvoker;
+            _lastInvoker = null;
+            _restoreFocusOnClose = true;
+            if (restoreFocus && invoker && typeof invoker.focus === 'function') {
+                try { invoker.focus(); } catch (_) {}
+            }
+        }
     }
 
     if (typeof document !== 'undefined') {
@@ -278,8 +421,10 @@
                 if (localStorage.getItem('yasd3d_reduced_motion') === 'on') applyReducedMotion(true);
                 if (localStorage.getItem('yasd3d_crt_optics') === 'off') applyCrtOptics(false);
             } catch (_) {}
-            const btn = document.getElementById('btn-open-settings');
-            if (btn) btn.addEventListener('click', (e) => { if (e) e.preventDefault(); open(); });
+            for (const id of ['btn-open-settings', 'btn-menu-settings']) {
+                const btn = document.getElementById(id);
+                if (btn) btn.addEventListener('click', (e) => { if (e) e.preventDefault(); open(btn); });
+            }
         };
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindSettingsUi, { once: true });
         else bindSettingsUi();

@@ -106,6 +106,25 @@
         return { waterDist, lavaDist, forgeDist };
     }
 
+    function holdAndRamp(param, target, now, rampSec, linear = false) {
+        const cur = param.value;
+        if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(now);
+        else { param.cancelScheduledValues(now); param.setValueAtTime(cur, now); }
+        if (linear) param.linearRampToValueAtTime(target, now + rampSec);
+        else param.setTargetAtTime(target, now, rampSec);
+    }
+
+    function reapplyReverbLevel(sound) {
+        if (!sound || !sound.ctx || !sound.reverbWetGain) return;
+        const baseWet = Number.isFinite(sound._acousticBaseWet)
+            ? sound._acousticBaseWet
+            : (IR_PROFILES[sound._activeAcousticRoom] ? IR_PROFILES[sound._activeAcousticRoom].wet : 0.22);
+        sound._acousticBaseWet = baseWet;
+        const lvl = Number.isFinite(sound.reverbLevel) ? Math.max(0, Math.min(1, sound.reverbLevel)) : 1.0;
+        const targetWet = Math.min(0.48, baseWet * lvl);
+        try { holdAndRamp(sound.reverbWetGain.gain, targetWet, sound.ctx.currentTime, 0.025, false); } catch (_) {}
+    }
+
     function syncFromFrame(sound, frame) {
         if (!isEnabled() || !sound || !sound.ctx || !sound.unlocked || !frame || !frame.map || !frame.player) return null;
         const px = Number(frame.player.x || 0);
@@ -116,13 +135,33 @@
 
         if (irs && sound.reverbConvolver && sound.reverbWetGain && sound._activeAcousticRoom !== roomKind && irs[roomKind]) {
             sound._activeAcousticRoom = roomKind;
-            try {
-                sound.reverbConvolver.buffer = irs[roomKind];
-                const bp = root && root.__activeRyodBlueprint;
-                const prof = (frame.realm === 'ryod' && bp && RYOD_BIOME_PROFILE[bp.biome]) || null;
-                const wet = IR_PROFILES[roomKind].wet + (prof ? prof.wetBias : 0);
-                sound.reverbWetGain.gain.setTargetAtTime(Math.min(0.48, wet), sound.ctx.currentTime, 0.25);
-            } catch (_) {}
+            const bp = root && root.__activeRyodBlueprint;
+            const prof = (frame.realm === 'ryod' && bp && RYOD_BIOME_PROFILE[bp.biome]) || null;
+            const baseWet = IR_PROFILES[roomKind].wet + (prof ? prof.wetBias : 0);
+            sound._acousticBaseWet = baseWet;
+            const newIr = irs[roomKind];
+            if (sound._irSwapTimer) { clearTimeout(sound._irSwapTimer); sound._irSwapTimer = null; }
+            sound._irSwapToken = (sound._irSwapToken || 0) + 1;
+            const tok = sound._irSwapToken;
+            const now = sound.ctx.currentTime;
+            const swapAt = now + 0.040;
+            try { holdAndRamp(sound.reverbWetGain.gain, 0.0001, now, 0.035, true); } catch (_) {}
+            const finishSwap = () => {
+                sound._irSwapTimer = null;
+                if (tok !== sound._irSwapToken || !sound.ctx || !sound.reverbConvolver || !sound.reverbWetGain) return;
+                const tNow = sound.ctx.currentTime;
+                if (tNow < swapAt - 0.005) {
+                    sound._irSwapTimer = setTimeout(finishSwap, Math.max(1, Math.ceil((swapAt - tNow) * 1000)));
+                    return;
+                }
+                try {
+                    sound.reverbConvolver.buffer = newIr;
+                    const lvl = Number.isFinite(sound.reverbLevel) ? Math.max(0, Math.min(1, sound.reverbLevel)) : 1.0;
+                    const curBase = Number.isFinite(sound._acousticBaseWet) ? sound._acousticBaseWet : baseWet;
+                    holdAndRamp(sound.reverbWetGain.gain, Math.min(0.48, curBase * lvl), tNow, 0.045, true);
+                } catch (_) {}
+            };
+            sound._irSwapTimer = setTimeout(finishSwap, 40);
         }
         if (frame.realm === 'ryod' || (root && root.__activeRyodBlueprint)) {
             const bp = root && root.__activeRyodBlueprint;
@@ -340,7 +379,10 @@
     }
 
     function dispose(sound) {
-        if (!sound || !sound._proxLoops) return;
+        if (!sound) return;
+        if (sound._irSwapTimer) { clearTimeout(sound._irSwapTimer); sound._irSwapTimer = null; }
+        sound._irSwapToken = (sound._irSwapToken || 0) + 1;
+        if (!sound._proxLoops) return;
         const pl = sound._proxLoops;
         for (const k of ['waterSrc', 'lavaSrc']) {
             if (pl[k]) {
@@ -363,6 +405,7 @@
         ensureBuffers,
         classifyRoomRadius,
         scanNearestHazards,
+        reapplyReverbLevel,
         syncFromFrame,
         playSurfaceFootstep,
         playRyodStoryStinger,

@@ -571,7 +571,8 @@
                     e.preventDefault();
                     e.stopPropagation();
                     const rawTime = pill.dataset.time !== undefined ? pill.dataset.time : pill.getAttribute('data-time');
-                    const targetTime = parseFloat(rawTime || 0);
+                    const parsed = parseFloat(rawTime);
+                    const targetTime = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
                     const pills = Array.from(ribbon.querySelectorAll('.demo-chapter-pill'));
                     const idx = pills.indexOf(pill);
                     this.jumpToChapter(idx >= 0 ? idx : 0, targetTime);
@@ -587,7 +588,8 @@
                     e.preventDefault();
                     e.stopPropagation();
                     const rawTime = pill.dataset.time !== undefined ? pill.dataset.time : pill.getAttribute('data-time');
-                    const targetTime = parseFloat(rawTime || 0);
+                    const parsed = parseFloat(rawTime);
+                    const targetTime = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
                     const ribbon = pill.closest('.demo-chapter-ribbon');
                     const pills = ribbon ? Array.from(ribbon.querySelectorAll('.demo-chapter-pill')) : [];
                     const idx = pills.indexOf(pill);

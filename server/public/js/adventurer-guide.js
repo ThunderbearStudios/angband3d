@@ -7,9 +7,80 @@
 'use strict';
 
 (function (root) {
-    const esc = (s) => (typeof window !== 'undefined' && typeof window.escapeHtml === 'function')
-        ? window.escapeHtml(s)
-        : String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const decodeEnt = (t) => String(t ?? '').replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[e]));
+    const el = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+    };
+    const svgIcon = (id, cls = 'menu-svg') => {
+        const s = document.createElementNS(SVG_NS, 'svg');
+        s.setAttribute('class', cls);
+        s.setAttribute('aria-hidden', 'true');
+        const u = document.createElementNS(SVG_NS, 'use');
+        u.setAttribute('href', `#${id}`);
+        s.appendChild(u);
+        return s;
+    };
+    function appendInlineFormatted(parent, str) {
+        const s = String(str ?? ''), re = /<(strong|em|kbd|code|br)\s*\/?>/gi;
+        let i = 0;
+        while (i < s.length) {
+            re.lastIndex = i;
+            const m = re.exec(s);
+            if (!m) { parent.appendChild(document.createTextNode(decodeEnt(s.slice(i)))); break; }
+            if (m.index > i) parent.appendChild(document.createTextNode(decodeEnt(s.slice(i, m.index))));
+            const tag = m[1].toLowerCase();
+            if (tag === 'br') { parent.appendChild(document.createElement('br')); i = m.index + m[0].length; continue; }
+            const openRe = new RegExp(`<${tag}(?:\\s[^>]*)?>`, 'gi'), closeRe = new RegExp(`</${tag}>`, 'gi');
+            let depth = 1, pos = m.index + m[0].length, end = -1;
+            while (depth > 0) {
+                closeRe.lastIndex = pos; openRe.lastIndex = pos;
+                const cm = closeRe.exec(s), om = openRe.exec(s);
+                if (!cm) break;
+                if (om && om.index < cm.index) { depth++; pos = om.index + om[0].length; }
+                else { depth--; pos = cm.index + cm[0].length; if (depth === 0) end = cm.index; }
+            }
+            if (end === -1) { parent.appendChild(document.createTextNode(m[0])); i = m.index + m[0].length; }
+            else {
+                const c = document.createElement(tag);
+                appendInlineFormatted(c, s.slice(m.index + m[0].length, end));
+                parent.appendChild(c);
+                i = pos;
+            }
+        }
+        return parent;
+    }
+    const appendIconText = (p, ico, text, fmt) => {
+        if (ico) { p.appendChild(svgIcon(ico)); p.appendChild(document.createTextNode(' ')); }
+        if (fmt) appendInlineFormatted(p, text);
+        else if (text != null) p.appendChild(document.createTextNode(decodeEnt(text)));
+        return p;
+    };
+    const getOrigin = () => (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : 'https://yasd3d.com';
+    const safeExternalUrl = (rawUrl) => {
+        try {
+            const s = String(rawUrl || '').trim();
+            if (!s || s.startsWith('//')) return null;
+            const u = new URL(s);
+            return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : null;
+        } catch { return null; }
+    };
+    const safeHelpApiUrl = (rawUrl) => {
+        try {
+            const s = String(rawUrl || '').trim(), orig = getOrigin();
+            const bad = /[\\]|%(?:5c|00)|(?:\.|%2e){2}|%25(?:2e|5c|2f)/i;
+            if (!s || s.startsWith('//') || bad.test(s)) return null;
+            const u = new URL(s, orig);
+            if (u.origin !== orig) return null;
+            if (u.pathname !== '/api/help' && !u.pathname.startsWith('/api/help/')) return null;
+            if (bad.test(u.pathname + u.search)) return null;
+            for (const v of u.searchParams.values()) { if (bad.test(v)) return null; }
+            return u.href;
+        } catch { return null; }
+    };
 
     const REALM_ORDER = ['nethack', 'dcss', 'angband', 'brogue', 'rogue', 'silq', 'frogcomposband', 'hengband', 'ryod'];
 
@@ -57,43 +128,47 @@
 
     const NOVICE_STARTER_PICKS = [
         {
-            title: '🌱 Fast 15-Minute Pure Roguelike',
+            icon: 'ico-spark',
+            title: 'Fast 15-Minute Pure Roguelike',
             badge: 'Best First Dive',
             desc: 'Zero overwhelming skill trees or town micromanagement. Grab your starting gear and learn identification, traps, and turn-based positioning immediately.',
             actions: [
-                { type: 'play', realm: 'brogue', label: '⚔ Quick-Play Brogue CE', primary: true },
-                { type: 'realm', realm: 'brogue', label: '📖 Brogue Manual' },
-                { type: 'realm', realm: 'rogue', label: '📖 1980 Rogue Manual' }
+                { type: 'play', realm: 'brogue', icon: 'ico-sword', label: 'Quick-Play Brogue CE', primary: true },
+                { type: 'realm', realm: 'brogue', icon: 'ico-tome', label: 'Brogue Manual' },
+                { type: 'realm', realm: 'rogue', icon: 'ico-tome', label: '1980 Rogue Manual' }
             ]
         },
         {
-            title: '🏰 Town Shops & Deep Loot Hunt',
+            icon: 'ico-crown',
+            title: 'Town Shops & Deep Loot Hunt',
             badge: 'Classic Progression',
             desc: 'Prefer returning safely to Town between dives to sell treasure, buy Healing potions, and store artifacts in your Home? Start with Vanilla Angband.',
             actions: [
-                { type: 'play', realm: 'angband', label: '⚔ Quick-Play Angband', primary: true },
-                { type: 'realm', realm: 'angband', label: '📖 Angband Manual' },
-                { type: 'realm', realm: 'dcss', label: '📖 DCSS Manual' }
+                { type: 'play', realm: 'angband', icon: 'ico-sword', label: 'Quick-Play Angband', primary: true },
+                { type: 'realm', realm: 'angband', icon: 'ico-tome', label: 'Angband Manual' },
+                { type: 'realm', realm: 'dcss', icon: 'ico-tome', label: 'DCSS Manual' }
             ]
         },
         {
-            title: '🗡️ Tense Stealth & Anvil Crafting',
+            icon: 'ico-wand',
+            title: 'Tense Stealth & Anvil Crafting',
             badge: 'Tactical & Readable',
             desc: 'Every combat roll shows exact d20 dice math. Sneak past patrolling Orc patrols, smith your own weapons on glowing Anvils, and heist a Silmaril.',
             actions: [
-                { type: 'play', realm: 'silq', label: '⚔ Quick-Play Sil-Q', primary: true },
-                { type: 'realm', realm: 'silq', label: '📖 Sil-Q Manual' },
-                { type: 'realm', realm: 'nethack', label: '📖 NetHack Manual' }
+                { type: 'play', realm: 'silq', icon: 'ico-sword', label: 'Quick-Play Sil-Q', primary: true },
+                { type: 'realm', realm: 'silq', icon: 'ico-tome', label: 'Sil-Q Manual' },
+                { type: 'realm', realm: 'nethack', icon: 'ico-tome', label: 'NetHack Manual' }
             ]
         },
         {
-            title: '🐉 Custom Dungeon / Play As a Boss',
+            icon: 'ico-flame',
+            title: 'Custom Dungeon / Play As a Boss',
             badge: 'Creative Sandbox',
             desc: 'Roll a seeded 6-card dungeon or build your own in RYOD—even start as an Ancient Red Dragon or Beholder—with Daily Blitz & wild twists.',
             actions: [
-                { type: 'ryod', realm: 'ryod', label: '🎲 Open RYOD Forge', primary: true },
-                { type: 'realm', realm: 'ryod', label: '📖 RYOD Manual' },
-                { type: 'realm', realm: 'frogcomposband', label: '📖 FrogComposBand' }
+                { type: 'ryod', realm: 'ryod', icon: 'ico-die', label: 'Open RYOD Forge', primary: true },
+                { type: 'realm', realm: 'ryod', icon: 'ico-tome', label: 'RYOD Manual' },
+                { type: 'realm', realm: 'frogcomposband', icon: 'ico-tome', label: 'FrogComposBand' }
             ]
         }
     ];
@@ -112,10 +187,10 @@
                 { name: 'Gehennom & Sanctum (DL 25–50+)', desc: 'Demon princes, Vlad\'s Tower (Candelabrum of Invocation), Wizard\'s Tower (Book of the Dead), and Moloch\'s Sanctum.' }
             ],
             mechanics: [
-                { icon: '⚖️', title: 'BUC Status (Blessed / Uncursed / Cursed)', desc: 'Every item has a BUC state. <strong>Cursed gear welds to your body!</strong> Drop unidentified items onto any temple altar or let your pet walk over them (pets avoid cursed items) before equipping.' },
-                { icon: '🍖', title: 'Corpse Intrinsics & Dangerous Bites', desc: 'Press <kbd>e</kbd> to eat fresh corpses for permanent intrinsics (Floating Eye = Telepathy, Fire Ant = Fire Resistance). <strong>Never eat Kobolds, Medusa, Green Slimes, or Cockatrices</strong> (instant illness or petrification).' },
-                { icon: '✒️', title: 'Elbereth & Prayer Cooldowns', desc: 'Engrave (<kbd>E</kbd>) <code>Elbereth</code> on the floor with fingers, weapons, or a wand of fire/lightning to scare off most melee monsters. Pray (<kbd>#pray</kbd>) in emergencies (Weak from hunger or &lt; 15% HP), then wait 800+ turns.' },
-                { icon: '🪨', title: 'Cockatrice Petrification Hazard', desc: 'Touching a cockatrice or chickatrice corpse <strong>without gloves</strong> turns you to stone instantly. Wearing gloves lets you wield (<kbd>w</kbd>) a cockatrice corpse as a petrifying weapon!' }
+                { icon: 'ico-shield', title: 'BUC Status (Blessed / Uncursed / Cursed)', desc: 'Every item has a BUC state. <strong>Cursed gear welds to your body!</strong> Drop unidentified items onto any temple altar or let your pet walk over them (pets avoid cursed items) before equipping.' },
+                { icon: 'ico-food', title: 'Corpse Intrinsics & Dangerous Bites', desc: 'Press <kbd>e</kbd> to eat fresh corpses for permanent intrinsics (Floating Eye = Telepathy, Fire Ant = Fire Resistance). <strong>Never eat Kobolds, Medusa, Green Slimes, or Cockatrices</strong> (instant illness or petrification).' },
+                { icon: 'ico-scroll', title: 'Elbereth & Prayer Cooldowns', desc: 'Engrave (<kbd>E</kbd>) <code>Elbereth</code> on the floor with fingers, weapons, or a wand of fire/lightning to scare off most melee monsters. Pray (<kbd>#pray</kbd>) in emergencies (Weak from hunger or &lt; 15% HP), then wait 800+ turns.' },
+                { icon: 'ico-skull', title: 'Cockatrice Petrification Hazard', desc: 'Touching a cockatrice or chickatrice corpse <strong>without gloves</strong> turns you to stone instantly. Wearing gloves lets you wield (<kbd>w</kbd>) a cockatrice corpse as a petrifying weapon!' }
             ],
             commands: [
                 ['#chat / #pray / #offer', 'Extended Command (#): talk to shopkeepers/priests, pray to your deity, or sacrifice corpses on an altar'],
@@ -162,10 +237,10 @@
                 { name: 'Vaults (V:1–5), Depths (U:1–4) & Zot (Zot:1–5)', desc: 'Earn your 3rd Rune in Vaults:5, Slime Pits, or Abyss, clear Depths, then breach Zot:5 for the Orb!' }
             ],
             mechanics: [
-                { icon: '🗺️', title: 'Auto-Explore (o) & Auto-Fight (Tab)', desc: 'DCSS is designed around tactical positioning rather than tedious walking. Press <kbd>o</kbd> to auto-explore until danger appears, and <kbd>5</kbd> to rest to full HP/MP.' },
-                { icon: '⛩️', title: 'Pantheon of Gods & Piety (* to ******)', desc: 'Gods define your run. Press <kbd>a</kbd> to invoke divine abilities (Trog\'s Berserk/Brothers in Arms, Okawaru\'s Heroism/Finesse, Gozag\'s Potion Petition) BEFORE your HP drops below 40%!' },
-                { icon: '📈', title: 'Skill Training Menu (m)', desc: 'Press <kbd>m</kbd> to open the Skill screen. Focus XP on 1–2 primary offense skills (e.g., Axes, Long Blades, or Conjurations) until Mindelay, then train <strong>Fighting, Dodging, Armour, and Invocations</strong>.' },
-                { icon: '🪜', title: 'Three-Staircase Geometry & Pillar Dancing', desc: 'Every floor has 3 up-stairs and 3 down-stairs. Never fight packs in the open—lure 1–2 enemies up a staircase or into a 1-tile corridor.' }
+                { icon: 'ico-compass', title: 'Auto-Explore (o) & Auto-Fight (Tab)', desc: 'DCSS is designed around tactical positioning rather than tedious walking. Press <kbd>o</kbd> to auto-explore until danger appears, and <kbd>5</kbd> to rest to full HP/MP.' },
+                { icon: 'ico-torii', title: 'Pantheon of Gods & Piety (* to ******)', desc: 'Gods define your run. Press <kbd>a</kbd> to invoke divine abilities (Trog\'s Berserk/Brothers in Arms, Okawaru\'s Heroism/Finesse, Gozag\'s Potion Petition) BEFORE your HP drops below 40%!' },
+                { icon: 'ico-panels', title: 'Skill Training Menu (m)', desc: 'Press <kbd>m</kbd> to open the Skill screen. Focus XP on 1–2 primary offense skills (e.g., Axes, Long Blades, or Conjurations) until Mindelay, then train <strong>Fighting, Dodging, Armour, and Invocations</strong>.' },
+                { icon: 'ico-stairs', title: 'Three-Staircase Geometry & Pillar Dancing', desc: 'Every floor has 3 up-stairs and 3 down-stairs. Never fight packs in the open—lure 1–2 enemies up a staircase or into a 1-tile corridor.' }
             ],
             commands: [
                 ['o / 5 / Tab', 'Auto-explore current floor / Rest until HP & MP are full / Auto-fight nearest threat'],
@@ -212,10 +287,10 @@
                 { name: 'Deep Vaults & The Throne Room (DL 61–100)', desc: 'Greater Vaults, Wyrms, Ringwraiths, Sauron on DL 99, and Morgoth on DL 100.' }
             ],
             mechanics: [
-                { icon: '🏰', title: 'Non-Persistent Dungeon Levels', desc: 'Leaving a dungeon floor via stairs or Word of Recall <strong>permanently regenerates the floor</strong>. Never hoard loot on the dungeon floor—store keepers in your Town Home (Store 8)!' },
-                { icon: '🛡️', title: 'The Four Base Resistances & Free Action', desc: 'By DL 20 (1,000 ft), you MUST have <strong>Free Action</strong> (or a Carrion Crawler / Ghoul will paralyze-lock and kill you). By DL 30, secure Resist Acid, Elec, Fire, and Cold.' },
-                { icon: '📜', title: 'Word of Recall & Escape Stack', desc: 'Always carry 3+ Scrolls of Word of Recall (<kbd>r</kbd>). Reading one starts a 15–25 turn countdown before teleporting you between the Dungeon and Town—never wait until you are at 10% HP to read it!' },
-                { icon: '⚡', title: 'The Speed System (+10 to +30+)', desc: 'Speed is the most important late-game stat in Angband. At normal speed (+0), deep uniques move 2–3 times for every 1 action you take. Never dive past DL 50 without permanent Speed items and Potions of Speed.' }
+                { icon: 'ico-door', title: 'Non-Persistent Dungeon Levels', desc: 'Leaving a dungeon floor via stairs or Word of Recall <strong>permanently regenerates the floor</strong>. Never hoard loot on the dungeon floor—store keepers in your Town Home (Store 8)!' },
+                { icon: 'ico-shield', title: 'The Four Base Resistances & Free Action', desc: 'By DL 20 (1,000 ft), you MUST have <strong>Free Action</strong> (or a Carrion Crawler / Ghoul will paralyze-lock and kill you). By DL 30, secure Resist Acid, Elec, Fire, and Cold.' },
+                { icon: 'ico-scroll', title: 'Word of Recall & Escape Stack', desc: 'Always carry 3+ Scrolls of Word of Recall (<kbd>r</kbd>). Reading one starts a 15–25 turn countdown before teleporting you between the Dungeon and Town—never wait until you are at 10% HP to read it!' },
+                { icon: 'ico-spark', title: 'The Speed System (+10 to +30+)', desc: 'Speed is the most important late-game stat in Angband. At normal speed (+0), deep uniques move 2–3 times for every 1 action you take. Never dive past DL 50 without permanent Speed items and Potions of Speed.' }
             ],
             commands: [
                 ['m / b / G', 'Cast spell or prayer / Browse spellbook / Study & learn new spells when "Study" indicator glows'],
@@ -262,10 +337,10 @@
                 { name: 'Lumenstone Mastery Depths (D:27–D:40)', desc: 'Three Lumenstones spawn per floor (D:26–40), each reducing your field of vision unless offset by a Clairvoyance/Telepathy build.' }
             ],
             mechanics: [
-                { icon: '✨', title: 'Classless Progression via Scrolls of Enchantment', desc: 'There are <strong>NO XP levels or classes in Brogue</strong>! Your character grows SOLELY through <strong>Potions of Strength</strong>, <strong>Potions of Life</strong>, and <strong>Scrolls of Enchantment</strong> (which boost weapons, armor, rings, staves, and charms).' },
-                { icon: '🗝️', title: 'Interactive Key Vaults & Free Item Swapping', desc: 'Locked vaults let you take ONE item before the other cages lock—<strong>until you return the item!</strong> You can take a vault weapon/ring, test it for several floors to discover its runic/enchantment level, and return it to swap for another item!' },
-                { icon: '🔥', title: 'Environmental Terrain Physics (Gas, Fire, Water, Chasms)', desc: 'Throw Potions of Paralysis or Confusion into crowds, ignite Swamp Gas with a Firebolt staff or Incendiary Dart, lure Eels onto dry land, and knock non-flying monsters into Lava or Chasms.' },
-                { icon: '🐒', title: 'Captive Allies & Empowerment', desc: 'Free chained allies (Ogres, Naga, Troll, Priestess, Dar, Dragon). Using a Wand of Empowerment on an ally lets it learn monster abilities (healing, vampirism, blinking, fire immunity) from fallen foes!' }
+                { icon: 'ico-spark', title: 'Classless Progression via Scrolls of Enchantment', desc: 'There are <strong>NO XP levels or classes in Brogue</strong>! Your character grows SOLELY through <strong>Potions of Strength</strong>, <strong>Potions of Life</strong>, and <strong>Scrolls of Enchantment</strong> (which boost weapons, armor, rings, staves, and charms).' },
+                { icon: 'ico-key', title: 'Interactive Key Vaults & Free Item Swapping', desc: 'Locked vaults let you take ONE item before the other cages lock—<strong>until you return the item!</strong> You can take a vault weapon/ring, test it for several floors to discover its runic/enchantment level, and return it to swap for another item!' },
+                { icon: 'ico-flame', title: 'Environmental Terrain Physics (Gas, Fire, Water, Chasms)', desc: 'Throw Potions of Paralysis or Confusion into crowds, ignite Swamp Gas with a Firebolt staff or Incendiary Dart, lure Eels onto dry land, and knock non-flying monsters into Lava or Chasms.' },
+                { icon: 'ico-pack', title: 'Captive Allies & Empowerment', desc: 'Free chained allies (Ogres, Naga, Troll, Priestess, Dar, Dragon). Using a Wand of Empowerment on an ally lets it learn monster abilities (healing, vampirism, blinking, fire immunity) from fallen foes!' }
             ],
             commands: [
                 ['e / z / <Space>', 'Auto-explore current depth / Rest until healed / Wait 1 turn'],
@@ -310,10 +385,10 @@
                 { name: 'Amulet Depths & Ascent (Level 26+ → Level 1)', desc: 'Dragons (breathe flame) and Jabberwocks! Once you touch the Amulet of Yendor, stairs can go UP (<), allowing your escape.' }
             ],
             mechanics: [
-                { icon: '🍞', title: 'The Relentless Hunger Clock', desc: 'Classic Rogue has NO town and NO shops—only the Food Rations you find on the floor. Do not linger on cleared floors; rings consume extra food every turn while worn!' },
-                { icon: '💧', title: 'Aquators (A) & Armor Rusting', desc: 'Starting around Level 9, <strong>Aquators (A)</strong> do zero HP damage—instead, every hit permanently lowers your Armor Class by 1 unless you wear Leather Armor, hold a Ring of Maintain Armor, or remove your armor before fighting them!' },
-                { icon: '📜', title: 'The Scroll of Scare Monster Trick', desc: 'In Rogue 5.4, reading a Scroll of Scare Monster is wasted—instead, <strong>DROP (<kbd>d</kbd>) the Scroll of Scare Monster on the floor and stand on it!</strong> No monster in the game can attack you while you stand on it (just don\'t pick it up twice, or it turns to dust).' },
-                { icon: '🏹', title: 'Ranged Bow & Thrown Weapon Tactics', desc: 'Soften Rattlesnakes (which drain Strength), Aquators, Centaurs, and Dragons from across the room with your Short Bow (<kbd>t</kbd> to throw/fire arrows) or Wands before they reach melee range.' }
+                { icon: 'ico-food', title: 'The Relentless Hunger Clock', desc: 'Classic Rogue has NO town and NO shops—only the Food Rations you find on the floor. Do not linger on cleared floors; rings consume extra food every turn while worn!' },
+                { icon: 'ico-flask', title: 'Aquators (A) & Armor Rusting', desc: 'Starting around Level 9, <strong>Aquators (A)</strong> do zero HP damage—instead, every hit permanently lowers your Armor Class by 1 unless you wear Leather Armor, hold a Ring of Maintain Armor, or remove your armor before fighting them!' },
+                { icon: 'ico-scroll', title: 'The Scroll of Scare Monster Trick', desc: 'In Rogue 5.4, reading a Scroll of Scare Monster is wasted—instead, <strong>DROP (<kbd>d</kbd>) the Scroll of Scare Monster on the floor and stand on it!</strong> No monster in the game can attack you while you stand on it (just don\'t pick it up twice, or it turns to dust).' },
+                { icon: 'ico-bow', title: 'Ranged Bow & Thrown Weapon Tactics', desc: 'Soften Rattlesnakes (which drain Strength), Aquators, Centaurs, and Dragons from across the room with your Short Bow (<kbd>t</kbd> to throw/fire arrows) or Wands before they reach melee range.' }
             ],
             commands: [
                 ['s / . / > / <', 'Search adjacent walls for secret doors & traps (press s 2–3 times at dead-end corridors!) / Rest 1 turn / Go down stairs / Go up stairs (with Amulet)'],
@@ -358,10 +433,10 @@
                 { name: 'The Ascent Under Pursuit (950 ft → Gates)', desc: 'Once a Silmaril is taken, the fortress shakes and enemies hunt you relentlessly until you breach the surface gates.' }
             ],
             mechanics: [
-                { icon: '🎲', title: 'Transparent Opposed d20 + d4 Combat Rolls', desc: 'No black-box RNG: Melee Accuracy vs Evasion rolls <code>1d20 + Melee</code> vs <code>1d20 + Evasion</code>. Exceeding defense by +10/+15/+20 adds Critical Hit damage dice! Heavy armor provides <code>XdY</code> Protection dice that absorb damage directly.' },
-                { icon: '🛠️', title: 'Skill Trees & Ability Unlocks (Tab / @)', desc: 'Spend XP directly at any time to raise 8 Skills (<strong>Melee, Archery, Evasion, Stealth, Perception, Will, Smithing, Song</strong>) and unlock active/passive tactical Abilities (Charge, Flanking, Finesse, Sprint, Keen Senses, Song of Slaying/Silence).' },
-                { icon: '⚒️', title: 'Anvil Forging System (0)', desc: 'When you find an enchanted Forge in the dungeon, stand on it and press <kbd>0</kbd> to smith custom weapons, armor, or rings tailored to your exact build.' },
-                { icon: '🤫', title: 'Alertness States (Unwary → Alerted)', desc: 'Monsters are Sleeping, Unwary, or Alerted. High Stealth + Song of Silence lets you slip past entire patrols or score devastating Assassination/Cruel Blow strikes.' }
+                { icon: 'ico-die', title: 'Transparent Opposed d20 + d4 Combat Rolls', desc: 'No black-box RNG: Melee Accuracy vs Evasion rolls <code>1d20 + Melee</code> vs <code>1d20 + Evasion</code>. Exceeding defense by +10/+15/+20 adds Critical Hit damage dice! Heavy armor provides <code>XdY</code> Protection dice that absorb damage directly.' },
+                { icon: 'ico-wrench', title: 'Skill Trees & Ability Unlocks (Tab / @)', desc: 'Spend XP directly at any time to raise 8 Skills (<strong>Melee, Archery, Evasion, Stealth, Perception, Will, Smithing, Song</strong>) and unlock active/passive tactical Abilities (Charge, Flanking, Finesse, Sprint, Keen Senses, Song of Slaying/Silence).' },
+                { icon: 'ico-flame', title: 'Anvil Forging System (0)', desc: 'When you find an enchanted Forge in the dungeon, stand on it and press <kbd>0</kbd> to smith custom weapons, armor, or rings tailored to your exact build.' },
+                { icon: 'ico-lantern', title: 'Alertness States (Unwary → Alerted)', desc: 'Monsters are Sleeping, Unwary, or Alerted. High Stealth + Song of Silence lets you slip past entire patrols or score devastating Assassination/Cruel Blow strikes.' }
             ],
             commands: [
                 ['Tab / @ / C', 'Open Character, Skill & Ability Investment Screen (spend XP directly!)'],
@@ -407,10 +482,10 @@
                 { name: 'Angband & Mount Olympus (DL 60–100)', desc: 'Final confrontation against Oberon, King of Amber (DL 99) and the Serpent of Chaos (DL 100).' }
             ],
             mechanics: [
-                { icon: '🌍', title: 'Overworld Wilderness Map (< on Surface)', desc: 'FrogComposband has a full multi-town wilderness! Press <kbd>&lt;</kbd> while on any surface tile to zoom out into the Overworld map and travel rapidly between Telmora, Morivant, Angwil, Zul, and 18+ dungeons.' },
-                { icon: '🐉', title: 'Playable Monster Races & Evolutionary Forms', desc: 'In addition to Humans and Elves, you can play as a Dragon, Beholder, Ring, Hound, Vortex, Lich, or Spider—each evolving into stronger monster forms at key XP milestones with custom equipment slots!' },
-                { icon: '🎭', title: 'Personality Traits & Chaos Patrons', desc: 'Every character chooses a Personality (Mighty, Shrewd, Patient, Lucky, Munchkin) that modifies all stats and skills, plus optional Chaos Patrons or Demigod parentage.' },
-                { icon: '⚔️', title: 'Town Quests & Recall Networks', desc: 'Visit the Town Hall / Castle in each town to accept fixed-level Quests. Keep a Scroll/Rod of Word of Recall to warp directly between unlocked towns and your deepest floor in each dungeon.' }
+                { icon: 'ico-globe', title: 'Overworld Wilderness Map (< on Surface)', desc: 'FrogComposband has a full multi-town wilderness! Press <kbd>&lt;</kbd> while on any surface tile to zoom out into the Overworld map and travel rapidly between Telmora, Morivant, Angwil, Zul, and 18+ dungeons.' },
+                { icon: 'ico-skull', title: 'Playable Monster Races & Evolutionary Forms', desc: 'In addition to Humans and Elves, you can play as a Dragon, Beholder, Ring, Hound, Vortex, Lich, or Spider—each evolving into stronger monster forms at key XP milestones with custom equipment slots!' },
+                { icon: 'ico-orb', title: 'Personality Traits & Chaos Patrons', desc: 'Every character chooses a Personality (Mighty, Shrewd, Patient, Lucky, Munchkin) that modifies all stats and skills, plus optional Chaos Patrons or Demigod parentage.' },
+                { icon: 'ico-sword', title: 'Town Quests & Recall Networks', desc: 'Visit the Town Hall / Castle in each town to accept fixed-level Quests. Keep a Scroll/Rod of Word of Recall to warp directly between unlocked towns and your deepest floor in each dungeon.' }
             ],
             commands: [
                 ['< (on surface)', 'Enter Overworld Wilderness Fast-Travel Map (press > to drop back down into local terrain or a dungeon entrance)'],
@@ -455,10 +530,10 @@
                 { name: 'Angband Sanctuary (DL 90–100)', desc: 'Home of the Unicorn of Order, Amberites, Oberon (DL 99), and the Serpent of Chaos (DL 100).' }
             ],
             mechanics: [
-                { icon: '🌐 JP/EN', title: 'Bilingual English / Japanese Engine Toggle', desc: 'Switch between <strong>English</strong> and <strong>Original Japanese (日本語)</strong> at any time from the Main Menu or Realm Selector—all HUD labels, messages, and Lorekeeper voice lines adapt dynamically!' },
-                { icon: '🏟️', title: 'Monster Arena & Daily Bounty Hunting', desc: 'Visit the Arena in town to fight 1-on-1 gladiator bouts for rare Potions of Constitution/Speed and artifacts, and check the Bounty Broker for daily monster corpse bounties.' },
-                { icon: '🥋', title: 'Specialized Classes (Blue-Mage, Mirror-Master, Ninja, Samurai, Sniper)', desc: 'Each class has bespoke mechanics: Samurais use <em>Hissatsu</em> sword stances, Mirror-Masters place tactical mirrors on tiles to bounce lasers and teleport, and Blue-Mages learn monster breaths/spells cast at them!' },
-                { icon: '🗺️', title: 'Wilderness Fast-Travel (<) & Recall Anchors', desc: 'Press <kbd>&lt;</kbd> on the surface to open the global wilderness map. Once you step inside any new dungeon, it is added to your Word of Recall destination list.' }
+                { icon: 'ico-globe', badge: 'JP/EN', title: 'Bilingual English / Japanese Engine Toggle', desc: 'Switch between <strong>English</strong> and <strong>Original Japanese (日本語)</strong> at any time from the Main Menu or Realm Selector—all HUD labels, messages, and Lorekeeper voice lines adapt dynamically!' },
+                { icon: 'ico-shield', title: 'Monster Arena & Daily Bounty Hunting', desc: 'Visit the Arena in town to fight 1-on-1 gladiator bouts for rare Potions of Constitution/Speed and artifacts, and check the Bounty Broker for daily monster corpse bounties.' },
+                { icon: 'ico-torii', title: 'Specialized Classes (Blue-Mage, Mirror-Master, Ninja, Samurai, Sniper)', desc: 'Each class has bespoke mechanics: Samurais use <em>Hissatsu</em> sword stances, Mirror-Masters place tactical mirrors on tiles to bounce lasers and teleport, and Blue-Mages learn monster breaths/spells cast at them!' },
+                { icon: 'ico-compass', title: 'Wilderness Fast-Travel (<) & Recall Anchors', desc: 'Press <kbd>&lt;</kbd> on the surface to open the global wilderness map. Once you step inside any new dungeon, it is added to your Word of Recall destination list.' }
             ],
             commands: [
                 ['< (on surface)', 'Enter Overworld Wilderness Map / > to re-enter local map or dungeon entrance'],
@@ -502,10 +577,10 @@
                 { name: 'Act V Sovereign Sanctum (Goal Depth)', desc: 'Final confrontation against your campaign\'s Sovereign Boss (Morgoth, The Serpent of Chaos, Rodney, Carcharoth, or The Dragon King).' }
             ],
             mechanics: [
-                { icon: '🎲', title: '6-Card Hybrid Roll-or-Pick Tabletop Forge', desc: 'Roll dice or pick directly across Biome, Bestiary, Mythic Plot, Hero or Playable Monster Avatar, Discipline, and World Mutator cards.' },
-                { icon: '🐉', title: 'Hero Classes & Playable Monster Avatars', desc: 'Play as classic mortal classes or monstrous avatars (Ancient Red Dragon, Vampire Lord, Iron Golem, Arch-Lich, Minotaur Berserker) with bespoke 3D eye-height and natural powers.' },
-                { icon: '🐾', title: 'Persistent Pets & Captive Allies', desc: 'Start with a Faithful Hound, Battle Cat, Mini-Dragon, or Arcane Familiar—and rescue chained allies on dungeon floors. Pets follow you across every staircase!' },
-                { icon: '💾', title: 'Self-Hydrating SaveRYOD & .ryod.json Blueprints', desc: 'Every SaveRYOD (.sav) file embeds its complete World Blueprint inside the save header so your saves and custom worlds never desync.' }
+                { icon: 'ico-die', title: '6-Card Hybrid Roll-or-Pick Tabletop Forge', desc: 'Roll dice or pick directly across Biome, Bestiary, Mythic Plot, Hero or Playable Monster Avatar, Discipline, and World Mutator cards.' },
+                { icon: 'ico-crown', title: 'Hero Classes & Playable Monster Avatars', desc: 'Play as classic mortal classes or monstrous avatars (Ancient Red Dragon, Vampire Lord, Iron Golem, Arch-Lich, Minotaur Berserker) with bespoke 3D eye-height and natural powers.' },
+                { icon: 'ico-pack', title: 'Persistent Pets & Captive Allies', desc: 'Start with a Faithful Hound, Battle Cat, Mini-Dragon, or Arcane Familiar—and rescue chained allies on dungeon floors. Pets follow you across every staircase!' },
+                { icon: 'ico-archive', title: 'Self-Hydrating SaveRYOD & .ryod.json Blueprints', desc: 'Every SaveRYOD (.sav) file embeds its complete World Blueprint inside the save header so your saves and custom worlds never desync.' }
             ],
             commands: [
                 ['m / M', 'Open Active Power Drawer (Arcane Spells, Songs, Divine Miracles, Bushido Stances, or Monster Breath)'],
@@ -537,179 +612,277 @@
         }
     };
 
+    const makeBtn = (cls, ico, label, attrs) => {
+        const b = el('button', cls);
+        b.type = 'button';
+        appendIconText(b, ico, label);
+        if (attrs) Object.entries(attrs).forEach(([k, v]) => { if (v != null) b.setAttribute(k, v); });
+        return b;
+    };
+    const makeLink = (url, text, cls) => {
+        const safe = safeExternalUrl(url);
+        if (!safe) return el('span', cls || '', text);
+        const a = el('a', cls || '', text);
+        a.href = safe; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        return a;
+    };
+    const makeKeyTable = (rows, fmtDesc) => {
+        const tbl = el('div', 'guide-key-table');
+        rows.forEach(([k, d]) => {
+            const row = el('div', 'guide-key-row'), kd = el('span', 'key-desc');
+            row.appendChild(el('span', 'key-badge', decodeEnt(k)));
+            if (fmtDesc) appendInlineFormatted(kd, d); else kd.textContent = decodeEnt(d);
+            row.appendChild(kd); tbl.appendChild(row);
+        });
+        return tbl;
+    };
+    const makeSub = (ico, text, tag = 'h4', cls = 'guide-subheading') => appendIconText(el(tag, cls), ico, text);
+
     function renderIntroTab() {
-        const el = document.getElementById('guide-tab-0');
-        if (!el) return;
-        const starterCards = NOVICE_STARTER_PICKS.map((s) => `
-            <div class="guide-starter-card">
-                <div class="guide-starter-top">
-                    <span class="guide-starter-badge">${esc(s.badge)}</span>
-                    <div class="guide-entry-title">${s.title}</div>
-                </div>
-                <p class="guide-entry-desc">${s.desc}</p>
-                <div class="guide-starter-actions">
-                    ${s.actions.map((a) => a.type === 'play'
-                        ? `<button type="button" class="btn-gold guide-inline-btn" data-play-realm="${esc(a.realm)}">${esc(a.label)}</button>`
-                        : a.type === 'ryod'
-                            ? `<button type="button" class="btn-gold guide-inline-btn" data-open-ryod="1">${esc(a.label)}</button>`
-                            : `<button type="button" class="btn-gold-outline guide-inline-btn" data-pick-realm="${esc(a.realm)}">${esc(a.label)}</button>`
-                    ).join('')}
-                </div>
-            </div>
-        `).join('');
+        const tab0 = document.getElementById('guide-tab-0');
+        if (!tab0) return;
+        const wrap = el('div', 'guide-panel-inner');
 
-        const historyCards = NOVICE_HISTORY_TIMELINE.map((h) => `
-            <button type="button" class="guide-era-card" data-pick-realm="${esc(h.realm)}" title="Open ${esc(h.title)} Manual">
-                <div class="guide-era-meta"><span class="guide-era-year">${esc(h.year)}</span><span class="guide-era-badge">${esc(h.badge)}</span></div>
-                <div class="guide-era-title">${esc(h.title)}</div>
-                <div class="guide-era-blurb">${esc(h.blurb)}</div>
-            </button>
-        `).join('');
+        const hero = el('section', 'guide-hero-banner');
+        hero.appendChild(appendIconText(el('div', 'guide-hero-kicker'), 'ico-die', 'NEWCOMER CODEX \u2022 ZERO PRIOR ROGUELIKE EXPERIENCE NEEDED'));
+        hero.appendChild(el('h3', 'guide-hero-title', 'What Is a Classic Roguelike \u2014 And Why Is This One Different?'));
+        const lead = el('p', 'guide-lead');
+        appendInlineFormatted(lead, 'Most modern "roguelites" like <em>Hades</em> or <em>Dead Cells</em> are fast real-time action games. A <strong>classic (traditional) roguelike</strong> is closer to tactical chess mixed with an unscripted tabletop RPG: the entire dungeon simulates fire, sound, curses, monster ecology, and traps\u2014and <strong>time freezes completely until you make a move</strong>. <strong>YASD 3D</strong> unifies 4 native C/C++ engines, 4 faithful Yendor Engine\u2122 implementations, and the RYOD Tabletop World Forge inside a torchlit first-person 3D world.');
+        hero.appendChild(lead);
+        const hActs = el('div', 'guide-hero-actions');
+        hActs.append(
+            makeBtn('btn-gold guide-inline-btn', 'ico-gamepad', 'See Quick Controls (Tab 4)', { id: 'btn-guide-intro-controls' }),
+            makeBtn('btn-gold-outline guide-inline-btn', 'ico-compass', 'Inspect Active Realm (Tab 2)', { id: 'btn-guide-intro-overview' })
+        );
+        hero.appendChild(hActs);
+        wrap.appendChild(hero);
 
-        el.innerHTML = `<div class="guide-panel-inner">
-            <section class="guide-hero-banner">
-                <div class="guide-hero-kicker">🎲 NEWCOMER CODEX • ZERO PRIOR ROGUELIKE EXPERIENCE NEEDED</div>
-                <h3 class="guide-hero-title">What Is a Classic Roguelike — And Why Is This One Different?</h3>
-                <p class="guide-lead">Most modern "roguelites" like <em>Hades</em> or <em>Dead Cells</em> are fast real-time action games. A <strong>classic (traditional) roguelike</strong> is closer to tactical chess mixed with an unscripted tabletop RPG: the entire dungeon simulates fire, sound, curses, monster ecology, and traps—and <strong>time freezes completely until you make a move</strong>. <strong>YASD 3D</strong> unifies 4 native C/C++ engines, 4 faithful Yendor Engine™ implementations, and the RYOD Tabletop World Forge inside a torchlit first-person 3D world.</p>
-                <div class="guide-hero-actions">
-                    <button type="button" class="btn-gold guide-inline-btn" id="btn-guide-intro-controls">🎮 See Quick Controls (Tab 4)</button>
-                    <button type="button" class="btn-gold-outline guide-inline-btn" id="btn-guide-intro-overview">🗺️ Inspect Active Realm (Tab 2)</button>
-                </div>
-            </section>
-            <section>
-                <h4 class="guide-subheading">⚡ Four Reasons Classic Roguelikes Hook Players for Decades</h4>
-                <div class="guide-card-grid">
-                    <div class="guide-entry-card">
-                        <div class="guide-entry-icon">⏱️</div>
-                        <div class="guide-entry-title">Time Freezes Until You Act (0-Turn Look)</div>
-                        <p class="guide-entry-desc">Turn your head with arrow keys or drag the mouse to peek down hallways, inspect every creature's stats, and plan your route for <strong>zero turns spent</strong>. A dragon two steps away cannot touch you while you read a scroll or ponder your bag at 2 HP.</p>
-                    </div>
-                    <div class="guide-entry-card">
-                        <div class="guide-entry-icon">🧪</div>
-                        <div class="guide-entry-title">"Everything Works" Emergent Simulation</div>
-                        <p class="guide-entry-desc">Throw harmful potions at monsters, drop a <em>Scroll of Scare Monster</em> as an untouchable floor shield (Rogue), wear gloves to swing a petrifying Cockatrice corpse (NetHack), ignite swamp gas (Brogue), or sing past sleeping dragons (Sil-Q).</p>
-                    </div>
-                    <div class="guide-entry-card">
-                        <div class="guide-entry-icon">💀</div>
-                        <div class="guide-entry-title">Yet Another Stupid Death (Or Checkpoints!)</div>
-                        <p class="guide-entry-desc">Because dungeons regenerate and mystery potions aren't labeled until you test them, narrow escapes and hilarious blunders turn into unforgettable stories. Prefer forgiving saves while learning? Flip <strong>New Hero Stakes → Adventure Checkpoints</strong> on the Main Menu!</p>
-                    </div>
-                    <div class="guide-entry-card">
-                        <div class="guide-entry-icon">🖥️</div>
-                        <div class="guide-entry-title">Two Realities, One Authentic Brain</div>
-                        <p class="guide-entry-desc">Every combat roll and dungeon vault comes straight from the native C/C++ or Yendor Engine™ simulation. Tap <kbd>Alt+T</kbd> anytime to snap instantly between 60 FPS 3D and the classic 80×24 terminal (<kbd>@</kbd> = You, <kbd>D</kbd> = Dragon), and drag your HUD panels anywhere.</p>
-                    </div>
-                </div>
-            </section>
-            <section>
-                <h4 class="guide-subheading">🧭 Where Should You Start? (Pick Your Vibe)</h4>
-                <div class="guide-starter-grid">${starterCards}</div>
-            </section>
-            <section>
-                <h4 class="guide-subheading">📜 46 Years of Roguelike History (Click Any Era to Read Its Manual)</h4>
-                <div class="guide-era-grid">${historyCards}</div>
-            </section>
-        </div>`;
+        const reasonsSec = el('section');
+        reasonsSec.appendChild(makeSub('ico-spark', 'Four Reasons Classic Roguelikes Hook Players for Decades'));
+        const rGrid = el('div', 'guide-card-grid');
+        [
+            ['ico-rest', 'Time Freezes Until You Act (0-Turn Look)', 'Turn your head with arrow keys or drag the mouse to peek down hallways, inspect every creature\'s stats, and plan your route for <strong>zero turns spent</strong>. A dragon two steps away cannot touch you while you read a scroll or ponder your bag at 2 HP.'],
+            ['ico-flask', '"Everything Works" Emergent Simulation', 'Throw harmful potions at monsters, drop a <em>Scroll of Scare Monster</em> as an untouchable floor shield (Rogue), wear gloves to swing a petrifying Cockatrice corpse (NetHack), ignite swamp gas (Brogue), or sing past sleeping dragons (Sil-Q).'],
+            ['ico-skull', 'Yet Another Stupid Death (Or Checkpoints!)', 'Because dungeons regenerate and mystery potions aren\'t labeled until you test them, narrow escapes and hilarious blunders turn into unforgettable stories. Prefer forgiving saves while learning? Flip <strong>New Hero Stakes \u2192 Adventure Checkpoints</strong> on the Main Menu!'],
+            ['ico-terminal', 'Two Realities, One Authentic Brain', 'Every combat roll and dungeon vault comes straight from the native C/C++ or Yendor Engine\u2122 simulation. Tap <kbd>Alt+T</kbd> anytime to snap instantly between 60 FPS 3D and the classic 80\u00d724 terminal (<kbd>@</kbd> = You, <kbd>D</kbd> = Dragon), and drag your HUD panels anywhere.']
+        ].forEach(([ico, t, d]) => {
+            const c = el('div', 'guide-entry-card'), ic = el('div', 'guide-entry-icon'), p = el('p', 'guide-entry-desc');
+            ic.appendChild(svgIcon(ico));
+            appendInlineFormatted(p, d);
+            c.append(ic, el('div', 'guide-entry-title', t), p);
+            rGrid.appendChild(c);
+        });
+        reasonsSec.appendChild(rGrid);
+        wrap.appendChild(reasonsSec);
+
+        const startSec = el('section');
+        startSec.appendChild(makeSub('ico-compass', 'Where Should You Start? (Pick Your Vibe)'));
+        const sGrid = el('div', 'guide-starter-grid');
+        NOVICE_STARTER_PICKS.forEach((s) => {
+            const card = el('div', 'guide-starter-card'), top = el('div', 'guide-starter-top');
+            top.append(el('span', 'guide-starter-badge', s.badge), appendIconText(el('div', 'guide-entry-title'), s.icon, s.title));
+            const acts = el('div', 'guide-starter-actions');
+            s.actions.forEach((a) => {
+                const cls = (a.type === 'play' || a.type === 'ryod') ? 'btn-gold guide-inline-btn' : 'btn-gold-outline guide-inline-btn';
+                const attr = a.type === 'play' ? { 'data-play-realm': a.realm } : a.type === 'ryod' ? { 'data-open-ryod': '1' } : { 'data-pick-realm': a.realm };
+                acts.appendChild(makeBtn(cls, a.icon, a.label, attr));
+            });
+            card.append(top, el('p', 'guide-entry-desc', s.desc), acts);
+            sGrid.appendChild(card);
+        });
+        startSec.appendChild(sGrid);
+        wrap.appendChild(startSec);
+
+        const histSec = el('section');
+        histSec.appendChild(makeSub('ico-scroll', '46 Years of Roguelike History (Click Any Era to Read Its Manual)'));
+        const hGrid = el('div', 'guide-era-grid');
+        NOVICE_HISTORY_TIMELINE.forEach((h) => {
+            const b = el('button', 'guide-era-card');
+            b.type = 'button';
+            b.dataset.pickRealm = h.realm;
+            b.title = `Open ${h.title} Manual`;
+            const meta = el('div', 'guide-era-meta');
+            meta.append(el('span', 'guide-era-year', h.year), el('span', 'guide-era-badge', h.badge));
+            b.append(meta, el('div', 'guide-era-title', h.title), el('div', 'guide-era-blurb', h.blurb));
+            hGrid.appendChild(b);
+        });
+        histSec.appendChild(hGrid);
+        wrap.appendChild(histSec);
+        tab0.replaceChildren(wrap);
+    }
+
+    function appendAttribCallout(parent, ico, heading, parts) {
+        const box = el('div', 'guide-callout');
+        box.appendChild(appendIconText(el('strong'), ico, heading));
+        parts.forEach((pt) => {
+            if (pt === '\n') box.appendChild(el('br'));
+            else if (typeof pt === 'string') appendInlineFormatted(box, pt);
+            else if (pt && pt.url) {
+                const a = makeLink(pt.url, pt.label);
+                if (a.tagName === 'A') a.style.color = 'var(--yasd-gold-accent)';
+                box.appendChild(a);
+            }
+        });
+        parent.appendChild(box);
     }
 
     function renderRealmTabs(key, g, realmMeta, ctx) {
-        const safeShort = esc(realmMeta.shortName || realmMeta.name || key);
+        const short = realmMeta.shortName || realmMeta.name || key;
+
         const tab1 = document.getElementById('guide-tab-1');
         if (tab1) {
-            tab1.innerHTML = `<div class="guide-panel-inner">
-                <div class="guide-realm-banner">
-                    <img src="/assets/realms/${esc(key)}.webp" alt="" class="guide-realm-art" width="148" height="92" loading="lazy" decoding="async">
-                    <div class="guide-realm-banner-body">
-                        <div class="guide-realm-badges"><span class="guide-era-badge">${esc(g.eraYear || 'Classic')}</span><span class="guide-era-badge">${esc(g.difficultyTag || '9-Realm Codex')}</span></div>
-                        <h3 class="guide-banner-title">${g.title}</h3>
-                        <p class="guide-banner-sub">${g.subtitle}</p>
-                        <div class="guide-banner-actions">
-                            <button type="button" class="btn-gold guide-inline-btn" data-play-realm="${esc(key)}">⚔ Quick-Play ${safeShort}</button>
-                            <button type="button" class="btn-gold-outline guide-inline-btn" id="btn-guide-jump-helpfiles">📜 Browse ${safeShort} Manuals →</button>
-                        </div>
-                    </div>
-                </div>
-                <div class="guide-callout"><strong>🎯 Ultimate Victory Goal:</strong> ${g.victoryGoal}</div>
-                <h4 class="guide-subheading">🗺️ Dungeon Progression &amp; Key Branches</h4>
-                <div class="guide-card-grid">${g.branches.map((b) => `<div class="guide-entry-card"><div class="guide-entry-title">${b.name}</div><p class="guide-entry-desc">${b.desc}</p></div>`).join('')}</div>
-                <div class="guide-callout"><strong>🎙️ Living Chronicle &amp; Official Manuals (${esc(realmMeta.voiceAccent)}):</strong> Open the <strong>📖 Tome</strong> on the top HUD bar mid-run to ask the Voiced Lorekeeper tactical questions grounded directly in your live dungeon state.</div>
-            </div>`;
+            const wrap = el('div', 'guide-panel-inner');
+            const banner = el('div', 'guide-realm-banner');
+            const img = el('img', 'guide-realm-art');
+            img.src = `/assets/realms/${encodeURIComponent(key)}.webp`;
+            img.alt = ''; img.width = 148; img.height = 92; img.loading = 'lazy'; img.decoding = 'async';
+            const body = el('div', 'guide-realm-banner-body');
+            const badges = el('div', 'guide-realm-badges');
+            badges.append(el('span', 'guide-era-badge', g.eraYear || 'Classic'), el('span', 'guide-era-badge', g.difficultyTag || '9-Realm Codex'));
+            const acts = el('div', 'guide-banner-actions');
+            acts.append(
+                makeBtn('btn-gold guide-inline-btn', 'ico-sword', `Quick-Play ${short}`, { 'data-play-realm': key }),
+                makeBtn('btn-gold-outline guide-inline-btn', 'ico-scroll', `Browse ${short} Manuals \u2192`, { id: 'btn-guide-jump-helpfiles' })
+            );
+            body.append(badges, el('h3', 'guide-banner-title', g.title), el('p', 'guide-banner-sub', g.subtitle), acts);
+            banner.append(img, body);
+            wrap.appendChild(banner);
+
+            const goalBox = el('div', 'guide-callout');
+            goalBox.appendChild(appendIconText(el('strong'), 'ico-orb', 'Ultimate Victory Goal: '));
+            appendInlineFormatted(goalBox, g.victoryGoal);
+            wrap.appendChild(goalBox);
+
+            wrap.appendChild(makeSub('ico-compass', 'Dungeon Progression & Key Branches'));
+            const bGrid = el('div', 'guide-card-grid');
+            g.branches.forEach((b) => {
+                const c = el('div', 'guide-entry-card'), p = el('p', 'guide-entry-desc');
+                appendInlineFormatted(p, b.desc);
+                c.append(el('div', 'guide-entry-title', decodeEnt(b.name)), p);
+                bGrid.appendChild(c);
+            });
+            wrap.appendChild(bGrid);
+
+            const voiceBox = el('div', 'guide-callout');
+            voiceBox.append(
+                appendIconText(el('strong'), 'ico-mic', `Living Chronicle & Official Manuals (${realmMeta.voiceAccent}): `),
+                document.createTextNode('Open the '),
+                appendIconText(el('strong'), 'ico-tome', 'Tome'),
+                document.createTextNode(' on the top HUD bar mid-run to ask the Voiced Lorekeeper tactical questions grounded directly in your live dungeon state.')
+            );
+            wrap.appendChild(voiceBox);
+            tab1.replaceChildren(wrap);
         }
 
         const tab2 = document.getElementById('guide-tab-2');
         if (tab2) {
-            tab2.innerHTML = `<div class="guide-panel-inner">
-                <h3>Core Survival Mechanics — ${safeShort}</h3>
-                <p class="guide-lead">Mastering these four signature rules separates victorious ascensions from Yet Another Stupid Death in <strong>${esc(realmMeta.name)}</strong>:</p>
-                <div class="guide-card-grid">${g.mechanics.map((m) => `<div class="guide-entry-card"><div class="guide-entry-icon">${m.icon}</div><div class="guide-entry-title">${m.title}</div><p class="guide-entry-desc">${m.desc}</p></div>`).join('')}</div>
-            </div>`;
+            const wrap = el('div', 'guide-panel-inner'), lead = el('p', 'guide-lead'), grid = el('div', 'guide-card-grid');
+            lead.append(document.createTextNode('Mastering these four signature rules separates victorious ascensions from Yet Another Stupid Death in '), el('strong', '', realmMeta.name), document.createTextNode(':'));
+            g.mechanics.forEach((m) => {
+                const c = el('div', 'guide-entry-card'), ic = el('div', 'guide-entry-icon'), p = el('p', 'guide-entry-desc');
+                ic.appendChild(svgIcon(m.icon));
+                if (m.badge) { ic.appendChild(document.createTextNode(' ')); ic.appendChild(el('span', 'guide-era-badge', m.badge)); }
+                appendInlineFormatted(p, m.desc);
+                c.append(ic, el('div', 'guide-entry-title', decodeEnt(m.title)), p);
+                grid.appendChild(c);
+            });
+            wrap.append(el('h3', '', `Core Survival Mechanics \u2014 ${short}`), lead, grid);
+            tab2.replaceChildren(wrap);
         }
 
         const tab3 = document.getElementById('guide-tab-3');
         if (tab3) {
-            tab3.innerHTML = `<div class="guide-panel-inner">${CONTROL_SECTIONS.map((sec) => `
-                <section class="guide-control-group">
-                    <h3>${esc(sec.heading)}</h3>
-                    <p class="guide-lead">${esc(sec.lead)}</p>
-                    <div class="guide-key-table">${sec.rows.map(([k, d]) => `<div class="guide-key-row"><span class="key-badge">${esc(k)}</span><span class="key-desc">${esc(d)}</span></div>`).join('')}</div>
-                </section>`).join('')}
-            </div>`;
+            const wrap = el('div', 'guide-panel-inner');
+            CONTROL_SECTIONS.forEach((sec) => {
+                const s = el('section', 'guide-control-group');
+                s.append(el('h3', '', sec.heading), el('p', 'guide-lead', sec.lead), makeKeyTable(sec.rows, false));
+                wrap.appendChild(s);
+            });
+            tab3.replaceChildren(wrap);
         }
 
         const tab4 = document.getElementById('guide-tab-4');
         if (tab4) {
-            tab4.innerHTML = `<div class="guide-panel-inner">
-                <div class="guide-section-header-row">
-                    <div><h3>${safeShort} Keybindings &amp; Action Reference</h3><p class="guide-lead">Every action is also clickable on your bottom HUD <strong>Action Bar</strong> or via <kbd>Ctrl+K</kbd>.</p></div>
-                    <button type="button" class="btn-gold-outline guide-inline-btn" id="btn-guide-open-compendium">⌘ Open Command Compendium (Ctrl+K)</button>
-                </div>
-                <div class="guide-key-table">${g.commands.map(([k, d]) => `<div class="guide-key-row"><span class="key-badge">${esc(k)}</span><span class="key-desc">${esc(d)}</span></div>`).join('')}</div>
-            </div>`;
+            const wrap = el('div', 'guide-panel-inner'), hdr = el('div', 'guide-section-header-row'), left = el('div'), lead = el('p', 'guide-lead');
+            appendInlineFormatted(lead, 'Every action is also clickable on your bottom HUD <strong>Action Bar</strong> or via <kbd>Ctrl+K</kbd>.');
+            left.append(el('h3', '', `${short} Keybindings & Action Reference`), lead);
+            hdr.append(left, makeBtn('btn-gold-outline guide-inline-btn', 'ico-terminal', 'Open Command Compendium (Ctrl+K)', { id: 'btn-guide-open-compendium' }));
+            wrap.append(hdr, makeKeyTable(g.commands, false));
+            tab4.replaceChildren(wrap);
         }
 
         const tab5 = document.getElementById('guide-tab-5');
         if (tab5) {
-            tab5.innerHTML = `<div class="guide-panel-inner">
-                <h3>Veteran Survival Tactics — ${safeShort}</h3>
-                <p class="guide-lead">Hard-won lessons to keep your run alive past the early traps of <strong>${esc(realmMeta.name)}</strong>:</p>
-                <div class="guide-tips-list">${g.tips.map((t, idx) => `<div class="guide-tip-item"><span class="tip-num">${idx + 1}</span><div><strong>${t.title}:</strong> ${t.body}</div></div>`).join('')}</div>
-            </div>`;
+            const wrap = el('div', 'guide-panel-inner'), lead = el('p', 'guide-lead'), list = el('div', 'guide-tips-list');
+            lead.append(document.createTextNode('Hard-won lessons to keep your run alive past the early traps of '), el('strong', '', realmMeta.name), document.createTextNode(':'));
+            g.tips.forEach((t, idx) => {
+                const item = el('div', 'guide-tip-item'), body = el('div');
+                body.appendChild(el('strong', '', `${decodeEnt(t.title)}: `));
+                appendInlineFormatted(body, t.body);
+                item.append(el('span', 'tip-num', String(idx + 1)), body);
+                list.appendChild(item);
+            });
+            wrap.append(el('h3', '', `Veteran Survival Tactics \u2014 ${short}`), lead, list);
+            tab5.replaceChildren(wrap);
         }
 
         const tab6 = document.getElementById('guide-tab-6');
         if (tab6) {
-            tab6.innerHTML = `<div class="guide-panel-inner">
-                <h3>${g.statsAndMagic.title}</h3>
-                <p class="guide-lead">${g.statsAndMagic.summary}</p>
-                <div class="guide-key-table">${g.statsAndMagic.items.map(([k, d]) => `<div class="guide-key-row"><span class="key-badge">${esc(k)}</span><span class="key-desc">${d}</span></div>`).join('')}</div>
-            </div>`;
+            const wrap = el('div', 'guide-panel-inner'), lead = el('p', 'guide-lead');
+            appendInlineFormatted(lead, g.statsAndMagic.summary);
+            wrap.append(el('h3', '', decodeEnt(g.statsAndMagic.title)), lead, makeKeyTable(g.statsAndMagic.items, true));
+            tab6.replaceChildren(wrap);
         }
 
         const tab7 = document.getElementById('guide-tab-7');
         if (tab7) {
-            const refCards = g.refs.map((r) => `
-                <a class="guide-ref-card" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">
-                    <div class="guide-ref-card-title">🔗 ${esc(r.name)} ↗</div>
-                    <div class="guide-ref-card-desc">${esc(r.desc)}</div>
-                    <div class="guide-ref-card-url">${esc(r.url)}</div>
-                </a>`).join('');
-            tab7.innerHTML = `<div class="guide-panel-inner">
-                <h3>📜 Bundled ${safeShort} Help Files &amp; Official Manuals</h3>
-                <p class="guide-lead">Read authentic upstream manuals, spoilers, or bestiaries directly inside YASD 3D, or filter lines below:</p>
-                <div class="guide-helpfile-toolbar">
-                    <select id="guide-helpfile-select" aria-label="Select Realm Help File"></select>
-                    <input type="search" id="guide-helpfile-filter" placeholder="Filter lines (e.g., dragon, pray, speed)..." aria-label="Filter help file lines">
-                    <a id="guide-helpfile-raw-link" href="#" target="_blank" rel="noopener noreferrer" class="btn-gold-outline guide-inline-btn">↗ Open Raw / PDF</a>
-                    <button type="button" id="btn-guide-native-term-help" class="btn-gold-outline guide-inline-btn" title="Send '?' to active game engine in Classic Terminal view">[?] Terminal Help</button>
-                </div>
-                <div id="guide-helpfile-pills" class="guide-helpfile-pills"></div>
-                <pre id="guide-helpfile-viewer" class="guide-helpfile-viewer">Loading ${safeShort} help files...</pre>
-                <h4>🌐 External ${safeShort} Wikis &amp; Strategy References</h4>
-                <div class="guide-ref-grid">${refCards}</div>
-                <div class="guide-callout"><strong>🎵 Multi-Realm Adaptive Soundtrack &amp; Open-Source Audio Attribution</strong><br>• <strong>YASD 3D Official Theme</strong> — Composed &amp; Produced by <strong>Thunderbear Studios</strong>.<br>• <strong>Hengband 3.0 / HURT RECORD Suite (47 Tracks)</strong> — Composed by Isamu, pin, Take, kiku, G.S, you, Shintaro Aoki, N.K, masa, TMS, y.tamura, kuusuke &amp; mosaic (<a href="https://www.hurtrecord.com/" target="_blank" rel="noopener noreferrer" style="color:var(--yasd-gold-accent);">hurtrecord.com</a>).<br>• <strong>OpenGameArt Dark-Fantasy Realm Expansion (10 Tracks)</strong> — <em>Destroyed Sanctuary</em> by Filtered (CC0), <em>Alandriel's Theme</em> &amp; <em>Dungeon Theme I</em> by Remaxim (CC-BY-SA 3.0), <em>The Elven Groves</em> by loyalty_freak_music (CC0), <em>A Small Fire Will Do</em> by syncopika (CC-BY 3.0), <em>Fantasy Night</em> &amp; <em>Dungeon of Agony</em> by Cleyton Kauffman (CC-BY-SA 3.0/4.0), <em>Dark Descent</em> by Phat Phrog Studios (CC0), <em>Throne Room</em> by Of Far Different Nature (CC-BY 4.0), and <em>Lament for a Warrior's Soul</em> by RandomMind (CC0).</div>
-                <div class="guide-callout"><strong>🎨 3D Bestiary, Photogrammetry &amp; Open-License Art Attribution</strong><br>• <strong>Realm Card Plates (Non-AI PD / CC0 / FOSS)</strong>: John Martin <em>Pandemonium</em> (PD, Angband), Gustave Doré <em>Leviathan</em> (PD, FrogComposBand), Utagawa Kuniyoshi <em>Takiyasha the Witch</em> (PD, Hengband), Giovanni Battista Piranesi <em>Carceri Plate VII</em> (PD, Classic Rogue), DCSS <em>Ignis</em> by <code>kaonedong</code> (CC0), and isometric graphical <em>Vulture for NetHack</em> (GPL/NGPL) — see <code>assets/realms/ATTRIBUTION.md</code>.<br>• <strong>Poly Haven (CC0 1.0)</strong>: Photogrammetry cliff mineral veins (<code>marble_cliff_01/02</code>), boulders (<code>rock_07</code>), blades (<code>wooden_handle_saber</code>, <code>antique_katana_01</code>), statues &amp; props • <strong>Quaternius, Medieval Fantasy MegaKit &amp; KayKit (CC0 1.0)</strong> • <strong>OpenMMO (MIT)</strong> • <strong>Poly by Google / Khronos glTF</strong> • <strong>Raymond &quot;Shockbolt&quot; Gaustadnes</strong>.<br>• <strong>Sketchfab / Objaverse CC-BY 4.0 3D Artists</strong>: Fubbi (<em>Hell Wolf</em>), Spinnee (<em>AWIL Werewolf</em>, <em>Cheshire Manticore</em>), Nyilonelycompany (<em>Bear</em>), Anthony Yanez (<em>Animated Beholder</em>), NORBERTO-3D (<em>Dragon Flying</em>), savounited (<em>Alduin Dragon</em>), InaweofGod (<em>Doberman</em>), Ear.Rodriguez (<em>Jaguar</em>), bakuwo (<em>Snake</em>), denys4624 (<em>Komodo</em>), Lilly! (<em>Snowy Owl</em>), Asim3d (<em>Animated Eagle</em>), warrenblyth (<em>American Crow</em>), pxltiger (<em>Zombie</em>), Mateus Schwaab (<em>Great White Shark</em>), lawtrigg (<em>Kraken v2</em>), artikora (<em>Glowing Mushroom</em>), rubaun (<em>Skull</em>) — <a href="https://github.com/ThunderbearStudios/angband3d/blob/main/CREDITS.md" target="_blank" rel="noopener noreferrer" style="color:var(--yasd-gold-accent);">Full CREDITS.md ↗</a>.</div>
-                <div class="guide-callout"><strong>⚔️ YASD 3D — 9-Realm Yendor Engine™ &amp; RYOD Tabletop Forge</strong><br>Created by <strong>Thunderbear Studios (<a href="https://thunderbearstudios.dev" target="_blank" rel="noopener noreferrer" style="color:var(--yasd-gold-accent);">thunderbearstudios.dev</a> • <a href="https://yasd3d.com" target="_blank" rel="noopener noreferrer" style="color:var(--yasd-gold-accent);">yasd3d.com</a>)</strong> — Powered by 4 native C/C++ roguelike engines + 4 Yendor Engine™ classic implementations + the 9th <strong>RYOD Tabletop World Forge</strong> and Voiced Living Chronicle.</div>
-            </div>`;
+            const wrap = el('div', 'guide-panel-inner');
+            wrap.append(
+                makeSub('ico-scroll', `Bundled ${short} Help Files & Official Manuals`, 'h3', ''),
+                el('p', 'guide-lead', 'Read authentic upstream manuals, spoilers, or bestiaries directly inside YASD 3D, or filter lines below:')
+            );
+            const bar = el('div', 'guide-helpfile-toolbar');
+            const sel = el('select', '', null); sel.id = 'guide-helpfile-select'; sel.setAttribute('aria-label', 'Select Realm Help File');
+            const inp = el('input', '', null); inp.type = 'search'; inp.id = 'guide-helpfile-filter'; inp.placeholder = 'Filter lines (e.g., dragon, pray, speed)...'; inp.setAttribute('aria-label', 'Filter help file lines');
+            const rawA = el('a', 'btn-gold-outline guide-inline-btn', '\u2197 Open Raw / PDF');
+            rawA.id = 'guide-helpfile-raw-link'; rawA.href = '#'; rawA.target = '_blank'; rawA.rel = 'noopener noreferrer';
+            const termBtn = makeBtn('btn-gold-outline guide-inline-btn', null, '[?] Terminal Help', { id: 'btn-guide-native-term-help', title: "Send '?' to active game engine in Classic Terminal view" });
+            bar.append(sel, inp, rawA, termBtn);
+
+            const pills = el('div', 'guide-helpfile-pills'); pills.id = 'guide-helpfile-pills';
+            const viewer = el('pre', 'guide-helpfile-viewer', `Loading ${short} help files...`); viewer.id = 'guide-helpfile-viewer';
+            const refGrid = el('div', 'guide-ref-grid');
+            g.refs.forEach((r) => {
+                const safeUrl = safeExternalUrl(r.url);
+                const card = safeUrl ? el('a', 'guide-ref-card') : el('div', 'guide-ref-card');
+                if (safeUrl) { card.href = safeUrl; card.target = '_blank'; card.rel = 'noopener noreferrer'; }
+                card.append(
+                    appendIconText(el('div', 'guide-ref-card-title'), 'ico-codex', `${r.name} \u2197`),
+                    el('div', 'guide-ref-card-desc', decodeEnt(r.desc)),
+                    el('div', 'guide-ref-card-url', safeUrl || 'Blocked unsafe URL')
+                );
+                refGrid.appendChild(card);
+            });
+            wrap.append(bar, pills, viewer, makeSub('ico-globe', `External ${short} Wikis & Strategy References`, 'h4', ''), refGrid);
+
+            appendAttribCallout(wrap, 'ico-audio', 'Multi-Realm Adaptive Soundtrack & Open-Source Audio Attribution', [
+                '\n\u2022 ', '<strong>YASD 3D Official Theme</strong> \u2014 Composed & Produced by <strong>Thunderbear Studios</strong>.',
+                '\n\u2022 ', '<strong>Hengband 3.0 / HURT RECORD Suite (47 Tracks)</strong> \u2014 Composed by Isamu, pin, Take, kiku, G.S, you, Shintaro Aoki, N.K, masa, TMS, y.tamura, kuusuke & mosaic (',
+                { url: 'https://www.hurtrecord.com/', label: 'hurtrecord.com' }, ').',
+                '\n\u2022 ', '<strong>OpenGameArt Dark-Fantasy Realm Expansion (10 Tracks)</strong> \u2014 <em>Destroyed Sanctuary</em> by Filtered (CC0), <em>Alandriel\'s Theme</em> & <em>Dungeon Theme I</em> by Remaxim (CC-BY-SA 3.0), <em>The Elven Groves</em> by loyalty_freak_music (CC0), <em>A Small Fire Will Do</em> by syncopika (CC-BY 3.0), <em>Fantasy Night</em> & <em>Dungeon of Agony</em> by Cleyton Kauffman (CC-BY-SA 3.0/4.0), <em>Dark Descent</em> by Phat Phrog Studios (CC0), <em>Throne Room</em> by Of Far Different Nature (CC-BY 4.0), and <em>Lament for a Warrior\'s Soul</em> by RandomMind (CC0).'
+            ]);
+            appendAttribCallout(wrap, 'ico-sketch', '3D Bestiary, Photogrammetry & Open-License Art Attribution', [
+                '\n\u2022 ', '<strong>Realm Card Plates (Non-AI PD / CC0 / FOSS)</strong>: John Martin <em>Pandemonium</em> (PD, Angband), Gustave Dor\u00e9 <em>Leviathan</em> (PD, FrogComposBand), Utagawa Kuniyoshi <em>Takiyasha the Witch</em> (PD, Hengband), Giovanni Battista Piranesi <em>Carceri Plate VII</em> (PD, Classic Rogue), DCSS <em>Ignis</em> by <code>kaonedong</code> (CC0), and isometric graphical <em>Vulture for NetHack</em> (GPL/NGPL) \u2014 see <code>assets/realms/ATTRIBUTION.md</code>.',
+                '\n\u2022 ', '<strong>Poly Haven (CC0 1.0)</strong>: Photogrammetry cliff mineral veins (<code>marble_cliff_01/02</code>), boulders (<code>rock_07</code>), blades (<code>wooden_handle_saber</code>, <code>antique_katana_01</code>), statues & props \u2022 <strong>Quaternius, Medieval Fantasy MegaKit & KayKit (CC0 1.0)</strong> \u2022 <strong>OpenMMO (MIT)</strong> \u2022 <strong>Poly by Google / Khronos glTF</strong> \u2022 <strong>Raymond "Shockbolt" Gaustadnes</strong>.',
+                '\n\u2022 ', '<strong>Sketchfab / Objaverse CC-BY 4.0 3D Artists</strong>: Fubbi (<em>Hell Wolf</em>), Spinnee (<em>AWIL Werewolf</em>, <em>Cheshire Manticore</em>), Nyilonelycompany (<em>Bear</em>), Anthony Yanez (<em>Animated Beholder</em>), NORBERTO-3D (<em>Dragon Flying</em>), savounited (<em>Alduin Dragon</em>), InaweofGod (<em>Doberman</em>), Ear.Rodriguez (<em>Jaguar</em>), bakuwo (<em>Snake</em>), denys4624 (<em>Komodo</em>), Lilly! (<em>Snowy Owl</em>), Asim3d (<em>Animated Eagle</em>), warrenblyth (<em>American Crow</em>), pxltiger (<em>Zombie</em>), Mateus Schwaab (<em>Great White Shark</em>), lawtrigg (<em>Kraken v2</em>), artikora (<em>Glowing Mushroom</em>), rubaun (<em>Skull</em>) \u2014 ',
+                { url: 'https://github.com/ThunderbearStudios/angband3d/blob/main/CREDITS.md', label: 'Full CREDITS.md \u2197' }, '.'
+            ]);
+            appendAttribCallout(wrap, 'ico-sword', 'YASD 3D \u2014 9-Realm Yendor Engine\u2122 & RYOD Tabletop Forge', [
+                '\nCreated by ', '<strong>Thunderbear Studios (</strong>', { url: 'https://thunderbearstudios.dev', label: 'thunderbearstudios.dev' },
+                ' \u2022 ', { url: 'https://yasd3d.com', label: 'yasd3d.com' }, '<strong>)</strong>',
+                ' \u2014 Powered by 4 native C/C++ roguelike engines + 4 Yendor Engine\u2122 classic implementations + the 9th <strong>RYOD Tabletop World Forge</strong> and Voiced Living Chronicle.'
+            ]);
+            tab7.replaceChildren(wrap);
             wireHelpReader(key, ctx);
         }
     }
@@ -742,17 +915,33 @@
         if (filterEl) filterEl.addEventListener('input', renderFilteredText);
         const loadSingleHelpFile = async (fileName, fileType) => {
             if (!viewerEl || !fileName) return;
-            const rawUrl = `/api/help?realm=${encodeURIComponent(key)}&file=${encodeURIComponent(fileName)}&raw=1`;
-            if (rawLinkEl) rawLinkEl.href = rawUrl;
+            const safeRaw = safeHelpApiUrl(`/api/help?realm=${encodeURIComponent(key)}&file=${encodeURIComponent(fileName)}&raw=1`);
+            if (rawLinkEl) {
+                if (safeRaw) { rawLinkEl.href = safeRaw; rawLinkEl.removeAttribute('aria-disabled'); }
+                else { rawLinkEl.removeAttribute('href'); rawLinkEl.setAttribute('aria-disabled', 'true'); }
+            }
             if (pillsEl) pillsEl.querySelectorAll('button[data-help-file]').forEach((b) => b.classList.toggle('active', b.getAttribute('data-help-file') === fileName));
             if (fileType === 'pdf' || fileName.toLowerCase().endsWith('.pdf')) {
                 currentRawContent = `[PDF Manual: ${fileName}]`;
-                viewerEl.innerHTML = `<div style="padding:10px;"><strong>📕 Illustrated PDF Manual (${esc(fileName)})</strong><br><br><a href="${esc(rawUrl)}" target="_blank" rel="noopener noreferrer" class="btn-gold guide-inline-btn">↗ Open ${esc(fileName)} in New Tab</a></div>`;
+                const card = el('div'); card.style.padding = '10px';
+                card.append(appendIconText(el('strong'), 'ico-codex', `Illustrated PDF Manual (${fileName})`), el('br'), el('br'));
+                if (safeRaw) {
+                    const a = el('a', 'btn-gold guide-inline-btn');
+                    a.href = safeRaw; a.target = '_blank'; a.rel = 'noopener noreferrer';
+                    appendIconText(a, 'ico-tome', `Open ${fileName} in New Tab`);
+                    card.appendChild(a);
+                } else card.appendChild(el('span', '', 'Blocked unsafe manual URL.'));
+                viewerEl.replaceChildren(card);
+                return;
+            }
+            const safeFetch = safeHelpApiUrl(`/api/help?realm=${encodeURIComponent(key)}&file=${encodeURIComponent(fileName)}`);
+            if (!safeFetch) {
+                viewerEl.textContent = 'Blocked unsafe manual URL.';
                 return;
             }
             viewerEl.textContent = `Loading ${fileName}...`;
             try {
-                const r = await fetch(`/api/help?realm=${encodeURIComponent(key)}&file=${encodeURIComponent(fileName)}`);
+                const r = await fetch(safeFetch);
                 if (!r.ok) throw new Error(`HTTP ${r.status}`);
                 const data = await r.json();
                 currentRawContent = data.content || '';
@@ -766,13 +955,17 @@
                 if (ctx.getGuideRealm && ctx.getGuideRealm() !== key) return;
                 const files = Array.isArray(data.files) ? data.files : [];
                 if (!selectEl || files.length === 0) { if (viewerEl) viewerEl.textContent = 'No bundled help files found for this realm.'; return; }
-                selectEl.innerHTML = files.map((f) => `<option value="${esc(f.name)}" data-type="${esc(f.type || 'text')}">${esc(f.label || f.name)}</option>`).join('');
+                selectEl.replaceChildren(...files.map((f) => {
+                    const opt = el('option', '', f.label || f.name);
+                    opt.value = f.name; opt.dataset.type = f.type || 'text';
+                    return opt;
+                }));
                 if (pillsEl) {
-                    pillsEl.innerHTML = files.slice(0, 8).map((f) => `<button type="button" class="guide-help-pill" data-help-file="${esc(f.name)}" data-help-type="${esc(f.type || 'text')}">${esc(f.label || f.name)}</button>`).join('');
-                    pillsEl.querySelectorAll('button[data-help-file]').forEach((btn) => btn.addEventListener('click', () => {
-                        const fn = btn.getAttribute('data-help-file'), ft = btn.getAttribute('data-help-type') || 'text';
-                        selectEl.value = fn;
-                        loadSingleHelpFile(fn, ft);
+                    pillsEl.replaceChildren(...files.slice(0, 8).map((f) => {
+                        const btn = el('button', 'guide-help-pill', f.label || f.name);
+                        btn.type = 'button'; btn.dataset.helpFile = f.name; btn.dataset.helpType = f.type || 'text';
+                        btn.addEventListener('click', () => { selectEl.value = f.name; loadSingleHelpFile(f.name, f.type || 'text'); });
+                        return btn;
                     }));
                 }
                 selectEl.onchange = () => {
@@ -793,7 +986,7 @@
         const q = String(rawQuery || '').trim().toLowerCase();
         if (!q) {
             outEl.classList.add('hidden');
-            outEl.innerHTML = '';
+            outEl.replaceChildren();
             contents.forEach((c) => {
                 if (c.classList.contains('active')) c.removeAttribute('hidden');
                 else c.setAttribute('hidden', 'until-found');
@@ -828,38 +1021,49 @@
         });
 
         const tabNames = ['1. New to Roguelikes', '2. Realm Overview', '3. Mechanics', '4. 3D Controls', '5. Commands', '6. Pro Tips', '7. Stats & Magic', '8. Manuals'];
-        outEl.innerHTML = `<div class="guide-panel-inner">
-            <div class="guide-section-header-row">
-                <h3>Search Results for “${esc(rawQuery.trim())}” (${hits.length})</h3>
-                <button type="button" class="btn-gold-outline guide-inline-btn" id="btn-guide-clear-search">✕ Clear Search</button>
-            </div>
-            ${hits.length === 0
-                ? `<div class="guide-callout">No matches found for <strong>${esc(rawQuery.trim())}</strong>. Try searching <code>wasd</code>, <code>roguelike</code>, <code>aquator</code>, <code>silmaril</code>, or press <kbd>Ctrl+K</kbd> for all commands.</div>`
-                : `<div class="guide-search-grid">${hits.slice(0, 24).map((h) => `
-                    <button type="button" class="guide-search-hit" data-hit-tab="${h.tabIdx}" data-hit-realm="${esc(h.realmKey)}">
-                        <span class="guide-search-meta">${esc(h.cat)} • ${esc(tabNames[h.tabIdx] || '')}</span>
-                        <strong class="guide-search-title">${h.title}</strong>
-                        <span class="guide-search-snippet">${String(h.body).replace(/<[^>]+>/g, '')}</span>
-                    </button>`).join('')}</div>`
-            }
-        </div>`;
-
-        const clearBtn = document.getElementById('btn-guide-clear-search');
-        if (clearBtn) clearBtn.onclick = () => {
+        const wrap = el('div', 'guide-panel-inner'), hdr = el('div', 'guide-section-header-row');
+        const clearBtn = el('button', 'btn-gold-outline guide-inline-btn', '\u00d7 Clear Search');
+        clearBtn.type = 'button'; clearBtn.id = 'btn-guide-clear-search';
+        clearBtn.onclick = () => {
             const inp = document.getElementById('guide-global-search');
             if (inp) inp.value = '';
             runGlobalSearch('', key, ctx);
         };
-        outEl.querySelectorAll('.guide-search-hit').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const targetTab = parseInt(btn.getAttribute('data-hit-tab'), 10) || 0;
-                const targetRealm = btn.getAttribute('data-hit-realm');
-                const inp = document.getElementById('guide-global-search');
-                if (inp) inp.value = '';
-                if (targetRealm && targetRealm !== key) render(targetRealm, ctx);
-                if (ctx.switchTab) ctx.switchTab(targetTab);
+        hdr.append(el('h3', '', `Search Results for \u201c${rawQuery.trim()}\u201d (${hits.length})`), clearBtn);
+        wrap.appendChild(hdr);
+
+        if (hits.length === 0) {
+            const empty = el('div', 'guide-callout');
+            empty.append(
+                document.createTextNode('No matches found for '), el('strong', '', rawQuery.trim()),
+                document.createTextNode('. Try searching '), el('code', '', 'wasd'), document.createTextNode(', '),
+                el('code', '', 'roguelike'), document.createTextNode(', '), el('code', '', 'aquator'), document.createTextNode(', '),
+                el('code', '', 'silmaril'), document.createTextNode(', or press '), el('kbd', '', 'Ctrl+K'), document.createTextNode(' for all commands.')
+            );
+            wrap.appendChild(empty);
+        } else {
+            const grid = el('div', 'guide-search-grid');
+            hits.slice(0, 24).forEach((h) => {
+                const btn = el('button', 'guide-search-hit');
+                btn.type = 'button';
+                const titleEl = el('strong', 'guide-search-title');
+                appendInlineFormatted(titleEl, h.title);
+                btn.append(
+                    el('span', 'guide-search-meta', `${h.cat} \u2022 ${tabNames[h.tabIdx] || ''}`),
+                    titleEl,
+                    el('span', 'guide-search-snippet', decodeEnt(String(h.body).replace(/<[^>]+>/g, '')))
+                );
+                btn.addEventListener('click', () => {
+                    const inp = document.getElementById('guide-global-search');
+                    if (inp) inp.value = '';
+                    if (h.realmKey && h.realmKey !== key) render(h.realmKey, ctx);
+                    if (ctx.switchTab) ctx.switchTab(h.tabIdx || 0);
+                });
+                grid.appendChild(btn);
             });
-        });
+            wrap.appendChild(grid);
+        }
+        outEl.replaceChildren(wrap);
     }
 
     function bindDelegatedGuideActions(ctx) {
@@ -939,7 +1143,7 @@
         const chipEl = document.getElementById('guide-active-realm-chip');
         if (chipEl) chipEl.textContent = `${g.eraYear || '9 Realms'}`;
         const playBtn = document.getElementById('btn-guide-play-realm');
-        if (playBtn) playBtn.textContent = `⚔ Quick-Play ${shortName}`;
+        if (playBtn) playBtn.replaceChildren(svgIcon('ico-sword'), document.createTextNode(` Quick-Play ${shortName}`));
 
         renderIntroTab();
         renderRealmTabs(key, g, realmMeta, ctx);

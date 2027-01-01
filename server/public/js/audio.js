@@ -64,9 +64,13 @@ class SoundEngine {
 
         // Master Limiter / Compressor Stage & SFX Bus
         this.masterCompressor = null;
+        this.safetyLimiter = null;
         this.masterGain = null;
         this.sfxGain = null;
         this.sfxVolume = 1.0;
+        this.reverbLevel = 1.0;
+        this._acousticBaseWet = 0.22;
+        this._sfxDuckMultiplier = 1.0;
         this.musicEnabled = true;
         this.musicVolume = 0.85;
 
@@ -107,6 +111,8 @@ class SoundEngine {
                     if (savedMusicMuted !== null) {
                         this.musicEnabled = (savedMusicMuted !== 'true');
                     }
+                    const savedRev = localStorage.getItem('angband_reverb_level');
+                    if (savedRev !== null) { const pr = parseFloat(savedRev); this.reverbLevel = Number.isFinite(pr) ? Math.max(0.0, Math.min(1.0, pr)) : 1.0; }
                 }
             } catch (_) {}
         }
@@ -262,10 +268,16 @@ class SoundEngine {
         }
     }
 
+    _abortCrossfade(commitStandby = false) {
+        if (this._bgmCrossfadeTimer) { clearInterval(this._bgmCrossfadeTimer); this._bgmCrossfadeTimer = null; }
+        this._themeCrossfading = false;
+        if (!commitStandby && this._standbyThemeDeck) { try { this._standbyThemeDeck.pause(); this._standbyThemeDeck.volume = 0; } catch (_) {} }
+    }
+
     _startThemeLoopMonitor() {
         if (this._themeTimer) return;
         this._themeTimer = setInterval(() => {
-            if (this._themeMode !== 'menu') return;
+            if (this._themeMode !== 'menu' || !this.enabled || !this.musicEnabled) return;
             const active = this._activeThemeDeck;
             const standby = this._standbyThemeDeck;
             if (!active || !standby || active.paused) return;
@@ -329,14 +341,8 @@ class SoundEngine {
             return;
         }
         this._themeMode = 'menu';
-        this._themeCrossfading = false;
-        if (this._standbyThemeDeck) {
-            try {
-                this._standbyThemeDeck.pause();
-                this._standbyThemeDeck.currentTime = 0;
-                this._standbyThemeDeck.volume = 0;
-            } catch (_) {}
-        }
+        this._abortCrossfade(false);
+        if (this._standbyThemeDeck) { try { this._standbyThemeDeck.currentTime = 0; } catch (_) {} }
         if (this._activeThemeDeck) {
             try {
                 if (this._activeThemeDeck.preload !== 'auto') {
@@ -365,7 +371,7 @@ class SoundEngine {
 
     stopThemeMusic(fadeOutSec = 0.85) {
         this._themeMode = 'none';
-        this._themeCrossfading = false;
+        this._abortCrossfade(false);
         this._themeActuallyPlaying = false;
         this._deathThemeActive = false;
         this._deathThemeFinished = false;
@@ -424,16 +430,10 @@ class SoundEngine {
         }
         this._initThemeDecks();
         this._themeMode = 'death';
-        this._themeCrossfading = false;
+        this._abortCrossfade(false);
         this._deathThemeActive = true;
         this._deathThemeFinished = false;
-        if (this._standbyThemeDeck) {
-            try {
-                this._standbyThemeDeck.pause();
-                this._standbyThemeDeck.currentTime = 0;
-                this._standbyThemeDeck.volume = 0;
-            } catch (_) {}
-        }
+        if (this._standbyThemeDeck) { try { this._standbyThemeDeck.currentTime = 0; } catch (_) {} }
         const active = this._activeThemeDeck;
         if (active) {
             try {
@@ -561,15 +561,13 @@ class SoundEngine {
         const cat = this.getMusicCatalog();
         const entry = cat.find(t => t.id === trackId) || cat[0];
         this._initThemeDecks();
+        const prevTrackId = this._currentMusicTrackId || '';
         this._currentMusicTrackId = entry.id;
         this._themeMode = (entry.id === 'yasd_theme' && this.musicMode === 'auto' && this._contextualMood === 'menu') ? 'menu' : 'jukebox';
         if (this._themeMode !== 'menu' && this.ctx && !this._studioBankLoaded && !this._studioBankLoading) {
             this.loadStudioSfxBank();
         }
-        this._themeCrossfading = false;
-        if (this._standbyThemeDeck) {
-            try { this._standbyThemeDeck.pause(); this._standbyThemeDeck.volume = 0; } catch (_) {}
-        }
+        this._abortCrossfade(false);
         const active = this._activeThemeDeck;
         const standby = this._standbyThemeDeck;
         if (!active) return entry;
@@ -584,7 +582,6 @@ class SoundEngine {
                 !String(active.src || '').endsWith(wantSrc)
             );
 
-            const prevTrackId = this._currentMusicTrackId || '';
             const dir = this._audioDirector || (typeof AudioDirector === 'function' ? (this._audioDirector = new AudioDirector()) : null);
             if (isPlayingDiffTrack) {
                 if (dir && prevTrackId) dir.saveExplorationPlayhead(prevTrackId, active.currentTime);
@@ -611,19 +608,24 @@ class SoundEngine {
                 if (playPromise && typeof playPromise.catch === 'function') playPromise.catch(() => {});
 
                 const crossfadeDuration = 1.8;
-                const targetVol = this._getThemeTargetVolume();
                 const startCrossfadeTime = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
                 if (this._bgmCrossfadeTimer) clearInterval(this._bgmCrossfadeTimer);
 
                 this._bgmCrossfadeTimer = setInterval(() => {
+                    if (!this.enabled || !this.musicEnabled) {
+                        this._abortCrossfade(false);
+                        try { active.volume = 0; } catch (_) {}
+                        return;
+                    }
+                    const curTarget = this._getThemeTargetVolume();
                     const elapsed = (((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - startCrossfadeTime) * 0.001;
                     const progress = Math.max(0, Math.min(1.0, elapsed / crossfadeDuration));
                     const outGain = Math.cos(progress * Math.PI * 0.5);
                     const inGain = Math.sin(progress * Math.PI * 0.5);
 
                     try {
-                        active.volume = Math.max(0, Math.min(1, targetVol * outGain));
-                        standby.volume = Math.max(0, Math.min(1, targetVol * inGain));
+                        active.volume = Math.max(0, Math.min(1, curTarget * outGain));
+                        standby.volume = Math.max(0, Math.min(1, curTarget * inGain));
                     } catch (_) {}
 
                     if (progress >= 1.0) {
@@ -633,7 +635,7 @@ class SoundEngine {
                             active.pause();
                             active.currentTime = 0;
                             active.volume = 0;
-                            standby.volume = targetVol;
+                            standby.volume = curTarget;
                         } catch (_) {}
                         this._activeThemeDeck = standby;
                         this._standbyThemeDeck = active;
@@ -1028,16 +1030,32 @@ class SoundEngine {
         }
     }
 
+    _rampParam(param, target, tc = 0.015) {
+        if (!param || !this.ctx) return;
+        const now = this.ctx.currentTime, cur = param.value;
+        if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(now);
+        else { param.cancelScheduledValues(now); param.setValueAtTime(cur, now); }
+        param.setTargetAtTime(target, now, tc);
+    }
+
+    setReverbLevel(val) {
+        const n = parseFloat(val);
+        this.reverbLevel = Number.isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 1.0;
+        try { if (typeof window !== 'undefined' && window.localStorage) localStorage.setItem('angband_reverb_level', String(this.reverbLevel)); } catch (_) {}
+        if (this.reverbWetGain) this._rampParam(this.reverbWetGain.gain, Math.min(0.48, (this._acousticBaseWet || 0.22) * this.reverbLevel), 0.025);
+        return this.reverbLevel;
+    }
+
     setMasterVolume(volume) {
         this.masterVolume = Math.max(0.0, Math.min(1.0, parseFloat(volume) || 0.0));
         if (typeof window !== 'undefined') {
             try { if (window.localStorage) localStorage.setItem('angband3d_volume', this.masterVolume.toString()); } catch (_) {}
         }
         if (this.ctx && this.masterGain) {
-            const effectiveVol = this.enabled ? this.masterVolume : 0.0;
-            this.masterGain.gain.setValueAtTime(effectiveVol, this.ctx.currentTime);
+            this._rampParam(this.masterGain.gain, this.enabled ? this.masterVolume : 0.0, 0.015);
         }
         this._syncThemeVolume();
+        if (typeof window !== 'undefined' && window.AudioAmbience && typeof window.AudioAmbience.sync === 'function') window.AudioAmbience.sync(this);
         // Universal scale: synchronize speech synthesis volume if fallback is active
         if (typeof window !== 'undefined' && window.chronicleManager && window.chronicleManager.audio) {
             if (this.masterVolume > 0 && !this.enabled) {
@@ -1071,6 +1089,7 @@ class SoundEngine {
         if (typeof window !== 'undefined') {
             try { if (window.localStorage) localStorage.setItem('angband3d_music_muted_v2', (!this.musicEnabled).toString()); } catch (_) {}
         }
+        if (!this.musicEnabled) this._abortCrossfade(false);
         this._syncThemeVolume();
         return !this.musicEnabled;
     }
@@ -1089,8 +1108,10 @@ class SoundEngine {
             try { if (window.localStorage) localStorage.setItem('angband3d_sfx_volume', this.sfxVolume.toString()); } catch (_) {}
         }
         if (this.ctx && this.sfxGain) {
-            this.sfxGain.gain.setValueAtTime(this.sfxVolume, this.ctx.currentTime);
+            const duck = typeof this._sfxDuckMultiplier === 'number' ? this._sfxDuckMultiplier : 1.0;
+            this._rampParam(this.sfxGain.gain, this.sfxVolume * duck, 0.015);
         }
+        if (typeof window !== 'undefined' && window.AudioAmbience && typeof window.AudioAmbience.sync === 'function') window.AudioAmbience.sync(this);
         return this.sfxVolume;
     }
 
@@ -1104,10 +1125,11 @@ class SoundEngine {
             try { if (window.localStorage) localStorage.setItem('angband3d_muted', (!this.enabled).toString()); } catch (_) {}
         }
         if (this.ctx && this.masterGain) {
-            const effectiveVol = this.enabled ? this.masterVolume : 0.0;
-            this.masterGain.gain.setValueAtTime(effectiveVol, this.ctx.currentTime);
+            this._rampParam(this.masterGain.gain, this.enabled ? this.masterVolume : 0.0, 0.015);
         }
+        if (!this.enabled) this._abortCrossfade(false);
         this._syncThemeVolume();
+        if (typeof window !== 'undefined' && window.AudioAmbience && typeof window.AudioAmbience.sync === 'function') window.AudioAmbience.sync(this);
         // Universal mute: if muting, immediately hush any speaking voice narration
         if (isMuted && typeof window !== 'undefined' && window.chronicleManager && window.chronicleManager.audio) {
             if (typeof window.chronicleManager.audio.stopSpeaking === 'function') {
@@ -1146,10 +1168,15 @@ class SoundEngine {
             this.masterCompressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
             this.masterCompressor.release.setValueAtTime(0.12, this.ctx.currentTime);
 
+            this.safetyLimiter = this.ctx.createDynamicsCompressor();
+            const sl = this.safetyLimiter, t0 = this.ctx.currentTime;
+            sl.threshold.setValueAtTime(-1.0, t0); sl.knee.setValueAtTime(0.0, t0); sl.ratio.setValueAtTime(20.0, t0); sl.attack.setValueAtTime(0.001, t0); sl.release.setValueAtTime(0.06, t0);
+
             this.masterGain = this.ctx.createGain();
             this.masterGain.gain.setValueAtTime(this.enabled ? this.masterVolume : 0.0, this.ctx.currentTime);
 
-            this.masterCompressor.connect(this.masterGain);
+            this.masterCompressor.connect(this.safetyLimiter);
+            this.safetyLimiter.connect(this.masterGain);
             this.masterGain.connect(this.ctx.destination);
 
             // Independent SFX Sub-Bus feeding into Master Compressor
@@ -1162,13 +1189,13 @@ class SoundEngine {
             this.reverbConvolver = this.ctx.createConvolver();
             this.reverbConvolver.buffer = this.createDungeonReverbImpulse(1.35, 3.2);
             this.reverbWetGain = this.ctx.createGain();
-            this.reverbWetGain.gain.setValueAtTime(0.22, this.ctx.currentTime);
+            this.reverbWetGain.gain.setValueAtTime(Math.min(0.48, (this._acousticBaseWet || 0.22) * this.reverbLevel), this.ctx.currentTime);
             this.reverbSend.connect(this.reverbConvolver);
             this.reverbConvolver.connect(this.reverbWetGain);
             this.reverbWetGain.connect(this.masterCompressor);
         } catch (e) {
             console.warn('[SoundEngine] Could not initialize master audio nodes:', e);
-            this.masterCompressor = null;
+            this.masterCompressor = null; this.safetyLimiter = null;
             this.masterGain = null;
             this.sfxGain = null;
             this.reverbSend = null;
@@ -1188,10 +1215,11 @@ class SoundEngine {
                 return;
             }
         }
+        const canDetach = () => Boolean(this.ctx && this.ctx.state === 'running' && (!this.enabled || !this.musicEnabled || this._themeMode === 'none' || this._themeActuallyPlaying));
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume().then(() => {
                 this.unlocked = true;
-                if (this.ctx && this.ctx.state === 'running') this._detachUnlockListeners();
+                if (canDetach()) this._detachUnlockListeners();
                 if (typeof window !== 'undefined' && window.AudioAmbience) window.AudioAmbience.sync(this);
                 if (this._themeMode !== 'menu' && !this._studioBankLoaded && !this._studioBankLoading) {
                     this.loadStudioSfxBank();
@@ -1199,7 +1227,7 @@ class SoundEngine {
             }).catch(() => {});
         } else if (this.ctx) {
             this.unlocked = true;
-            if (this.ctx.state === 'running') this._detachUnlockListeners();
+            if (canDetach()) this._detachUnlockListeners();
             if (typeof window !== 'undefined' && window.AudioAmbience) window.AudioAmbience.sync(this);
             if (this._themeMode !== 'menu' && !this._studioBankLoaded && !this._studioBankLoading) {
                 this.loadStudioSfxBank();

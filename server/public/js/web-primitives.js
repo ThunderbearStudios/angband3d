@@ -1,7 +1,11 @@
 (function (root, factory) {
     'use strict';
     if (typeof module === 'object' && module.exports) module.exports = factory();
-    else root.YasdPrimitives = factory();
+    else {
+        const api = factory();
+        root.YasdPrimitives = api;
+        root.YasdWebPrimitives = api;
+    }
 }(typeof self !== 'undefined' ? self : this, function () {
     'use strict';
 
@@ -11,6 +15,14 @@
         'chronicle-sketch-modal'
     ];
     const EXTRA_DIALOG_IDS = ['item-sheet', 'yasd-settings-dialog'];
+    const AUDIO_TRIGGER_ANCHORS = Object.freeze({
+        'btn-sound-config': '--yasd-audio-hud',
+        'btn-menu-audio-settings': '--yasd-audio-menu',
+        'btn-global-audio-config': '--yasd-audio-global',
+        'btn-term-audio-config': '--yasd-audio-term',
+        'btn-sanctum-audio-config': '--yasd-audio-sanctum'
+    });
+    const AUDIO_TRIGGER_IDS = Object.keys(AUDIO_TRIGGER_ANCHORS);
     const VI_DEFAULT_REALMS = new Set(['rogue', 'nethack', 'dcss', 'brogue']);
     const VI_KEY_MAP = { k: 8, j: 2, h: 4, l: 6, y: 7, u: 9, b: 1, n: 3 };
     let _initialized = false;
@@ -270,21 +282,107 @@
         pop.appendChild(grid);
     }
 
-    function positionPopoverFallback(pop, anchorEl) {
-        if (!pop || !anchorEl || typeof CSS !== 'undefined' && CSS.supports && CSS.supports('anchor-name: --x') && CSS.supports('position-area: block-end')) return;
-        const rect = anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : null;
-        if (!rect || rect.width === 0 || typeof window === 'undefined') return;
-        const margin = 10;
-        const rightPx = Math.max(margin, window.innerWidth - rect.right);
-        pop.style.right = `${Math.round(rightPx)}px`;
-        pop.style.left = 'auto';
-        if (rect.top > window.innerHeight * 0.55) {
-            pop.style.bottom = `${Math.round(window.innerHeight - rect.top + 8)}px`;
-            pop.style.top = 'auto';
+    function supportsCssAnchorPositioning() {
+        return typeof CSS !== 'undefined' && typeof CSS.supports === 'function' &&
+            CSS.supports('anchor-name: --x') && CSS.supports('position-area: block-end');
+    }
+
+    function getVisibleRect(el) {
+        if (!el || typeof el.getBoundingClientRect !== 'function') return null;
+        const rect = el.getBoundingClientRect();
+        if (!rect || !(rect.width > 0 && rect.height > 0)) return null;
+        return rect;
+    }
+
+    function syncAudioTriggerState(activeInvoker) {
+        if (typeof document === 'undefined') return;
+        for (const id of AUDIO_TRIGGER_IDS) {
+            const btn = document.getElementById(id);
+            if (!btn) continue;
+            const isActive = Boolean(activeInvoker && btn === activeInvoker);
+            btn.setAttribute('aria-expanded', isActive ? 'true' : 'false');
+            btn.classList.toggle('active', isActive);
+        }
+    }
+
+    function positionPopoverFallback(pop, anchorEl, forceFallback = false) {
+        if (!pop) return;
+        const rect = getVisibleRect(anchorEl);
+        if (!forceFallback && supportsCssAnchorPositioning() && rect) {
+            pop.classList.remove('yasd-popover-fallback');
+            pop.style.top = '';
+            pop.style.right = '';
+            pop.style.left = '';
+            pop.style.bottom = '';
+            return;
+        }
+        pop.classList.add('yasd-popover-fallback');
+        if (pop.id === 'quick-volume-popover') pop.style.positionAnchor = '';
+        const margin = 12;
+        if (rect && typeof window !== 'undefined') {
+            const popW = Math.min(352, Math.max(220, pop.offsetWidth || 352), Math.max(220, window.innerWidth - margin * 2));
+            const rightPx = Math.max(margin, Math.min(window.innerWidth - popW - margin, window.innerWidth - rect.right));
+            pop.style.right = `${Math.round(rightPx)}px`;
+            pop.style.left = 'auto';
+            if (rect.top > window.innerHeight * 0.55) {
+                const bottomPx = Math.max(margin, Math.min(window.innerHeight - 120, window.innerHeight - rect.top + 8));
+                pop.style.bottom = `${Math.round(bottomPx)}px`;
+                pop.style.top = 'auto';
+            } else {
+                const topPx = Math.max(margin, Math.min(window.innerHeight - 180, rect.bottom + 8));
+                pop.style.top = `${Math.round(topPx)}px`;
+                pop.style.bottom = 'auto';
+            }
         } else {
-            pop.style.top = `${Math.round(rect.bottom + 8)}px`;
+            pop.style.top = '56px';
+            pop.style.right = '12px';
+            pop.style.left = 'auto';
             pop.style.bottom = 'auto';
         }
+    }
+
+    function applyQuickVolumeAnchorOrFallback(qvp, invoker) {
+        if (!qvp) return;
+        const anchorName = invoker && invoker.id ? AUDIO_TRIGGER_ANCHORS[invoker.id] : null;
+        const rect = getVisibleRect(invoker);
+        if (anchorName && rect && supportsCssAnchorPositioning()) {
+            qvp.style.positionAnchor = anchorName;
+            positionPopoverFallback(qvp, invoker, false);
+        } else {
+            qvp.style.positionAnchor = '';
+            positionPopoverFallback(qvp, invoker, true);
+        }
+    }
+
+    function openPopover(popOrId, invoker = null) {
+        if (typeof document === 'undefined') return false;
+        const pop = typeof popOrId === 'string' ? document.getElementById(popOrId) : popOrId;
+        if (!pop) return false;
+        if (invoker) _popoverInvokers.set(pop, invoker);
+        else if (pop.id === 'quick-volume-popover') _popoverInvokers.delete(pop);
+        if (pop.id === 'quick-volume-popover') {
+            window.__app?.audio?.unlock?.();
+            window.__app?.syncAudioUI?.();
+        }
+        pop.classList.remove('hidden');
+        const hasNativePop = typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover');
+        if (hasNativePop && typeof pop.showPopover === 'function') {
+            if (!pop.matches(':popover-open')) {
+                try { pop.showPopover({ source: invoker || undefined }); } catch (_) {
+                    try { pop.showPopover(); } catch (_) {}
+                }
+            } else if (pop.id === 'quick-volume-popover') {
+                applyQuickVolumeAnchorOrFallback(pop, invoker);
+                syncAudioTriggerState(invoker);
+            }
+        } else {
+            if (pop.id === 'action-more-popover') populateActionMorePopover(pop);
+            if (pop.id === 'quick-volume-popover') applyQuickVolumeAnchorOrFallback(pop, invoker);
+            else positionPopoverFallback(pop, invoker, !supportsCssAnchorPositioning());
+            setPopoverCompatState(pop, true, invoker);
+            if (pop.id === 'quick-volume-popover') syncAudioTriggerState(invoker);
+        }
+        return true;
     }
 
     function setPopoverCompatState(pop, open, sourceBtn) {
@@ -324,17 +422,34 @@
                 } else {
                     const isOpen = target.classList.contains(':popover-open') || !target.classList.contains('hidden');
                     if (!isOpen && target.id === 'action-more-popover') populateActionMorePopover(target);
-                    if (!isOpen) positionPopoverFallback(target, btn);
+                    if (!isOpen) {
+                        if (target.id === 'quick-volume-popover') applyQuickVolumeAnchorOrFallback(target, btn);
+                        else positionPopoverFallback(target, btn);
+                    }
                     setPopoverCompatState(target, !isOpen, btn);
+                    if (target.id === 'quick-volume-popover') syncAudioTriggerState(!isOpen ? btn : null);
                 }
             } else if (cmd === 'show-popover') {
+                _popoverInvokers.set(target, btn);
                 if (hasNativePop && typeof target.showPopover === 'function') {
                     try { target.showPopover({ source: btn }); } catch (_) { target.showPopover(); }
-                } else setPopoverCompatState(target, true, btn);
+                } else {
+                    if (target.id === 'action-more-popover') populateActionMorePopover(target);
+                    if (target.id === 'quick-volume-popover') applyQuickVolumeAnchorOrFallback(target, btn);
+                    else positionPopoverFallback(target, btn);
+                    setPopoverCompatState(target, true, btn);
+                    if (target.id === 'quick-volume-popover') syncAudioTriggerState(btn);
+                }
             } else if (cmd === 'hide-popover') {
+                if (target.id === 'quick-volume-popover') target._yasdExplicitClose = true;
                 if (hasNativePop && typeof target.hidePopover === 'function') target.hidePopover();
-                else setPopoverCompatState(target, false, btn);
-                _popoverInvokers.get(target)?.focus?.();
+                else {
+                    setPopoverCompatState(target, false, btn);
+                    if (target.id === 'quick-volume-popover') syncAudioTriggerState(null);
+                    const invoker = _popoverInvokers.get(target);
+                    _popoverInvokers.delete(target);
+                    invoker?.focus?.();
+                }
             } else if (cmd === 'show-modal') openDialog(target);
             else if (cmd === 'close') closeDialog(target);
         });
@@ -345,34 +460,56 @@
         const qvp = document.getElementById('quick-volume-popover');
         if (qvp && !qvp._yasdPopBound) {
             qvp._yasdPopBound = true;
+            document.addEventListener('click', (e) => {
+                const trigger = e.target && e.target.closest ? e.target.closest(AUDIO_TRIGGER_IDS.map((id) => `#${id}`).join(', ')) : null;
+                if (trigger) _popoverInvokers.set(qvp, trigger);
+            }, true);
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && ((typeof qvp.matches === 'function' && qvp.matches(':popover-open')) || !qvp.classList.contains('hidden'))) {
+                    qvp._yasdExplicitClose = true;
+                }
+            }, true);
             qvp.addEventListener('beforetoggle', (e) => {
                 if (e.newState === 'open') {
                     window.__app?.audio?.unlock?.();
                     window.__app?.syncAudioUI?.();
                     qvp.classList.remove('hidden');
-                    positionPopoverFallback(qvp, e.source || document.getElementById('btn-sound-config'));
                     if (e.source) _popoverInvokers.set(qvp, e.source);
-                    e.source?.setAttribute?.('aria-expanded', 'true');
+                    const invoker = e.source || _popoverInvokers.get(qvp) || null;
+                    applyQuickVolumeAnchorOrFallback(qvp, invoker);
+                    syncAudioTriggerState(invoker);
                 }
             });
             qvp.addEventListener('toggle', (e) => {
                 if (e.newState === 'closed') {
                     qvp.classList.add('hidden');
-                    for (const id of ['btn-sound-config', 'btn-global-audio-config', 'btn-term-audio-config', 'btn-menu-audio-settings']) {
-                        document.getElementById(id)?.setAttribute('aria-expanded', 'false');
-                        document.getElementById(id)?.classList.remove('active');
+                    syncAudioTriggerState(null);
+                    const invoker = _popoverInvokers.get(qvp);
+                    const activeEl = document.activeElement;
+                    const focusInsideOrBody = !activeEl || activeEl === document.body || activeEl === document.documentElement || qvp.contains(activeEl);
+                    const shouldRestore = Boolean(qvp._yasdExplicitClose || focusInsideOrBody);
+                    qvp._yasdExplicitClose = false;
+                    _popoverInvokers.delete(qvp);
+                    if (shouldRestore && invoker && typeof invoker.focus === 'function' && invoker.isConnected) {
+                        setTimeout(() => {
+                            try { invoker.focus({ preventScroll: true }); } catch (_) { try { invoker.focus(); } catch (_) {} }
+                        }, 0);
                     }
                 } else {
-                    for (const id of ['btn-sound-config', 'btn-global-audio-config', 'btn-term-audio-config', 'btn-menu-audio-settings']) {
-                        const b = document.getElementById(id);
-                        if (b) { b.setAttribute('aria-expanded', 'true'); b.classList.add('active'); }
-                    }
+                    const invoker = e.source || _popoverInvokers.get(qvp) || null;
+                    syncAudioTriggerState(invoker);
                 }
             });
             const closeBtn = document.getElementById('btn-popover-close');
             closeBtn?.addEventListener('click', () => {
-                const invoker = _popoverInvokers.get(qvp);
-                if (invoker && typeof invoker.focus === 'function') setTimeout(() => invoker.focus(), 0);
+                qvp._yasdExplicitClose = true;
+                const hasNativePop = typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover');
+                if (!hasNativePop) {
+                    const invoker = _popoverInvokers.get(qvp);
+                    _popoverInvokers.delete(qvp);
+                    syncAudioTriggerState(null);
+                    if (invoker && typeof invoker.focus === 'function') setTimeout(() => invoker.focus(), 0);
+                }
             });
         }
 
@@ -531,12 +668,15 @@
     return {
         NATIVE_DIALOG_IDS,
         VI_DEFAULT_REALMS,
+        AUDIO_TRIGGER_ANCHORS,
         init,
         initDialogs,
         initPopovers,
         initCommandFallback,
         openDialog,
         closeDialog,
+        openPopover,
+        positionPopoverFallback,
         activateCachedTab,
         runViewTransition,
         populateActionMorePopover,

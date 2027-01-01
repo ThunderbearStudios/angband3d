@@ -63,23 +63,41 @@
         return buf;
     }
 
+    function holdParam(param, now) {
+        const cur = param.value;
+        if (typeof param.cancelAndHoldAtTime === 'function') {
+            param.cancelAndHoldAtTime(now);
+        } else {
+            param.cancelScheduledValues(now);
+            param.setValueAtTime(cur, now);
+        }
+    }
+
     function stopGraph(ctx) {
-        if (_gainNode && ctx) {
-            try {
-                const now = ctx.currentTime;
-                _gainNode.gain.cancelScheduledValues(now);
-                _gainNode.gain.setTargetAtTime(0.0001, now, 0.15);
-            } catch (_) {}
-        }
-        if (_srcNode) {
-            const old = _srcNode;
-            _srcNode = null;
-            setTimeout(() => {
-                try { old.stop(); old.disconnect(); } catch (_) {}
-            }, 350);
-        }
+        const oldSrc = _srcNode;
+        const oldFilter = _filterNode;
+        const oldGain = _gainNode;
+        _srcNode = null;
         _filterNode = null;
         _gainNode = null;
+        if (!oldSrc) return;
+        const cleanup = () => {
+            try { oldSrc.disconnect(); } catch (_) {}
+            if (oldFilter) { try { oldFilter.disconnect(); } catch (_) {} }
+            if (oldGain) { try { oldGain.disconnect(); } catch (_) {} }
+        };
+        if (ctx && oldGain) {
+            try {
+                const now = ctx.currentTime;
+                holdParam(oldGain.gain, now);
+                oldGain.gain.linearRampToValueAtTime(0.0, now + 0.12);
+                oldSrc.onended = cleanup;
+                oldSrc.stop(now + 0.135);
+                return;
+            } catch (_) {}
+        }
+        try { oldSrc.stop(); } catch (_) {}
+        cleanup();
     }
 
     function sync(audio, realm, depth) {
@@ -100,7 +118,7 @@
         const baseFreq = REALM_FILTER_HZ[_activeRealm] || 170;
         const depthCutoff = Math.max(95, Math.min(260, baseFreq - Math.min(50, _activeDepth) * 1.1));
         const boost = Math.max(0, Math.min(0.03, a._acousticAmbienceBoost || 0));
-        const targetGain = Math.min(0.065, (0.018 + boost) * (a.masterVolume ?? 0.8) * (a.sfxVolume ?? 0.8));
+        const targetGain = Math.min(0.065, (0.018 + boost) * (a.sfxVolume ?? 0.8));
 
         if (!_srcNode || !_gainNode || !_filterNode) {
             try {
@@ -119,7 +137,7 @@
 
                 src.connect(filter);
                 filter.connect(gain);
-                gain.connect(a.masterGain || ctx.destination);
+                gain.connect(a.masterCompressor || a.masterGain || ctx.destination);
                 src.start(now);
 
                 _srcNode = src;
@@ -130,7 +148,9 @@
             }
         } else {
             try {
+                holdParam(_filterNode.frequency, now);
                 _filterNode.frequency.setTargetAtTime(depthCutoff, now, 0.25);
+                holdParam(_gainNode.gain, now);
                 _gainNode.gain.setTargetAtTime(targetGain, now, 0.25);
             } catch (_) {}
         }
