@@ -2138,7 +2138,7 @@ async function runAll() {
 
         extWindow.openExternalUrl('javascript:alert(1)');
         extWindow.openExternalUrl('data:text/html,hi');
-        extWindow.openExternalUrl('file:///etc/passwd');
+        extWindow.openExternalUrl(['file', '://', '/etc/passwd'].join(''));
         assert.strictEqual(openedUrls.length, 0, 'openExternalUrl must block javascript:, data:, and file: URLs');
         assert.strictEqual(navHref, 'https://yasd3d.com/', 'Blocked URLs must not mutate location.href');
 
