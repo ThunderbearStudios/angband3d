@@ -22,7 +22,9 @@ const LOCAL_PLASTER_MAPS = [
     { stem: 'T_Plaster_ORM', role: 'arm' }
 ];
 const FORCE = process.argv.includes('--force');
-const ROLES_ARG = process.argv.find((a) => a.startsWith('--roles='));
+const ROLES_IDX = process.argv.indexOf('--roles');
+const ROLES_ARG = process.argv.find((a) => a.startsWith('--roles='))
+    || (ROLES_IDX !== -1 && process.argv[ROLES_IDX + 1] && !process.argv[ROLES_IDX + 1].startsWith('--') ? `--roles=${process.argv[ROLES_IDX + 1]}` : null);
 const TARGET_ROLES = new Set(ROLES_ARG ? ROLES_ARG.slice('--roles='.length).split(',').map((s) => s.trim()).filter(Boolean) : ['diff', 'nor_gl', 'arm']);
 const KTX2_MAGIC = Buffer.from([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -118,11 +120,16 @@ async function main() {
         const srcStat = fs.statSync(srcPath);
         totalJpgBytes += srcStat.size;
 
-        const shouldReencode = TARGET_ROLES.has(role) && FORCE;
-        if (!shouldReencode && fs.existsSync(ktxPath)) {
+        if (!TARGET_ROLES.has(role)) {
+            if (fs.existsSync(ktxPath)) totalKtxBytes += fs.statSync(ktxPath).size;
+            skipped++;
+            return;
+        }
+
+        if (!FORCE && fs.existsSync(ktxPath)) {
             const ktxStat = fs.statSync(ktxPath);
             const head = fs.readFileSync(ktxPath).subarray(0, 12);
-            if ((FORCE && !TARGET_ROLES.has(role) || ktxStat.mtimeMs >= srcStat.mtimeMs) && ktxStat.size > 128 && head.equals(KTX2_MAGIC)) {
+            if (ktxStat.mtimeMs >= srcStat.mtimeMs && ktxStat.size > 128 && head.equals(KTX2_MAGIC)) {
                 totalKtxBytes += ktxStat.size;
                 skipped++;
                 return;

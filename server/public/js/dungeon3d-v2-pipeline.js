@@ -896,6 +896,9 @@ ${uvV}`;
             }
             d3d._biomePmremCache.clear();
         }
+        if (d3d.scene && d3d.scene.environment) {
+            d3d.scene.environment = null;
+        }
         if (d3d._ktx2Loader && typeof d3d._ktx2Loader.dispose === 'function') {
             try { d3d._ktx2Loader.dispose(); } catch (_) {}
         }

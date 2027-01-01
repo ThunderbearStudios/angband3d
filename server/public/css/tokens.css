@@ -463,15 +463,21 @@
     @supports not (anchor-name: --x) {
         #hud-panels-popover:is(:popover-open, .\:popover-open) {
             position: fixed;
+            inset: auto;
             top: 42px;
             right: 12px;
-            inset: auto;
         }
         #action-more-popover:is(:popover-open, .\:popover-open) {
             position: fixed;
+            inset: auto;
             bottom: 84px;
             right: 24px;
+        }
+        #quick-volume-popover:is(:popover-open, .\:popover-open) {
+            position: fixed;
             inset: auto;
+            top: calc(max(42px, var(--safe-top, 0px) + 38px));
+            right: max(10px, var(--safe-right, 0px));
         }
     }
 
@@ -518,6 +524,7 @@
 
     #quick-volume-popover.yasd-popover-fallback:is(:popover-open, .\:popover-open) {
         position: fixed;
+        inset: auto;
         margin: 0;
     }
 

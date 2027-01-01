@@ -18,6 +18,12 @@
     const _scratchVecCam = (typeof THREE !== 'undefined' && THREE.Vector3) ? new THREE.Vector3() : null;
     const _scratchEuler = (typeof THREE !== 'undefined' && THREE.Euler) ? new THREE.Euler() : null;
     const _rootStabilizeCache = (typeof WeakMap === 'function') ? new WeakMap() : null;
+    const _FRONTIER_PORTAL_DIRS = Object.freeze([
+        Object.freeze({ dx: 0, dy: -1, yaw: 0 }),
+        Object.freeze({ dx: 0, dy: 1, yaw: Math.PI }),
+        Object.freeze({ dx: -1, dy: 0, yaw: Math.PI * 0.5 }),
+        Object.freeze({ dx: 1, dy: 0, yaw: -Math.PI * 0.5 })
+    ]);
 
     let _altKeyHeld = false;
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -2175,16 +2181,10 @@
                 }
             }
             const monCoords = d3d._portalMonCoords;
-            const dirs = [
-                { dx: 0, dy: -1, yaw: 0 },
-                { dx: 0, dy: 1, yaw: Math.PI },
-                { dx: -1, dy: 0, yaw: Math.PI * 0.5 },
-                { dx: 1, dy: 0, yaw: -Math.PI * 0.5 }
-            ];
             const dummy = d3d.dummy;
             const sclY = Math.max(1.0, (cH || 3.0) / 3.05);
             for (let i = 0; i < 4 && counts.portal < 1024; i++) {
-                const d = dirs[i];
+                const d = _FRONTIER_PORTAL_DIRS[i];
                 const nx = x + d.dx, ny = y + d.dy;
                 if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
                 if (monCoords && monCoords.has(ny * w + nx)) continue;

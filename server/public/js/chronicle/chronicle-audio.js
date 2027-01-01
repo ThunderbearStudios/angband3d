@@ -501,6 +501,44 @@ class ChronicleAudioRouter {
         return this.isSpeaking || this.isStaging || this.isProcessingSpeechQueue || (this.speechQueue && this.speechQueue.length > 0) || this.isLoading;
     }
 
+    _holdParam(p, now) {
+        if (!p) return;
+        const cur = p.value;
+        if (typeof p.cancelAndHoldAtTime === 'function') p.cancelAndHoldAtTime(now);
+        else { p.cancelScheduledValues(now); p.setValueAtTime(cur, now); }
+    }
+
+    async _ensureRunningForSource(source, localGain, spatial, resolve, isStillValid = null) {
+        if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+            try { await this.ctx.resume(); } catch (_) {}
+        }
+        const valid = (typeof isStillValid === 'function') ? isStillValid() : true;
+        if (!this.ctx || this.ctx.state !== 'running' || !valid || this.activePlaybackResolve !== resolve || !this.enabled) {
+            try { source.onended = null; source.disconnect(); } catch (_) {}
+            if (localGain) {
+                try { localGain.disconnect(); } catch (_) {}
+                if (this.currentSourceGain === localGain) this.currentSourceGain = null;
+            }
+            if (spatial) {
+                try { spatial.disconnect(); } catch (_) {}
+                if (this._currentSpatialSpeech === spatial) this._currentSpatialSpeech = null;
+            }
+            if (this.currentSource === source) {
+                this.currentSource = null;
+                this._activeAudioBuffer = null;
+                this._pauseOffset = 0;
+            }
+            if (this.activePlaybackResolve === resolve) {
+                this.isSpeaking = false;
+                this.duckGameAudio(false);
+                this.activePlaybackResolve = null;
+            }
+            resolve({ aborted: true, suspended: !this.ctx || this.ctx.state !== 'running' });
+            return false;
+        }
+        return true;
+    }
+
     /**
      * Absolute Single-Voice Physical Silence Primitive:
      * Immediately stops, disconnects, and nullifies any and all active sound sources
@@ -509,25 +547,49 @@ class ChronicleAudioRouter {
      */
     _disconnectPhysicalSources({ preserveResolve = null, preserveStaging = false } = {}) {
         // 1. Web Audio Source
-        if (this.currentSource) {
+        const oldSrc = this.currentSource;
+        const oldGain = this.currentSourceGain;
+        const oldSpatial = this._currentSpatialSpeech;
+        this.currentSource = null;
+        this.currentSourceGain = null;
+        this._currentSpatialSpeech = null;
+        if (oldSrc && oldGain && oldGain.gain && this.ctx && this.ctx.state === 'running') {
+            let cleaned = false;
+            let fallbackTimer = null;
+            const cleanupOld = () => {
+                if (cleaned) return;
+                cleaned = true;
+                if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+                oldSrc.onended = null;
+                try { oldSrc.stop(); } catch (_) {}
+                try { oldSrc.disconnect(); } catch (_) {}
+                try { oldGain.disconnect(); } catch (_) {}
+                if (oldSpatial) { try { oldSpatial.disconnect(); } catch (_) {} }
+            };
             try {
-                this.currentSource.onended = null;
-                this.currentSource.stop();
-                this.currentSource.disconnect();
-            } catch (_) {}
-            this.currentSource = null;
-        }
-        if (this.currentSourceGain) {
-            try {
-                this.currentSourceGain.disconnect();
-            } catch (_) {}
-            this.currentSourceGain = null;
-        }
-        if (this._currentSpatialSpeech) {
-            try {
-                this._currentSpatialSpeech.disconnect();
-            } catch (_) {}
-            this._currentSpatialSpeech = null;
+                const now = this.ctx.currentTime || 0;
+                oldSrc.onended = cleanupOld;
+                this._holdParam(oldGain.gain, now);
+                oldGain.gain.linearRampToValueAtTime(0.0001, now + 0.015);
+                oldSrc.stop(now + 0.02);
+                fallbackTimer = setTimeout(cleanupOld, 50);
+            } catch (_) {
+                cleanupOld();
+            }
+        } else {
+            if (oldSrc) {
+                try {
+                    oldSrc.onended = null;
+                    oldSrc.stop();
+                    oldSrc.disconnect();
+                } catch (_) {}
+            }
+            if (oldGain) {
+                try { oldGain.disconnect(); } catch (_) {}
+            }
+            if (oldSpatial) {
+                try { oldSpatial.disconnect(); } catch (_) {}
+            }
         }
 
         // 2. HTML5 Audio Element
@@ -681,12 +743,33 @@ class ChronicleAudioRouter {
         }
     }
 
-    resume() {
+    async resume() {
         this.isPaused = false;
         // Resume Web Audio buffer from recorded pause offset
         if (!this.currentSource && this._activeAudioBuffer && this.ctx && this.activePlaybackResolve) {
             const remaining = (this._activeAudioBuffer.duration || 0) - (this._pauseOffset || 0);
             if (remaining > 0.05) {
+                if (this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+                    try { await this.ctx.resume(); } catch (_) {}
+                }
+                if (this.isPaused || this.currentSource || !this._activeAudioBuffer || !this.ctx || this.ctx.state !== 'running') {
+                    if (!this.currentSource && (!this.ctx || this.ctx.state !== 'running')) {
+                        this.isSpeaking = false;
+                        this._activeAudioBuffer = null;
+                        this._pauseOffset = 0;
+                        if (this.currentSourceGain) {
+                            try { this.currentSourceGain.disconnect(); } catch (_) {}
+                            this.currentSourceGain = null;
+                        }
+                        this.duckGameAudio(false);
+                        if (this.activePlaybackResolve) {
+                            const r = this.activePlaybackResolve;
+                            this.activePlaybackResolve = null;
+                            r({ finished: true, suspended: true });
+                        }
+                    }
+                    return;
+                }
                 const source = this.ctx.createBufferSource();
                 source.buffer = this._activeAudioBuffer;
                 source.playbackRate.value = 1.0;
@@ -732,6 +815,15 @@ class ChronicleAudioRouter {
 
                 source.start(0, this._pauseOffset);
             } else {
+                this.isSpeaking = false;
+                this._activeAudioBuffer = null;
+                this._pauseOffset = 0;
+                this.currentSource = null;
+                if (this.currentSourceGain) {
+                    try { this.currentSourceGain.disconnect(); } catch (_) {}
+                    this.currentSourceGain = null;
+                }
+                this.duckGameAudio(false);
                 if (this.activePlaybackResolve) {
                     const r = this.activePlaybackResolve;
                     this.activePlaybackResolve = null;
@@ -739,7 +831,7 @@ class ChronicleAudioRouter {
                 }
             }
         } else if (this.ctx && (!this.soundEngine || this.ctx !== this.soundEngine.ctx) && this.ctx.state === 'suspended') {
-            try { this.ctx.resume(); } catch (_) {}
+            try { await this.ctx.resume(); } catch (_) {}
         }
 
         if (this.currentAudio && this.currentAudio.paused) {
@@ -777,7 +869,7 @@ class ChronicleAudioRouter {
                 const fadeDuration = 0.035;
                 const now = this.ctx.currentTime || 0;
                 if (this.currentSourceGain.gain && typeof this.currentSourceGain.gain.setValueAtTime === 'function') {
-                    this.currentSourceGain.gain.setValueAtTime(this.currentSourceGain.gain.value, now);
+                    this._holdParam(this.currentSourceGain.gain, now);
                     this.currentSourceGain.gain.linearRampToValueAtTime(0.0001, now + fadeDuration);
                 }
                 await new Promise(r => setTimeout(r, (fadeDuration * 1000) + 15));
@@ -928,7 +1020,7 @@ class ChronicleAudioRouter {
      * Plays an already-decoded AudioBuffer immediately through a dedicated gain sub-bus.
      */
     playPreparedBuffer(audioBuffer, engine = 'gemini', options = {}) {
-        return new Promise((resolve) => {
+        return new Promise(async (resolve) => {
             if (!this.ctx || !this.voiceMasterGain || !audioBuffer || !this.enabled) {
                 return resolve({ aborted: true });
             }
@@ -1004,9 +1096,7 @@ class ChronicleAudioRouter {
                 resolve({ finished: true, engine, cached: true });
             };
 
-            if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
-                try { this.ctx.resume().catch(() => {}); } catch (_) {}
-            }
+            if (!(await this._ensureRunningForSource(source, localGain, spatial, resolve))) return;
             source.start(0);
         });
     }
@@ -1637,10 +1727,8 @@ class ChronicleAudioRouter {
                             }
                             resolve({ finished: true, engine, cached: true });
                         };
-                        if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
-                try { this.ctx.resume().catch(() => {}); } catch (_) {}
-            }
-            source.start(0);
+                        if (!(await this._ensureRunningForSource(source, localGain, spatial, resolve, () => this._playSessionId === sessionId && this._activePlayToken === playToken))) return;
+                        source.start(0);
                         return;
                     } catch (cacheErr) {
                         console.warn('[ChronicleAudio] Cached buffer playback error, fetching fresh:', cacheErr.message);
@@ -1793,10 +1881,8 @@ class ChronicleAudioRouter {
                             }
                             resolve({ finished: true, engine: usedEngine || engine, fallbackReason });
                         };
-                        if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
-                try { this.ctx.resume().catch(() => {}); } catch (_) {}
-            }
-            source.start(0);
+                        if (!(await this._ensureRunningForSource(source, localGain, spatial, resolve, () => this._playSessionId === sessionId && this._activePlayToken === playToken))) return;
+                        source.start(0);
                         return;
                     } catch (decodeErr) {
                         if (abortCtrl.signal.aborted || this._playSessionId !== sessionId || this._activePlayToken !== playToken) {

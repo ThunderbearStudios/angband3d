@@ -38,7 +38,7 @@
         const texW = Math.max(d3d._fowGpuW || FOW_TEX_W, needW);
         const texH = Math.max(d3d._fowGpuH || FOW_TEX_H, needH);
         const data = new Uint8Array(texW * texH);
-        data.fill(255);
+        data.fill(0);
         const tex = new T.DataTexture(data, texW, texH, T.RedFormat, T.UnsignedByteType);
         tex.minFilter = T.LinearFilter !== undefined ? T.LinearFilter : (T.NearestFilter !== undefined ? T.NearestFilter : 1006);
         tex.magFilter = T.LinearFilter !== undefined ? T.LinearFilter : (T.NearestFilter !== undefined ? T.NearestFilter : 1006);
@@ -76,18 +76,24 @@
         const copyH = Math.min(h, texH);
         let changed = Boolean(d3d._fowGpuDirty);
         if (d3d._fowLastW !== w || d3d._fowLastH !== h) {
-            data.fill(255);
+            data.fill(0);
             d3d._fowLastW = w;
             d3d._fowLastH = h;
             changed = true;
         }
+        const isBlind = Boolean(
+            d3d._isBlind ||
+            (typeof d3d.isPlayerBlind === 'function' && d3d.isPlayerBlind(d3d.lastFrame && d3d.lastFrame.player)) ||
+            (d3d.lastFrame && d3d.lastFrame.player && (d3d.lastFrame.player.blind || Number(d3d.lastFrame.player.blind) > 0 || d3d.lastFrame.player.is_blind)) ||
+            (d3d._blindFactor || 0) > 0.01
+        );
         for (let y = 0; y < copyH; y++) {
             const srcBase = y * w;
             const dstBase = y * texW;
             for (let x = 0; x < copyW; x++) {
                 const v = smoothVis[srcBase + x];
                 const rawB = v <= 0 ? 0 : (v >= 1 ? 255 : Math.round(v * 255));
-                const b = rawB >= 20 ? Math.max(88, rawB) : 0;
+                const b = isBlind ? (rawB >= 8 ? rawB : 0) : (rawB >= 20 ? Math.max(88, rawB) : 0);
                 if (data[dstBase + x] !== b) {
                     data[dstBase + x] = b;
                     changed = true;

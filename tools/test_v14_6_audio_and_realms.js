@@ -169,6 +169,7 @@ function createMockElement(tagName = 'div', id = '') {
         },
         click() { this.dispatchEvent({ type: 'click', target: this }); },
         focus() { this._focused = true; },
+        blur() { this._focused = false; this._blurCount = (this._blurCount || 0) + 1; },
         contains(other) {
             if (other === this) return true;
             return children.some(c => typeof c.contains === 'function' && c.contains(other));
@@ -184,7 +185,18 @@ function createMockElement(tagName = 'div', id = '') {
                 for (const p of parts) {
                     if (p.startsWith('#') && cur.id === p.slice(1)) return cur;
                     if (p.startsWith('.') && cur.classList && cur.classList.contains(p.slice(1))) return cur;
-                    if (p.startsWith('[') && p.endsWith(']') && cur.hasAttribute && cur.hasAttribute(p.slice(1, -1))) return cur;
+                    if (p.startsWith('[') && p.endsWith(']')) {
+                        const inner = p.slice(1, -1);
+                        const eqIdx = inner.indexOf('=');
+                        if (eqIdx > 0) {
+                            const attrName = inner.slice(0, eqIdx).trim();
+                            const attrVal = inner.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+                            if (cur.getAttribute && cur.getAttribute(attrName) === attrVal) return cur;
+                        } else if (cur.hasAttribute && cur.hasAttribute(inner)) {
+                            return cur;
+                        }
+                    }
+                    if (/^[a-zA-Z][a-zA-Z0-9-]*$/.test(p) && cur.tagName === p.toUpperCase()) return cur;
                 }
                 cur = cur.parentNode;
             }
@@ -460,6 +472,12 @@ function createMockAudioClass(createdList) {
         addEventListener(type, fn) {
             if (!this._listeners[type]) this._listeners[type] = [];
             this._listeners[type].push(fn);
+        }
+        removeEventListener(type, fn) {
+            const arr = this._listeners[type];
+            if (!arr) return;
+            const i = arr.indexOf(fn);
+            if (i >= 0) arr.splice(i, 1);
         }
         play() {
             this.paused = false;
@@ -1412,6 +1430,717 @@ async function runAll() {
         sandbox.network.isLocal = false;
         armQuickBirthIgnore(50, 12, 4500, 350, 'silq-stats');
         assert.strictEqual(state().quickBirthIgnoreExpiresAt - mockNow, 4500, 'remote bridge must preserve full 4500ms ignore window');
+    });
+
+    // 12. [YASD-H1] Real InputController VM behavioral tests for Guide key isolation, Enter on links/buttons, Escape input clear vs blur
+    test('yasd_h1_guide_input_isolation', () => {
+        const { window, document, storage, registerEl } = createDomSandbox();
+        const guideModal = registerEl('guide-modal', 'div');
+        const guideBody = registerEl('guide-body', 'div');
+        const guideInput = createMockElement('input', 'guide-global-search');
+        const guideLink = createMockElement('a', 'guide-test-link');
+        const guideBtn = createMockElement('button', 'guide-test-btn');
+        guideModal.appendChild(guideBody);
+        guideModal.appendChild(guideInput);
+        guideModal.appendChild(guideLink);
+        guideModal.appendChild(guideBtn);
+
+        let guideOpen = true;
+        let hideGuideCalls = 0;
+        const sentKeys = [];
+        let worldKeyCalls = 0;
+
+        class MockEvent {
+            constructor(type, init = {}) {
+                this.type = type;
+                this.bubbles = Boolean(init.bubbles);
+            }
+        }
+
+        const network = { sendKey(k) { sentKeys.push(k); } };
+        window.__app = {
+            isGuideOpen: () => guideOpen,
+            hideGuide: () => { hideGuideCalls++; guideOpen = false; },
+            getAppState: () => 'game',
+            getActiveRealm: () => 'angband',
+            getLastFrame: () => ({ seq: 1, phase: 'play', realm: 'angband', player: { hp: 50, hp_max: 50, x: 5, y: 5 }, ui: { awaiting_command: true, overlay: 0 } }),
+            switchGuideTab: () => {},
+            cycleGuideTab: () => {},
+            network
+        };
+
+        const ctx = vm.createContext({
+            window,
+            document,
+            localStorage: storage,
+            Event: MockEvent,
+            navigator: window.navigator,
+            Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, Error, parseInt, console,
+            setTimeout, clearTimeout
+        });
+        ctx.self = ctx;
+        ctx.globalThis = ctx;
+        const InputController = vm.runInContext(readPublic('js/input.js') + '\n;InputController;', ctx);
+
+        const ctrl = new InputController(network, { turn: () => {}, syncCompass: () => {} }, null, null, () => {});
+        ctrl.handleWorldKey = () => { worldKeyCalls++; };
+
+        const makeKeyEvt = (key, target = document.body) => {
+            let prevented = false;
+            return {
+                key,
+                code: key === ' ' ? 'Space' : `Key${String(key).toUpperCase()}`,
+                target,
+                shiftKey: false,
+                ctrlKey: false,
+                altKey: false,
+                metaKey: false,
+                preventDefault() { prevented = true; },
+                stopPropagation() {},
+                stopImmediatePropagation() {},
+                get defaultPrevented() { return prevented; }
+            };
+        };
+
+        // (a) When Guide is open, movement/action keys must never leak to handleWorldKey or network.sendKey
+        for (const k of ['w', 'a', 's', 'd', 'h', 'j', 'k', 'l', ' ']) {
+            window.dispatchEvent(Object.assign(makeKeyEvt(k, guideBody), { type: 'keydown' }));
+        }
+        assert.strictEqual(worldKeyCalls, 0, 'Guide open must block handleWorldKey for wasd/hjkl/space');
+        assert.strictEqual(sentKeys.length, 0, 'Guide open must emit 0 network.sendKey calls');
+
+        // (b) Pressing Enter on focused <a> or <button> inside Guide must NOT call hideGuide()
+        window.dispatchEvent(Object.assign(makeKeyEvt('Enter', guideLink), { type: 'keydown' }));
+        window.dispatchEvent(Object.assign(makeKeyEvt('Enter', guideBtn), { type: 'keydown' }));
+        assert.strictEqual(hideGuideCalls, 0, 'Enter on focused <a> or <button> inside Guide must NOT dismiss Guide');
+
+        // (c) Pressing Escape on non-empty <input> inside #guide-modal clears .value + fires input event without blurring; second Escape blurs
+        let inputEvents = 0;
+        guideInput.addEventListener('input', () => { inputEvents++; });
+        guideInput.value = 'morgoth';
+        guideInput._blurCount = 0;
+
+        window.dispatchEvent(Object.assign(makeKeyEvt('Escape', guideInput), { type: 'keydown' }));
+        assert.strictEqual(guideInput.value, '', 'First Escape on non-empty Guide input must clear .value');
+        assert.strictEqual(inputEvents, 1, 'First Escape clearing Guide input must dispatch an input event');
+        assert.strictEqual(guideInput._blurCount, 0, 'First Escape clearing non-empty Guide input must NOT blur it');
+
+        window.dispatchEvent(Object.assign(makeKeyEvt('Escape', guideInput), { type: 'keydown' }));
+        assert.strictEqual(guideInput._blurCount, 1, 'Second Escape on empty Guide input must blur it');
+        assert.strictEqual(hideGuideCalls, 0, 'Input Escape sequence must not close Guide');
+    });
+
+    // 13. [YASD-H2] + [YASD-W3-H1] Escape dismissal of #quick-volume-popover & #btn-sanctum-audio-config across all audio registries
+    test('yasd_h2_w3_h1_popover_escape_and_sanctum_audio', () => {
+        const { window, document, storage, registerEl } = createDomSandbox({ innerWidth: 1280, innerHeight: 720 });
+        const qvp = registerEl('quick-volume-popover', 'div');
+        qvp.classList.add(':popover-open');
+        qvp.classList.add('is-open');
+        let hidePopoverCalls = 0;
+        qvp.hidePopover = () => {
+            hidePopoverCalls++;
+            qvp.classList.remove(':popover-open', 'is-open');
+        };
+        let showPopoverCalls = 0;
+        qvp.showPopover = () => {
+            showPopoverCalls++;
+            qvp.classList.add(':popover-open');
+        };
+
+        const triggerIds = [
+            'btn-sound-config',
+            'btn-global-audio-config',
+            'btn-term-audio-config',
+            'btn-menu-audio-settings',
+            'btn-sanctum-audio-config',
+            'btn-top-music'
+        ];
+        const triggers = triggerIds.map((id) => {
+            const btn = registerEl(id, 'button');
+            btn.classList.add('active');
+            btn.setAttribute('aria-expanded', 'true');
+            btn._rect = { top: 20, bottom: 52, left: 900, right: 940, width: 40, height: 32 };
+            return btn;
+        });
+
+        window.__app = {
+            getAppState: () => 'game',
+            getActiveRealm: () => 'angband',
+            network: { sendKey() {} }
+        };
+
+        const inputCtx = vm.createContext({
+            window,
+            document,
+            localStorage: storage,
+            navigator: window.navigator,
+            Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, Error, parseInt, console,
+            setTimeout, clearTimeout
+        });
+        inputCtx.self = inputCtx;
+        inputCtx.globalThis = inputCtx;
+        const InputController = vm.runInContext(readPublic('js/input.js') + '\n;InputController;', inputCtx);
+        new InputController(window.__app.network, null, null, null, () => {});
+
+        // (a) Escape dismisses open #quick-volume-popover and resets aria-expanded="false" on all 6 triggers
+        window.dispatchEvent({
+            type: 'keydown',
+            key: 'Escape',
+            target: document.body,
+            preventDefault() {},
+            stopPropagation() {}
+        });
+        assert.strictEqual(hidePopoverCalls, 1, 'Escape must call qvp.hidePopover()');
+        assert.strictEqual(qvp.classList.contains('hidden'), true, 'Escape must add .hidden to #quick-volume-popover');
+        for (const btn of triggers) {
+            assert.strictEqual(btn.getAttribute('aria-expanded'), 'false', `${btn.id} must have aria-expanded="false" after Escape`);
+        }
+
+        // (b) Execute web-primitives.js in VM and verify #btn-sanctum-audio-config is in AUDIO_TRIGGER_IDS / AUDIO_TRIGGER_ANCHORS
+        class MockHTMLElement {}
+        const wpCtx = vm.createContext({
+            window,
+            document,
+            HTMLElement: MockHTMLElement,
+            HTMLDialogElement: function () {},
+            HTMLButtonElement: function () {},
+            CSS: { supports: () => true },
+            getComputedStyle: window.getComputedStyle,
+            WeakMap, Set, Map, Array, Object, Math, Promise, Number, String, Boolean, Error,
+            setTimeout, clearTimeout
+        });
+        wpCtx.self = wpCtx;
+        const wpApi = vm.runInContext(readPublic('js/web-primitives.js') + '; YasdWebPrimitives;', wpCtx);
+        assert.strictEqual(wpApi.AUDIO_TRIGGER_ANCHORS['btn-sanctum-audio-config'], '--yasd-audio-sanctum');
+        wpApi.openPopover(qvp, triggers[4]); // btn-sanctum-audio-config
+        assert.strictEqual(triggers[4].getAttribute('aria-expanded'), 'true', 'openPopover with btn-sanctum-audio-config must set aria-expanded="true"');
+        assert.strictEqual(triggers[5].getAttribute('aria-expanded'), 'false', 'openPopover must sync sibling btn-top-music to aria-expanded="false"');
+        wpApi.openPopover(qvp, triggers[5]); // btn-top-music
+        assert.strictEqual(triggers[5].getAttribute('aria-expanded'), 'true');
+        assert.strictEqual(triggers[4].getAttribute('aria-expanded'), 'false');
+
+        // Verify app.js AUDIO_CFG_BTN_IDS + all 3 outside-dismiss .closest(...) selectors in VM & source
+        const appSrc = readPublic('js/app.js');
+        const cfgStart = appSrc.indexOf('let popoverDismissTimer = null;');
+        const cfgEnd = appSrc.indexOf('const btnTermMute = document.getElementById(', cfgStart);
+        assert.ok(cfgStart > 0 && cfgEnd > cfgStart, 'must locate AUDIO_CFG_BTN_IDS & popover lifecycle slice in app.js');
+
+        const dismissStart = appSrc.indexOf("const quickVolPop = document.getElementById('quick-volume-popover');");
+        const dismissEnd = appSrc.indexOf('// Pause Menu Mute Button', dismissStart);
+        assert.ok(dismissStart > 0 && dismissEnd > dismissStart, 'must locate outside-dismiss slice in app.js');
+
+        const closestMatches = [...appSrc.slice(dismissStart, dismissEnd).matchAll(/e\.target\.closest\((['"`])([^'"`]*#quick-volume-popover[^'"`]*)\1\)/g)];
+        assert.strictEqual(closestMatches.length, 3, 'app.js must have all 3 outside-dismiss .closest(...) selectors');
+        for (const cm of closestMatches) {
+            assert.ok(cm[2].includes('#btn-sanctum-audio-config'), `outside-dismiss selector missing #btn-sanctum-audio-config: ${cm[2]}`);
+        }
+
+        const appSlice = appSrc.slice(cfgStart, cfgEnd) + '\n' + appSrc.slice(dismissStart, dismissEnd);
+        const appCtx = vm.createContext({
+            window,
+            document,
+            localStorage: storage,
+            HTMLButtonElement: function () {},
+            audio: { unlock() {}, isMuted: () => false, setMute() {}, toggleMute: () => false, setMasterVolume() {}, setMusicVolume() {}, setSfxVolume() {}, setReverbLevel() {} },
+            bindFastTap(el, fn) { el.addEventListener('click', fn); },
+            syncAudioUI() {},
+            setTimeout, clearTimeout,
+            Math, Number, String, Boolean, Array, Object, parseInt, console
+        });
+        appCtx.self = appCtx;
+        vm.runInContext(appSlice + '\nthis.__audioCfg = { AUDIO_CFG_BTN_IDS, showQuickVolumePopover, hideQuickVolumePopover };', appCtx);
+        assert.ok(appCtx.__audioCfg.AUDIO_CFG_BTN_IDS.includes('btn-sanctum-audio-config'), 'AUDIO_CFG_BTN_IDS must include btn-sanctum-audio-config');
+
+        // Open popover, verify clicking/tapping #btn-sanctum-audio-config is excluded by all 3 outside-dismiss handlers
+        const sanctumBtn = document.getElementById('btn-sanctum-audio-config');
+        const outsideEl = registerEl('outside-canvas', 'div');
+        appCtx.__audioCfg.showQuickVolumePopover(sanctumBtn);
+        assert.strictEqual(qvp.classList.contains('hidden'), false);
+        document.dispatchEvent({ type: 'pointerdown', target: sanctumBtn });
+        assert.strictEqual(qvp.classList.contains('hidden'), false, 'pointerdown on #btn-sanctum-audio-config must NOT trigger outside-dismiss');
+        window.dispatchEvent({ type: 'click', target: sanctumBtn });
+        assert.strictEqual(qvp.classList.contains('hidden'), false, 'click on #btn-sanctum-audio-config must NOT trigger outside-dismiss');
+        window.dispatchEvent({ type: 'touchstart', target: sanctumBtn });
+        assert.strictEqual(qvp.classList.contains('hidden'), false, 'touchstart on #btn-sanctum-audio-config must NOT trigger outside-dismiss');
+
+        window.dispatchEvent({ type: 'click', target: outsideEl });
+        assert.strictEqual(qvp.classList.contains('hidden'), true, 'click outside must dismiss #quick-volume-popover');
+    });
+
+    // 14. [YASD-H3] AudioAcoustics suspended IR swap, active _irSwapTimer guard, and mkLoop mid-throw cleanup
+    test('yasd_h3_acoustics_suspended_ir_and_prox_cleanup', () => {
+        const { window, document, storage } = createDomSandbox();
+        const mockCtx = createMockAudioCtx();
+        const scheduledTimers = [];
+        const clearedTimers = [];
+
+        const ctx = vm.createContext({
+            window,
+            document,
+            localStorage: storage,
+            Audio: createMockAudioClass([]),
+            AudioContext: function () { return mockCtx; },
+            AbortController,
+            URLSearchParams,
+            performance: { now: () => 1000 },
+            setInterval: () => 1,
+            clearInterval: () => {},
+            setTimeout(fn, ms) {
+                const handle = { fn, ms, cleared: false };
+                scheduledTimers.push(handle);
+                return handle;
+            },
+            clearTimeout(h) {
+                if (h) h.cleared = true;
+                clearedTimers.push(h);
+            },
+            Math, Number, String, Boolean, Array, Object, Promise, Map, Set, Proxy, Reflect, Date, Error,
+            parseFloat, parseInt, isNaN, encodeURI, console
+        });
+        ctx.window.AudioContext = ctx.AudioContext;
+        ctx.self = ctx;
+
+        vm.runInContext(readPublic('js/audio.js'), ctx);
+        vm.runInContext(readPublic('js/audio-acoustics.js'), ctx);
+
+        const se = new window.SoundEngine();
+        se.init();
+        se.unlocked = true;
+        se.enabled = true;
+
+        const makeMap = (depth, tileGlyph = '.') => ({
+            depth,
+            width: 11,
+            height: 11,
+            rows: Array.from({ length: 11 }, () => ({ g: tileGlyph.repeat(11) }))
+        });
+
+        // (a) Suspended AudioContext -> immediate IR swap, ZERO setTimeout reschedule loops
+        mockCtx.state = 'suspended';
+        mockCtx.currentTime = 10.0;
+        const prevTimerCount = scheduledTimers.length;
+        ctx.AudioAcoustics.syncFromFrame(se, {
+            realm: 'angband',
+            player: { x: 5, y: 5, depth: 0 },
+            map: makeMap(0)
+        });
+        assert.strictEqual(scheduledTimers.length - prevTimerCount, 0, 'Suspended AudioContext must schedule 0 setTimeout IR-swap loops');
+        assert.ok(se.reverbConvolver.buffer, 'Suspended AudioContext must still swap IR buffer immediately');
+        assert.strictEqual(se._activeAcousticRoom, 'cavern');
+
+        // (b) Running AudioContext mid-swap (_irSwapTimer active) -> reapplyReverbLevel & setReverbLevel must NOT ramp wet gain prematurely
+        mockCtx.state = 'running';
+        ctx.AudioAcoustics.syncFromFrame(se, {
+            realm: 'angband',
+            player: { x: 5, y: 5, depth: 1 },
+            map: makeMap(1, '#')
+        });
+        assert.ok(se._irSwapTimer, 'Running AudioContext room change must arm _irSwapTimer');
+        const callsAfterDuck = se.reverbWetGain.gain.calls.length;
+        const valDuringDuck = se.reverbWetGain.gain.value;
+        assert.ok(valDuringDuck <= 0.001, `Wet gain during IR duck must stay near 0 (got ${valDuringDuck})`);
+
+        ctx.AudioAcoustics.reapplyReverbLevel(se);
+        se.setReverbLevel(0.8);
+        assert.strictEqual(se.reverbWetGain.gain.calls.length, callsAfterDuck, 'reapplyReverbLevel & setReverbLevel must NOT schedule gain ramps while _irSwapTimer is active');
+        assert.ok(se.reverbWetGain.gain.value <= 0.001, 'reverbWetGain.gain.value must NOT jump prematurely during _irSwapTimer');
+
+        // Complete the swap cleanly
+        mockCtx.currentTime = 10.05;
+        se._irSwapTimer.fn();
+        assert.strictEqual(se._irSwapTimer, null, 'finishSwap must clear _irSwapTimer');
+        assert.ok(se.reverbWetGain.gain.value > 0.05, 'Wet gain must restore cleanly once IR swap finishes');
+
+        // (c) syncProximityLoops cleans up/disconnects partially created nodes if mkLoop throws mid-way
+        se._proxLoops = null;
+        const origCreateBufSrc = mockCtx.createBufferSource.bind(mockCtx);
+        const origCreateBiquad = mockCtx.createBiquadFilter.bind(mockCtx);
+        const origCreateGain = mockCtx.createGain.bind(mockCtx);
+        const partialNodes = { srcs: [], filters: [], gains: [] };
+        let srcCall = 0;
+        mockCtx.createBufferSource = () => {
+            srcCall++;
+            if (srcCall === 2) throw new Error('Simulated AudioNode creation failure');
+            const s = origCreateBufSrc();
+            partialNodes.srcs.push(s);
+            return s;
+        };
+        mockCtx.createBiquadFilter = () => {
+            const f = origCreateBiquad();
+            partialNodes.filters.push(f);
+            return f;
+        };
+        mockCtx.createGain = () => {
+            const g = origCreateGain();
+            partialNodes.gains.push(g);
+            return g;
+        };
+
+        ctx.AudioAcoustics.syncProximityLoops(se, { waterDist: 2.0, lavaDist: 2.0, forgeDist: 99 });
+        assert.strictEqual(se._proxLoops, null, 'Mid-way mkLoop failure must reset _proxLoops to null');
+        assert.strictEqual(partialNodes.srcs.length, 1);
+        assert.strictEqual(partialNodes.srcs[0].stopCalls.length, 1, 'Partially created BufferSource must be stopped');
+        assert.strictEqual(partialNodes.srcs[0].disconnected, true, 'Partially created BufferSource must be disconnected');
+        assert.strictEqual(partialNodes.filters[0].disconnected, true, 'Partially created BiquadFilter must be disconnected');
+        assert.strictEqual(partialNodes.gains[0].disconnected, true, 'Partially created GainNode must be disconnected');
+    });
+
+    // 15. [YASD-H4] + Sweep 5 + [YASD-M4] ChronicleAudio resume(), rejected ctx.resume(), and ~15ms / Firefox-fallback _disconnectPhysicalSources()
+    await asyncTest('yasd_h4_chronicle_audio_resume_and_disconnect', async () => {
+        const { window, document, storage } = createDomSandbox();
+        const mockCtx = createMockAudioCtx();
+
+        const ctx = vm.createContext({
+            window,
+            document,
+            localStorage: storage,
+            Audio: createMockAudioClass([]),
+            AudioContext: function () { return mockCtx; },
+            AbortController,
+            URLSearchParams,
+            performance: { now: () => 1000 },
+            setInterval: () => 1,
+            clearInterval: () => {},
+            setTimeout, clearTimeout,
+            Math, Number, String, Boolean, Array, Object, Promise, Map, Set, Proxy, Reflect, Date, Error,
+            parseFloat, parseInt, isNaN, encodeURI, console
+        });
+        ctx.window.AudioContext = ctx.AudioContext;
+        ctx.self = ctx;
+
+        vm.runInContext(readPublic('js/chronicle/chronicle-audio.js'), ctx);
+
+        // (a) resume() when remaining <= 0.05 clears isSpeaking, _activeAudioBuffer, and calls duckGameAudio(false)
+        const ca = new window.ChronicleAudioRouter();
+        const duckCalls = [];
+        ca.duckGameAudio = (flag) => duckCalls.push(flag);
+        ca.ctx = mockCtx;
+        ca.currentSource = null;
+        ca._activeAudioBuffer = { duration: 2.0 };
+        ca._pauseOffset = 1.97; // remaining = 0.03 <= 0.05
+        ca.isSpeaking = true;
+        let resolveVal = null;
+        ca.activePlaybackResolve = (v) => { resolveVal = v; };
+
+        await ca.resume();
+        assert.strictEqual(ca.isSpeaking, false, 'resume() with remaining <= 0.05 must set isSpeaking = false');
+        assert.strictEqual(ca._activeAudioBuffer, null, 'resume() with remaining <= 0.05 must clear _activeAudioBuffer');
+        assert.ok(duckCalls.includes(false), 'resume() with remaining <= 0.05 must call duckGameAudio(false)');
+        assert.strictEqual(resolveVal && resolveVal.finished, true, 'resume() with remaining <= 0.05 must resolve activePlaybackResolve with finished=true');
+
+        // (b) When ctx.resume() rejects (autoplay block), playNeuralAudio resolves cleanly, clears isSpeaking, and calls duckGameAudio(false)
+        const blockedCtx = createMockAudioCtx();
+        blockedCtx.state = 'suspended';
+        blockedCtx.resume = () => Promise.reject(new Error('NotAllowedError'));
+        const caBlocked = new window.ChronicleAudioRouter();
+        const blockedDuckCalls = [];
+        caBlocked.duckGameAudio = (flag) => blockedDuckCalls.push(flag);
+        caBlocked.enabled = true;
+        caBlocked.ctx = blockedCtx;
+        caBlocked.voiceMasterGain = blockedCtx.createGain();
+        caBlocked.ensureAudioGraph = () => {};
+        const key = caBlocked.getAudioCacheKey('Autoplay test', 'narrator', '', {});
+        caBlocked._setAudioBufferCache(key, blockedCtx.createBuffer(1, 100, 44100));
+
+        const playRes = await caBlocked.playNeuralAudio('Autoplay test', 'narrator');
+        assert.strictEqual(playRes.aborted, true, 'Rejected ctx.resume() must resolve cleanly with aborted=true');
+        assert.strictEqual(playRes.suspended, true, 'Rejected ctx.resume() must report suspended=true');
+        assert.strictEqual(caBlocked.isSpeaking, false, 'Rejected ctx.resume() must clear isSpeaking = false');
+        assert.ok(blockedDuckCalls.includes(false), 'Rejected ctx.resume() must call duckGameAudio(false)');
+
+        // (c) _disconnectPhysicalSources() ramps over ~15ms when running, and falls back when cancelAndHoldAtTime is absent
+        const caDisc = new window.ChronicleAudioRouter();
+        caDisc.ctx = mockCtx;
+        mockCtx.state = 'running';
+        mockCtx.currentTime = 12.0;
+
+        const src1 = mockCtx.createBufferSource();
+        const gain1 = mockCtx.createGain();
+        caDisc.currentSource = src1;
+        caDisc.currentSourceGain = gain1;
+        caDisc._disconnectPhysicalSources();
+
+        const ramp1 = gain1.gain.calls.find(c => c[0] === 'linearRampToValueAtTime');
+        assert.ok(ramp1, '_disconnectPhysicalSources must ramp gain instead of hard 0ms stop');
+        assert.ok(Math.abs(ramp1[2] - 12.015) < 1e-6, `Gain ramp end must be now + 0.015s (got ${ramp1[2]})`);
+        assert.strictEqual(src1.stopCalls.length, 1);
+        assert.ok(Math.abs(src1.stopCalls[0] - 12.02) < 1e-6, `Source stop must be scheduled at now + 0.02s (got ${src1.stopCalls[0]})`);
+        src1.onended();
+        assert.strictEqual(src1.disconnected, true);
+        assert.strictEqual(gain1.disconnected, true);
+
+        // Firefox fallback (no cancelAndHoldAtTime)
+        const src2 = mockCtx.createBufferSource();
+        const gain2 = mockCtx.createGain();
+        delete gain2.gain.cancelAndHoldAtTime;
+        caDisc.currentSource = src2;
+        caDisc.currentSourceGain = gain2;
+        caDisc._disconnectPhysicalSources();
+        assert.ok(gain2.gain.calls.some(c => c[0] === 'cancelScheduledValues'), 'Firefox fallback must use cancelScheduledValues');
+        assert.ok(gain2.gain.calls.some(c => c[0] === 'linearRampToValueAtTime' && Math.abs(c[2] - 12.015) < 1e-6), 'Firefox fallback must still perform 15ms ramp');
+        src2.onended();
+    });
+
+    // 16. [YASD-H5] AudioAmbience immediate stop + disconnect when ctx transitions to suspended
+    test('yasd_h5_ambience_suspended_disconnect', () => {
+        const { window, document, storage } = createDomSandbox();
+        const mockCtx = createMockAudioCtx();
+        const createdNodes = [];
+        const origCreateSrc = mockCtx.createBufferSource.bind(mockCtx);
+        const origCreateFlt = mockCtx.createBiquadFilter.bind(mockCtx);
+        const origCreateGain = mockCtx.createGain.bind(mockCtx);
+        mockCtx.createBufferSource = () => { const n = origCreateSrc(); createdNodes.push(n); return n; };
+        mockCtx.createBiquadFilter = () => { const n = origCreateFlt(); createdNodes.push(n); return n; };
+        mockCtx.createGain = () => { const n = origCreateGain(); createdNodes.push(n); return n; };
+
+        const ctx = vm.createContext({
+            window,
+            document,
+            localStorage: storage,
+            setTimeout, clearTimeout,
+            Math, Number, String, Boolean, Array, Object, Error, console
+        });
+        ctx.self = ctx;
+        vm.runInContext(readPublic('js/audio-ambience.js'), ctx);
+
+        const sound = { ctx: mockCtx, enabled: true, sfxVolume: 0.8, masterGain: mockCtx.createGain() };
+        mockCtx.state = 'running';
+        mockCtx.currentTime = 20.0;
+        ctx.AudioAmbience.sync(sound, 'angband', 5);
+
+        const src = createdNodes.find(n => n.kind === 'bufferSource');
+        const flt = createdNodes.find(n => n.kind === 'filter');
+        const gain = createdNodes.filter(n => n.kind === 'gain').pop();
+        assert.ok(src && flt && gain, 'AudioAmbience must create source, filter, and gain nodes');
+
+        // Transition ctx to suspended and call sync() -> must stop immediately (no now + 0.135) and disconnect all 3 nodes
+        mockCtx.state = 'suspended';
+        ctx.AudioAmbience.sync(sound, 'angband', 5);
+        assert.ok(src.stopCalls.length >= 1, 'Suspended AudioAmbience sync must call oldSrc.stop()');
+        assert.strictEqual(src.stopCalls[0], undefined, 'Suspended AudioAmbience stop() must be immediate (no frozen-clock future timestamp)');
+        assert.strictEqual(src.disconnected, true, 'Suspended AudioAmbience must immediately disconnect source');
+        assert.strictEqual(flt.disconnected, true, 'Suspended AudioAmbience must immediately disconnect filter');
+        assert.strictEqual(gain.disconnected, true, 'Suspended AudioAmbience must immediately disconnect gain');
+    });
+
+    // 17. [YASD-M4] SoundEngine crossfade: _abortCrossfade removes loadedmetadata listener & standby.play() rejection sets _themeActuallyPlaying=false
+    await asyncTest('yasd_m4_audio_crossfade_cleanup_and_reject', async () => {
+        const { window, document, storage } = createDomSandbox();
+        const mockCtx = createMockAudioCtx();
+        const createdAudios = [];
+        const MockAudio = createMockAudioClass(createdAudios);
+        const intervals = [];
+        let mockNow = 1000;
+
+        class MockAudioDirector {
+            saveExplorationPlayhead() {}
+            consumeSavedPlayhead() { return 15.0; }
+        }
+
+        const ctx = vm.createContext({
+            window,
+            document,
+            localStorage: storage,
+            Audio: MockAudio,
+            AudioContext: function () { return mockCtx; },
+            AudioDirector: MockAudioDirector,
+            AbortController,
+            URLSearchParams,
+            performance: { now: () => mockNow },
+            setInterval(fn, ms) { const id = { fn, ms, cleared: false }; intervals.push(id); return id; },
+            clearInterval(id) { if (id) id.cleared = true; },
+            setTimeout, clearTimeout,
+            Math, Number, String, Boolean, Array, Object, Promise, Map, Set, Proxy, Reflect, Date, Error,
+            parseFloat, parseInt, isNaN, encodeURI, console
+        });
+        ctx.window.AudioContext = ctx.AudioContext;
+        ctx.window.Audio = MockAudio;
+        ctx.self = ctx;
+
+        try {
+            vm.runInContext(readPublic('js/audio.js'), ctx);
+            const se = new window.SoundEngine();
+
+            // (a) _abortCrossfade removes standby loadedmetadata listener
+            se.playMusicTrack('yasd_theme', true);
+            const deckA = se._activeThemeDeck;
+            const deckB = se._standbyThemeDeck;
+            deckA.paused = false;
+            deckA.currentTime = 10.0;
+            se._themeActuallyPlaying = true;
+
+            se.playMusicTrack('town_cloudancer', true);
+            assert.strictEqual((deckB._listeners.loadedmetadata || []).length, 1, 'Crossfade with resumeAt>0 must attach 1 loadedmetadata listener on standby');
+            se._abortCrossfade(false);
+            assert.strictEqual((deckB._listeners.loadedmetadata || []).length, 0, '_abortCrossfade() must remove standby loadedmetadata listener');
+
+            // (b) When standby.play() rejects during crossfade, _themeActuallyPlaying must be false when crossfade finishes
+            deckA.paused = false;
+            deckA.currentTime = 10.0;
+            se._themeActuallyPlaying = true;
+            deckB.play = () => {
+                deckB.paused = true;
+                return Promise.reject(new Error('NotAllowedError'));
+            };
+            se.playMusicTrack('town_cloudancer', true);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            const xfTimer = intervals.filter(iv => !iv.cleared && iv.ms === 50).pop();
+            assert.ok(xfTimer, 'Crossfade must register 50ms interval');
+            mockNow += 2000;
+            xfTimer.fn();
+            assert.strictEqual(se._themeCrossfading, false, 'Crossfade must finish after 1.8s');
+            assert.strictEqual(se._themeActuallyPlaying, false, '_themeActuallyPlaying must be false when standby.play() rejected');
+        } finally {
+            for (const iv of intervals) iv.cleared = true;
+        }
+    });
+
+    // 18. [YASD-M2] DemoPlayer mousedown/touchstart scrub fallback (PointerEvent undefined) & deduplicated timecodeEl writes
+    test('yasd_m2_demo_player_fallback_and_timecode', () => {
+        const { window, document, registerEl } = createDomSandbox();
+        registerEl('demo-modal', 'div');
+        const videoEl = registerEl('demo-video-player', 'video');
+        videoEl.duration = 60;
+        videoEl.currentTime = 0;
+        videoEl.paused = true;
+        videoEl.play = () => Promise.resolve();
+        videoEl.pause = () => {};
+        const track = registerEl('demo-scrubber-track', 'div');
+        track._rect = { left: 0, top: 0, right: 200, width: 200, height: 10 };
+        registerEl('demo-scrubber-progress', 'div');
+        registerEl('demo-scrubber-handle', 'div');
+        const timecodeEl = registerEl('demo-timecode', 'span');
+        let timecodeWrites = 0;
+        let _tcText = '';
+        Object.defineProperty(timecodeEl, 'textContent', {
+            configurable: true,
+            get() { return _tcText; },
+            set(v) { timecodeWrites++; _tcText = String(v == null ? '' : v); }
+        });
+
+        const dpTimers = [];
+        const ctx = vm.createContext({
+            window,
+            document,
+            URLSearchParams,
+            PointerEvent: undefined,
+            performance: { now: () => 5000 },
+            setTimeout(fn, ms) { const t = setTimeout(fn, ms); if (t.unref) t.unref(); dpTimers.push(t); return t; },
+            clearTimeout(t) { clearTimeout(t); },
+            requestAnimationFrame: () => 1,
+            cancelAnimationFrame: () => {},
+            Math, Number, String, Boolean, Array, Object, Promise, Error, parseFloat, isNaN, console
+        });
+        ctx.self = ctx;
+        try {
+            vm.runInContext(readPublic('js/demo-player.js'), ctx);
+            const dp = window.demoPlayer || new window.DemoPlayer();
+            dp.duration = 60;
+            dp.init();
+
+            // (a) mousedown -> mouseup and touchstart -> touchend without PointerEvent must not throw ReferenceError
+            track.dispatchEvent({ type: 'mousedown', button: 0, clientX: 50, preventDefault() {}, stopPropagation() {} });
+            assert.strictEqual(dp.isScrubbing, true);
+            window.dispatchEvent({ type: 'mouseup', clientX: 100 });
+            assert.strictEqual(dp.isScrubbing, false);
+            assert.strictEqual(dp.currentTime, 30, 'mouseup scrub at 100/200 of 60s must seek to 30s');
+
+            track.dispatchEvent({ type: 'touchstart', touches: [{ clientX: 40 }], preventDefault() {}, stopPropagation() {} });
+            assert.strictEqual(dp.isScrubbing, true);
+            track.dispatchEvent({ type: 'touchend', changedTouches: [{ clientX: 150 }], preventDefault() {}, stopPropagation() {} });
+            assert.strictEqual(dp.isScrubbing, false);
+            assert.strictEqual(dp.currentTime, 45, 'touchend scrub at 150/200 of 60s must seek to 45s');
+
+            // (b) Identical timecode update must NOT redundantly write timecodeEl.textContent
+            timecodeWrites = 0;
+            dp._lastTimecodeText = null;
+            dp.currentTime = 5;
+            dp.updateUI();
+            assert.strictEqual(timecodeWrites, 1, 'First updateUI() must write timecodeEl.textContent once');
+            dp.updateUI();
+            assert.strictEqual(timecodeWrites, 1, 'Repeated updateUI() with identical timestamp must NOT rewrite timecodeEl.textContent');
+            dp.currentTime = 6;
+            dp.updateUI();
+            assert.strictEqual(timecodeWrites, 2, 'Changed timestamp must update timecodeEl.textContent');
+        } finally {
+            for (const t of dpTimers) clearTimeout(t);
+        }
+    });
+
+    // 19. [YASD-L1..L2] Zero forbidden emojis in run-mode UI / SW toast & openExternalUrl protocol allowlist
+    test('yasd_l1_l2_no_emoji_and_open_external_url', () => {
+        const forbiddenEmojiRe = /[🏃🚶✨]/u;
+        const { window, document, storage, registerEl } = createDomSandbox({ origin: 'https://yasd3d.com' });
+        const dpadBtn = registerEl('dpad-run-toggle', 'button');
+        const actionBtn = registerEl('btn-run-toggle', 'button');
+        actionBtn.innerHTML = '';
+
+        // (a1) Execute InputController run-mode UI updates in VM and verify 0 forbidden emojis
+        const inputCtx = vm.createContext({
+            window,
+            document,
+            localStorage: storage,
+            navigator: window.navigator,
+            Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, Error, parseInt, console,
+            setTimeout, clearTimeout
+        });
+        inputCtx.self = inputCtx;
+        inputCtx.globalThis = inputCtx;
+        const InputController = vm.runInContext(readPublic('js/input.js') + '\n;InputController;', inputCtx);
+        const toasts = [];
+        window.__app = { showRealmToast: (m) => toasts.push(m) };
+        const ctrl = new InputController({ sendKey() {} }, null, null, null, () => {});
+        ctrl.toggleDpadRunMode();
+        ctrl.toggleDpadRunMode();
+        for (const str of [dpadBtn.textContent, dpadBtn.title, actionBtn.innerHTML, actionBtn.title, ...toasts]) {
+            assert.strictEqual(forbiddenEmojiRe.test(String(str || '')), false, `Run-mode UI string must not contain forbidden emoji: ${str}`);
+        }
+
+        // (a2) Execute app.js showUpdateToast in VM and verify 0 forbidden emojis
+        const appSrc = readPublic('js/app.js');
+        const toastStart = appSrc.indexOf('function showUpdateToast() {');
+        const toastEnd = appSrc.indexOf('// Register PWA Service Worker', toastStart);
+        assert.ok(toastStart > 0 && toastEnd > toastStart, 'must locate showUpdateToast in app.js');
+        const toastCtx = vm.createContext({ window, document, console });
+        toastCtx.self = toastCtx;
+        vm.runInContext(appSrc.slice(toastStart, toastEnd) + '\nthis.__showUpdateToast = showUpdateToast;', toastCtx);
+        toastCtx.__showUpdateToast();
+        const swToast = document.getElementById('sw-update-toast');
+        assert.ok(swToast && swToast.textContent.length > 0);
+        assert.strictEqual(forbiddenEmojiRe.test(swToast.textContent), false, `SW toast must not contain forbidden emoji: ${swToast.textContent}`);
+
+        // (b) Execute real openExternalUrl from app.js in VM
+        const extStart = appSrc.indexOf('function openExternalUrl(url) {');
+        const extEnd = appSrc.indexOf('const isApk = isStandaloneApp();', extStart);
+        assert.ok(extStart > 0 && extEnd > extStart, 'must locate openExternalUrl in app.js');
+        const openedUrls = [];
+        let navHref = 'https://yasd3d.com/';
+        const extWindow = {
+            location: {
+                get href() { return navHref; },
+                set href(v) { navHref = String(v); }
+            },
+            open(u, target, features) {
+                openedUrls.push({ u, target, features });
+                return { closed: false };
+            }
+        };
+        const extCtx = vm.createContext({ window: extWindow, URL, String });
+        vm.runInContext(appSrc.slice(extStart, extEnd), extCtx);
+
+        extWindow.openExternalUrl('javascript:alert(1)');
+        extWindow.openExternalUrl('data:text/html,hi');
+        extWindow.openExternalUrl('file:///etc/passwd');
+        assert.strictEqual(openedUrls.length, 0, 'openExternalUrl must block javascript:, data:, and file: URLs');
+        assert.strictEqual(navHref, 'https://yasd3d.com/', 'Blocked URLs must not mutate location.href');
+
+        extWindow.openExternalUrl('https://yasd3d.com');
+        assert.strictEqual(openedUrls.length, 1, 'openExternalUrl must allow https://yasd3d.com');
+        assert.strictEqual(openedUrls[0].u, 'https://yasd3d.com/');
+        assert.strictEqual(openedUrls[0].target, '_blank');
+        assert.strictEqual(openedUrls[0].features, 'noopener,noreferrer');
     });
 
     allFinished = true;

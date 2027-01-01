@@ -360,11 +360,22 @@ dialog.yasd-modal-dialog,
     }
 
     #top-message-banner {
-        top:calc(46px + var(--safe-top, 0px));
-        height:22px;
-        padding:0 8px;
+        top:calc(42px + var(--safe-top, 0px));
+        height:auto;
+        min-height:26px;
+        max-height:44px;
+        display:flex;
+        align-items:center;
+        padding:3px 8px;
         font-size:12px;
+        line-height:1.35;
+        box-sizing:border-box;
         z-index:31;
+    }
+
+    #top-message-banner .top-message-text {
+        font-size:12px;
+        line-height:1.35;
     }
 
     html:not(.yasd-handheld) #yasd-compass-tape {

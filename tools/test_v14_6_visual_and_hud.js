@@ -36,6 +36,38 @@ function runNamedTest(fn) {
     }
 }
 
+async function asyncRunNamedTest(fn) {
+    totalTests++;
+    const name = fn.name || 'anonymous_test';
+    try {
+        await fn();
+        passedTests++;
+        console.log(`  PASS: ${name}`);
+    } catch (err) {
+        console.error(`  FAIL: ${name}\n    ${err && err.stack ? err.stack : err}`);
+        throw err;
+    }
+}
+
+function loadModuleInVm(relPath, extraGlobals = {}) {
+    const mod = { exports: {} };
+    const ctxObj = Object.assign({
+        module: mod,
+        exports: mod.exports,
+        console,
+        Math, Number, String, Boolean, Array, Object, Map, Set, WeakMap, WeakSet,
+        Float32Array, Uint8Array, Uint16Array, Uint32Array, Int32Array,
+        Promise, Error, RegExp, parseInt, parseFloat, isNaN,
+        setTimeout, clearTimeout, setInterval, clearInterval
+    }, extraGlobals);
+    ctxObj.window = extraGlobals.window || ctxObj;
+    ctxObj.self = ctxObj;
+    ctxObj.globalThis = ctxObj;
+    const ctx = vm.createContext(ctxObj);
+    vm.runInContext(readPublic(relPath), ctx, { filename: relPath });
+    return { exports: mod.exports, ctx };
+}
+
 function createMockThree() {
     class Vector2 {
         constructor(x = 0, y = 0) { this.x = x; this.y = y; }
@@ -80,9 +112,24 @@ function createMockThree() {
             }
         }
         updateMatrixWorld() {}
+        clone() {
+            const c = new Object3D();
+            c.name = this.name;
+            c.isMesh = this.isMesh;
+            return c;
+        }
     }
     class Scene extends Object3D {}
     class Group extends Object3D {}
+    class Box3 {
+        constructor() {
+            this.min = new Vector3(-0.3, 0, -0.3);
+            this.max = new Vector3(0.3, 1.7, 0.3);
+        }
+        setFromObject() { return this; }
+        getSize(out) { return out.set(0.6, 1.7, 0.6); }
+        getCenter(out) { return out.set(0, 0.85, 0); }
+    }
     class PerspectiveCamera extends Object3D {
         constructor(fov = 34, aspect = 1, near = 0.1, far = 25) {
             super();
@@ -100,11 +147,31 @@ function createMockThree() {
     }
     class Geometry {
         constructor() { this.disposed = false; }
+        rotateX() { return this; }
+        translate() { return this; }
         dispose() { this.disposed = true; }
     }
     class Material {
-        constructor(opts = {}) { Object.assign(this, opts); this.userData = {}; }
-        dispose() { this.disposed = true; }
+        constructor(opts = {}) { Object.assign(this, opts); this.userData = {}; this._listeners = new Map(); }
+        addEventListener(type, fn) {
+            if (!this._listeners.has(type)) this._listeners.set(type, []);
+            this._listeners.get(type).push(fn);
+        }
+        removeEventListener(type, fn) {
+            const arr = this._listeners.get(type);
+            if (!arr) return;
+            const idx = arr.indexOf(fn);
+            if (idx >= 0) arr.splice(idx, 1);
+        }
+        dispatchEvent(ev) {
+            const e = ev || { type: '' };
+            const arr = this._listeners.get(e.type) || [];
+            for (const fn of [...arr]) fn.call(this, e);
+        }
+        dispose() {
+            this.disposed = true;
+            this.dispatchEvent({ type: 'dispose', target: this });
+        }
     }
     class DataTexture {
         constructor(data, width, height, format, type) {
@@ -153,9 +220,15 @@ function createMockThree() {
         HemisphereLight: Light,
         DirectionalLight: Light,
         PointLight: Light,
+        Box3,
         PlaneGeometry: Geometry,
         CylinderGeometry: Geometry,
         TorusGeometry: Geometry,
+        SphereGeometry: Geometry,
+        OctahedronGeometry: Geometry,
+        ConeGeometry: Geometry,
+        RingGeometry: Geometry,
+        LatheGeometry: Geometry,
         ShaderMaterial: Material,
         MeshStandardMaterial: Material,
         MeshBasicMaterial: Material,
@@ -823,8 +896,399 @@ function unseen_fow_stays_zero() {
     }
 }
 
-console.log('=== YASD 3D v14.6 Visual & HUD Regression Suite ===');
-runNamedTest(fow_wall_floor_and_monster_rim);
-runNamedTest(threat_roster_non_overlap_and_paperdoll_focus);
-runNamedTest(unseen_fow_stays_zero);
-console.log(`ALL ${passedTests}/${totalTests} v14.6 visual & HUD checks PASSED.`);
+function lights_dispose_pruning_and_zero_gc_pools() {
+    const MockThree = createMockThree();
+    const { exports: Dungeon3DLights } = loadModuleInVm('js/dungeon3d-lights.js', { THREE: MockThree });
+
+    const d3d = {
+        cellSize: 2.0,
+        realm: 'angband',
+        camera: { position: new MockThree.Vector3(10, 1.7, 10) },
+        _ws81PbrMaterials: [],
+        _dynLightHookedMaterials: new Set(),
+        activeProjectiles: [
+            { kind: 'fireball', colorHex: 0xff6622, group: { position: new MockThree.Vector3(11, 1.1, 10) } },
+            { kind: 'bolt', colorHex: 0x38bdf8, group: { position: new MockThree.Vector3(13, 1.1, 10) } }
+        ]
+    };
+
+    // (a) [YASD-W2-H1] dispose event removes hooked material & pruneHookedMaterials prunes stale entries
+    const mat1 = new MockThree.MeshStandardMaterial({ name: 'm1' });
+    const mat2 = new MockThree.MeshStandardMaterial({ name: 'm2' });
+    assert.strictEqual(Dungeon3DLights.applyDynamicLightsHook(d3d, mat1), true);
+    assert.strictEqual(Dungeon3DLights.applyDynamicLightsHook(d3d, mat2), true);
+    assert.strictEqual(d3d._dynLightHookedMaterials.size, 2);
+
+    mat1.dispose();
+    assert.strictEqual(mat1._disposed, true, 'dispose() must mark material _disposed = true');
+    assert.strictEqual(d3d._dynLightHookedMaterials.has(mat1), false, 'dispose listener must remove mat1 from _dynLightHookedMaterials');
+    assert.strictEqual(d3d._dynLightHookedMaterials.size, 1);
+
+    mat2._yasdDynLightHooked = false;
+    const pruned = Dungeon3DLights.pruneHookedMaterials(d3d);
+    assert.strictEqual(pruned, 1, 'pruneHookedMaterials must prune unhooked/disposed material');
+    assert.strictEqual(d3d._dynLightHookedMaterials.size, 0, 'No unbounded material retention after pruning');
+
+    // (b) [YASD-W2-H2] syncFromScene & updateDynamicVfxLights reuse topCands & vfxExtrasPool without reallocating + sort closest lights
+    const sconces = [];
+    for (let i = 0; i < 24; i++) {
+        // Place sconces at varying distances from camera (10, 10); closest at x=10, z=10.5
+        sconces.push({ lightX: 10 + (24 - i) * 1.5, lightY: 1.96, lightZ: 10 });
+    }
+    const c1 = Dungeon3DLights.syncFromScene(d3d, { x: 5, y: 5 }, sconces, []);
+    assert.strictEqual(c1, 16, '24 sconces must cap at MAX_LIGHTS=16 closest candidates');
+    const st = d3d._dynLightArrayState;
+    const topCandsRef = st.topCands;
+    const initialTopCandSet = new Set(topCandsRef);
+
+    const c2 = Dungeon3DLights.updateDynamicVfxLights(d3d);
+    assert.strictEqual(c2, 16, 'updateDynamicVfxLights with active projectiles + sconces must fill 16 closest lights');
+    const vfxPoolRef = st.vfxExtrasPool;
+    const vfxSlot0Ref = st.vfxExtrasPool[0];
+    assert.ok(vfxPoolRef && vfxSlot0Ref, 'vfxExtrasPool must be initialized');
+
+    // Closest light to camera (10, 10) is fireball at x=11 (distSq=1), then sconces starting at x=11.5 (distSq=2.25)
+    assert.strictEqual(st.posArr[0].x, 11, 'Closest light (fireball at x=11) must sort into slot 0');
+    assert.strictEqual(st.posArr[1].x, 11.5, 'Next closest light (sconce at x=11.5) must sort into slot 1');
+
+    // Run 5 more frames moving projectiles and verify identical pool/slot object identity (zero GC allocations)
+    for (let frame = 0; frame < 5; frame++) {
+        d3d.activeProjectiles[0].group.position.x = 10.2 + frame * 0.1;
+        d3d.activeProjectiles[1].group.position.z = 11.0 + frame * 0.2;
+        Dungeon3DLights.updateDynamicVfxLights(d3d);
+        assert.strictEqual(d3d._dynLightArrayState.topCands, topCandsRef, 'topCands array identity must be preserved across frames');
+        assert.ok(d3d._dynLightArrayState.topCands.every((s) => initialTopCandSet.has(s)), 'topCands slot objects must be reused from the initial pool without fresh allocation');
+        assert.strictEqual(d3d._dynLightArrayState.vfxExtrasPool, vfxPoolRef, 'vfxExtrasPool array identity must be preserved across frames');
+        assert.strictEqual(d3d._dynLightArrayState.vfxExtrasPool[0], vfxSlot0Ref, 'vfxExtrasPool slot objects must be reused in place');
+    }
+    assert.strictEqual(st.posArr[0].x, 10.6, 'Final frame closest projectile position must be reflected in posArr[0]');
+}
+
+function threat_roster_mount_safecss_and_dispose() {
+    const body = createMockElement('body');
+    const appContainer = createMockElement('div', 'app-container');
+    const chronicleWin = createMockElement('div', 'chronicle-window');
+    appContainer.appendChild(chronicleWin);
+    body.appendChild(appContainer);
+
+    const byId = {
+        'app-container': appContainer,
+        'chronicle-window': chronicleWin
+    };
+    const doc = {
+        body,
+        createElement: (tag) => createMockElement(tag),
+        getElementById: (id) => {
+            if (byId[id]) return byId[id];
+            return appContainer.querySelector('#' + id) || body.querySelector('#' + id);
+        },
+        querySelector: () => null
+    };
+
+    const resizeListeners = [];
+    const mutObservers = [];
+    const resObservers = [];
+    class MockMutationObserver {
+        constructor(cb) { this.cb = cb; this.observed = []; this.disconnected = 0; mutObservers.push(this); }
+        observe(node, opts) { this.observed.push({ node, opts }); }
+        disconnect() { this.disconnected++; }
+    }
+    class MockResizeObserver {
+        constructor(cb) { this.cb = cb; this.observed = []; this.disconnected = 0; resObservers.push(this); }
+        observe(node) { this.observed.push(node); }
+        disconnect() { this.disconnected++; }
+    }
+    const win = {
+        innerWidth: 1440,
+        innerHeight: 900,
+        addEventListener(type, fn) { if (type === 'resize') resizeListeners.push(fn); },
+        removeEventListener(type, fn) {
+            if (type === 'resize') {
+                const idx = resizeListeners.indexOf(fn);
+                if (idx >= 0) resizeListeners.splice(idx, 1);
+            }
+        }
+    };
+
+    const { exports: ThreatRoster } = loadModuleInVm('js/threat-roster.js', {
+        window: win,
+        document: doc,
+        MutationObserver: MockMutationObserver,
+        ResizeObserver: MockResizeObserver
+    });
+
+    const playFrame1 = {
+        phase: 'play',
+        ui: { overlay: 0 },
+        map: { depth: 5 },
+        player: { x: 10, y: 10, depth: 5 },
+        monsters: [{ x: 12, y: 10, name: 'Snaga', glyph: 'o', hp: 10, max_hp: 20, visible: true }]
+    };
+    const playFrame2 = {
+        phase: 'play',
+        ui: { overlay: 0 },
+        map: { depth: 5 },
+        player: { x: 10, y: 10, depth: 5 },
+        monsters: [{ x: 11, y: 10, name: 'Snaga', glyph: 'o', hp: 5, max_hp: 20, visible: true }]
+    };
+
+    // (a) Mounts inside #app-container (not document.body)
+    ThreatRoster.sync(playFrame1, 0);
+    const el = doc.getElementById('yasd-threat-roster');
+    assert.ok(el, '#yasd-threat-roster must be created');
+    assert.strictEqual(el.parentNode, appContainer, '#yasd-threat-roster must mount inside #app-container');
+    assert.strictEqual(body.children.includes(el), false, '#yasd-threat-roster must NOT mount directly on document.body when #app-container exists');
+
+    // (b) Inline positioning preserves var(--safe-top / var(--safe-right
+    assert.ok(el.style.top.includes('var(--safe-top'), `el.style.top must preserve var(--safe-top (got ${el.style.top})`);
+    assert.ok(el.style.right.includes('var(--safe-right'), `el.style.right must preserve var(--safe-right (got ${el.style.right})`);
+
+    // (c) Repeated mounts/syncs do NOT leak duplicate observers or resize listeners; dispose() cleans all
+    ThreatRoster.sync(playFrame2, 0.4);
+    ThreatRoster.sync(playFrame1, 0.8);
+    assert.strictEqual(mutObservers.length, 1, 'Repeated syncs must create exactly 1 MutationObserver');
+    assert.strictEqual(resObservers.length, 1, 'Repeated syncs must create exactly 1 ResizeObserver');
+    assert.strictEqual(resizeListeners.length, 1, 'Repeated syncs must attach exactly 1 resize listener');
+
+    ThreatRoster.dispose();
+    assert.strictEqual(mutObservers[0].disconnected, 1, 'dispose() must disconnect MutationObserver');
+    assert.strictEqual(resObservers[0].disconnected, 1, 'dispose() must disconnect ResizeObserver');
+    assert.strictEqual(resizeListeners.length, 0, 'dispose() must remove window resize listener');
+    assert.strictEqual(doc.getElementById('yasd-threat-roster'), null, 'dispose() must remove #yasd-threat-roster from DOM');
+}
+
+function v2_pipeline_dispose_clears_scene_environment() {
+    const MockThree = createMockThree();
+    const { exports: Dungeon3DV2Pipeline } = loadModuleInVm('js/dungeon3d-v2-pipeline.js', { THREE: MockThree });
+
+    const pmremRt = { disposed: false, texture: { isTexture: true }, dispose() { this.disposed = true; } };
+    const d3d = {
+        scene: { environment: pmremRt.texture },
+        _biomePmremCache: new Map([['angband_indoor', pmremRt]]),
+        _activePmremKey: 'angband_indoor',
+        _ktx2Loader: { disposed: false, dispose() { this.disposed = true; } },
+        _liquidShadersUpgraded: true
+    };
+    Dungeon3DV2Pipeline.dispose(d3d);
+    assert.strictEqual(pmremRt.disposed, true, 'dispose() must dispose cached PMREM render target');
+    assert.strictEqual(d3d._biomePmremCache.size, 0, 'dispose() must clear _biomePmremCache');
+    assert.strictEqual(d3d.scene.environment, null, 'dispose() must clear d3d.scene.environment = null');
+    assert.strictEqual(d3d._ktx2Loader, null);
+    assert.strictEqual(d3d._activePmremKey, null);
+}
+
+async function sweep3_and_m1_fow_paperdoll_vfx_css_tactical() {
+    const MockThree = createMockThree();
+
+    // (a) Dungeon3DFowTex.syncFromSmooth: OOB texels === 0 & blind player preserves dim rawB without flattening to 88
+    const { exports: Dungeon3DFowTex } = loadModuleInVm('js/dungeon3d-fow-tex.js', { THREE: MockThree });
+    const d3dNormal = { cellSize: 2.0, _ws81PbrMaterials: [] };
+    const smooth2x2 = new Float32Array([0.15, 0.50, 1.0, 0.0]);
+    assert.strictEqual(Dungeon3DFowTex.syncFromSmooth(d3dNormal, smooth2x2, 2, 2, true), true);
+    const texW = d3dNormal._fowGpuW;
+    assert.ok(texW > 2, 'FoW GPU texture width must exceed 2x2 test grid');
+    assert.strictEqual(d3dNormal._fowGpuData[0], 88, 'Normal explored dim tile (0.15 -> rawB=38) must lift to 88');
+    assert.strictEqual(d3dNormal._fowGpuData[texW + 1], 0, 'Unseen tile (0.0) must stay 0');
+    assert.strictEqual(d3dNormal._fowGpuData[2], 0, 'OOB texel (x=2, y=0) must be 0, NOT 255');
+    assert.strictEqual(d3dNormal._fowGpuData[2 * texW], 0, 'OOB texel (x=0, y=2) must be 0, NOT 255');
+
+    const d3dBlind = { cellSize: 2.0, _ws81PbrMaterials: [], lastFrame: { player: { blind: true } } };
+    const smoothBlind = new Float32Array([0.15, 0.02, 0.50]);
+    assert.strictEqual(Dungeon3DFowTex.syncFromSmooth(d3dBlind, smoothBlind, 3, 1, true), true);
+    assert.strictEqual(d3dBlind._fowGpuData[0], 38, 'Blind player dim smoothVis (0.15 -> rawB=38) must NOT be flattened up to 88');
+    assert.strictEqual(d3dBlind._fowGpuData[1], 0, 'Blind player sub-threshold unseen (0.02 -> rawB=5 < 8) must stay 0');
+    assert.strictEqual(d3dBlind._fowGpuData[2], 128, 'Blind player mid smoothVis (0.50) must stay 128');
+
+    // (b) SanctumPaperdoll: renderScissorPass clamps OOB mobile rects, skips fully OOB, & GLB cache evicts failed load so retry succeeds
+    const body = createMockElement('body');
+    const doc = {
+        body,
+        documentElement: { classList: { contains: () => false } },
+        createElement: (tag) => createMockElement(tag),
+        getElementById: (id) => body.querySelector('#' + id)
+    };
+    const win = { innerWidth: 390, innerHeight: 844, addEventListener() {}, removeEventListener() {} };
+    const { exports: SanctumPaperdoll } = loadModuleInVm('js/sanctum-paperdoll.js', {
+        THREE: MockThree,
+        document: doc,
+        window: win
+    });
+
+    const stageEl = createMockElement('div', 'sanctum-paperdoll-stage');
+    stageEl._rect = { left: -40, top: 700, width: 200, height: 220, right: 160, bottom: 920 };
+    const scissorCalls = [];
+    const viewportCalls = [];
+    let renderCalls = 0;
+    const renderer = {
+        autoClear: true,
+        domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 844 }) },
+        getScissorTest: () => false,
+        getScissor: () => new MockThree.Vector4(0, 0, 390, 844),
+        getViewport: () => new MockThree.Vector4(0, 0, 390, 844),
+        getClearColor: () => new MockThree.Color(0),
+        getClearAlpha: () => 1.0,
+        setScissorTest() {},
+        setScissor(x, y, w, h) { if (typeof x === 'number') scissorCalls.push({ x, y, w, h }); },
+        setViewport(x, y, w, h) { if (typeof x === 'number') viewportCalls.push({ x, y, w, h }); },
+        setClearColor() {},
+        clear() {},
+        render() { renderCalls++; }
+    };
+
+    SanctumPaperdoll.setActive(true, stageEl);
+    const renderedClamped = SanctumPaperdoll.renderScissorPass({ renderer }, 0.016);
+    assert.strictEqual(renderedClamped, true, 'Partially OOB mobile rect must render after clamping');
+    assert.strictEqual(scissorCalls.length, 1);
+    assert.deepStrictEqual(scissorCalls[0], { x: 0, y: 0, w: 160, h: 144 }, 'Scissor must clamp OOB mobile rect strictly inside canvas (390x844)');
+    assert.deepStrictEqual(viewportCalls[0], { x: 0, y: 0, w: 160, h: 144 });
+
+    stageEl._rect = { left: 450, top: 100, width: 200, height: 200, right: 650, bottom: 300 };
+    const prevRenderCalls = renderCalls;
+    assert.strictEqual(SanctumPaperdoll.renderScissorPass({ renderer }, 0.016), false, 'Fully OOB rect must skip renderScissorPass');
+    assert.strictEqual(renderCalls, prevRenderCalls, 'Fully OOB rect must not invoke renderer.render');
+
+    let loadAttempt = 0;
+    const d3dGlbHost = {
+        _getGltfLoader() {
+            return {
+                load(_url, onLoad, _onProg, onErr) {
+                    loadAttempt++;
+                    if (loadAttempt === 1) {
+                        onErr(new Error('network error'));
+                    } else {
+                        const sc = new MockThree.Group();
+                        onLoad({ scene: sc, animations: [] });
+                    }
+                }
+            };
+        }
+    };
+    const testPlayer = { name: 'RetryHero', race: 'Human', class: 'Warrior', equip: [], inv: [] };
+    SanctumPaperdoll.sync(testPlayer, 'angband', d3dGlbHost);
+    await new Promise((r) => setTimeout(r, 15));
+    assert.strictEqual(loadAttempt, 1);
+    assert.strictEqual(SanctumPaperdoll.isHeroLoaded(), false, 'Failed GLB load must leave isHeroLoaded() === false');
+
+    SanctumPaperdoll.sync(testPlayer, 'angband', d3dGlbHost);
+    await new Promise((r) => setTimeout(r, 15));
+    assert.strictEqual(loadAttempt, 2, 'Evicted _glbPromiseCache must allow retry on second sync()');
+    assert.strictEqual(SanctumPaperdoll.isHeroLoaded(), true, 'Retry after GLB cache eviction must succeed');
+    SanctumPaperdoll.dispose();
+
+    // (c) dungeon3d.js + dungeon3d-vfx.js in VM: !this.scene safety & crit vs non-crit scale punch
+    const { Dungeon3D, ctx: d3dVmCtx } = loadDungeon3dClass(MockThree);
+    d3dVmCtx.performance = { now: () => 2000 };
+    vm.runInContext(readPublic('js/dungeon3d-vfx.js'), d3dVmCtx, { filename: 'dungeon3d-vfx.js' });
+    d3dVmCtx.Dungeon3DVfx.attach(Dungeon3D);
+
+    const hostNoScene = Object.create(Dungeon3D.prototype);
+    hostNoScene.scene = null;
+    hostNoScene.spawnFloatingText('10', new MockThree.Vector3(1, 1, 1), '#ffffff', 1.0); // must not throw
+
+    const hostVfx = Object.create(Dungeon3D.prototype);
+    hostVfx.scene = new MockThree.Scene();
+    hostVfx.floatingTexts = [];
+    hostVfx.spawnFloatingText('10', new MockThree.Vector3(2, 1, 2), '#cccccc', 1.0);
+    d3dVmCtx.performance = { now: () => 2500 };
+    hostVfx.spawnFloatingText('50', new MockThree.Vector3(2, 1, 2), '#fde047', 1.0, { isCrit: true });
+    assert.strictEqual(hostVfx.floatingTexts.length, 2);
+
+    const normFt = hostVfx.floatingTexts[0];
+    const critFt = hostVfx.floatingTexts[1];
+    assert.strictEqual(normFt.isCrit, false);
+    assert.ok(Math.abs(normFt.sprite.scale.x - normFt.baseScaleX) < 1e-6, 'Non-crit initial scale must be 1.0x');
+    assert.strictEqual(critFt.isCrit, true);
+    assert.ok(Math.abs(critFt.sprite.scale.x - critFt.baseScaleX * 1.38) < 1e-6, 'Crit initial punch scale must be 1.38x');
+
+    // Step floatingTexts via single authoritative _updateFloatingTexts + updateActiveVfx -> smooth ease-out 1.38 -> 1.0, zero dual-loop conflict
+    const critScales = [];
+    for (const dt of [0.04, 0.04, 0.04, 0.04, 0.04]) {
+        hostVfx._updateFloatingTexts(dt);
+        const scaleAfterFt = critFt.sprite.scale.x;
+        hostVfx.updateActiveVfx(dt);
+        assert.strictEqual(critFt.sprite.scale.x, scaleAfterFt, 'updateActiveVfx must not run a conflicting second floating-text scale-punch loop');
+        critScales.push(critFt.sprite.scale.x / critFt.baseScaleX);
+    }
+    assert.ok(critScales[0] < 1.38 && critScales[0] > 1.0, `Mid-punch crit scale (${critScales[0]}) must smoothly ease between 1.38 and 1.0`);
+    assert.ok(critScales[1] < critScales[0] && critScales[2] < critScales[1], 'Crit punch scale must decrease monotonically');
+    assert.ok(Math.abs(critScales[4] - 1.0) < 1e-6, 'Post-punch crit scale must settle cleanly to 1.0x');
+    assert.ok(Math.abs(normFt.sprite.scale.x - normFt.baseScaleX) < 1e-6, 'Non-crit scale must remain 1.0x');
+
+    // (d) tokens.css: inside @supports not (anchor-name: --x) for #quick-volume-popover, inset: auto precedes top/bottom/right
+    const tokensCss = readPublic('css/tokens.css');
+    const noAnchorIdx = tokensCss.search(/@supports\s+not\s*\(anchor-name:\s*--x\)\s*\{/);
+    assert.ok(noAnchorIdx >= 0, 'tokens.css must define @supports not (anchor-name: --x)');
+    const blockStart = tokensCss.indexOf('{', noAnchorIdx) + 1;
+    let depth = 1;
+    let pos = blockStart;
+    while (pos < tokensCss.length && depth > 0) {
+        if (tokensCss[pos] === '{') depth++;
+        else if (tokensCss[pos] === '}') depth--;
+        pos++;
+    }
+    const noAnchorBody = tokensCss.slice(blockStart, pos - 1);
+    const qvpFallbackMatch = noAnchorBody.match(/#quick-volume-popover[^{]*\{([^}]*)\}/);
+    assert.ok(qvpFallbackMatch, 'tokens.css fallback block must style #quick-volume-popover');
+    const qvpRule = qvpFallbackMatch[1];
+    const insetIdx = qvpRule.indexOf('inset: auto');
+    const topIdx = qvpRule.indexOf('top:');
+    const rightIdx = qvpRule.indexOf('right:');
+    assert.ok(insetIdx >= 0, '#quick-volume-popover fallback must declare inset: auto');
+    assert.ok(topIdx > insetIdx && rightIdx > insetIdx, 'inset: auto must appear BEFORE top/right in #quick-volume-popover fallback');
+
+    // (e) sightline-polish.css: #top-message-banner is NOT hard-clipped at height: 22px
+    const sightlineCss = readPublic('css/sightline-polish.css');
+    const topBannerMatch = sightlineCss.match(/#top-message-banner\s*\{([^}]*)\}/);
+    assert.ok(topBannerMatch, 'sightline-polish.css must define #top-message-banner');
+    assert.strictEqual(/\bheight:\s*22px\b/.test(topBannerMatch[1]), false, '#top-message-banner must NOT be hard-clipped at height: 22px');
+    assert.ok(/\bheight:\s*auto\b/.test(topBannerMatch[1]) && /\bmin-height:\s*2[68]px\b/.test(topBannerMatch[1]),
+        '#top-message-banner must use height: auto and min-height >= 26px');
+
+    // (f) dungeon3d-tactical.js: hoisted constant dirs array outside per-tile loop + VM execution across multiple tiles
+    const tacSrc = readPublic('js/dungeon3d-tactical.js');
+    const emitIdx = tacSrc.indexOf('emitUnexploredFrontierPortals(');
+    const dirConstIdx = tacSrc.indexOf('_FRONTIER_PORTAL_DIRS');
+    assert.ok(dirConstIdx > 0 && dirConstIdx < emitIdx, '_FRONTIER_PORTAL_DIRS must be hoisted outside emitUnexploredFrontierPortals');
+    const emitBody = tacSrc.slice(emitIdx, tacSrc.indexOf('}', tacSrc.indexOf('counts.portal', emitIdx)) + 1);
+    assert.strictEqual(/\bconst\s+dirs\s*=\s*\[/.test(emitBody), false, 'emitUnexploredFrontierPortals must NOT allocate per-tile dirs array');
+
+    const { exports: Dungeon3DTactical } = loadModuleInVm('js/dungeon3d-tactical.js', { THREE: MockThree });
+    const portalEmits = [];
+    const mockD3dTac = {
+        cellSize: 2.0,
+        darkPortalMesh: { setMatrixAt(idx, mat) { portalEmits.push({ idx, tx: mat.tx, tz: mat.tz }); } },
+        dummy: {
+            position: new MockThree.Vector3(),
+            rotation: new MockThree.Vector3(),
+            scale: new MockThree.Vector3(1, 1, 1),
+            matrix: new MockThree.Matrix4(),
+            updateMatrix() { this.matrix.makeTranslation(this.position.x, this.position.y, this.position.z); }
+        },
+        lastFrame: { seq: 1, monsters: [] },
+        getFeatAt: () => 1,
+        getFlagAt: () => 0,
+        getGlyphAt: () => ' '
+    };
+    Dungeon3DTactical._getEffectiveFeatAndGlyph = () => ({ feat: 0, glyph: ' ' });
+    const countsTac = { portal: 0 };
+    Dungeon3DTactical.emitUnexploredFrontierPortals(mockD3dTac, { rows: [] }, 10, 10, 4, 4, 3.0, null, null, countsTac);
+    Dungeon3DTactical.emitUnexploredFrontierPortals(mockD3dTac, { rows: [] }, 10, 10, 6, 6, 3.0, null, null, countsTac);
+    assert.strictEqual(countsTac.portal, 8, 'Two isolated explored tiles must emit 4 frontier portals each using hoisted _FRONTIER_PORTAL_DIRS');
+}
+
+async function runAll() {
+    console.log('=== YASD 3D v14.6 Visual & HUD Regression Suite ===');
+    runNamedTest(fow_wall_floor_and_monster_rim);
+    runNamedTest(threat_roster_non_overlap_and_paperdoll_focus);
+    runNamedTest(unseen_fow_stays_zero);
+    runNamedTest(lights_dispose_pruning_and_zero_gc_pools);
+    runNamedTest(threat_roster_mount_safecss_and_dispose);
+    runNamedTest(v2_pipeline_dispose_clears_scene_environment);
+    await asyncRunNamedTest(sweep3_and_m1_fow_paperdoll_vfx_css_tactical);
+    console.log(`ALL ${passedTests}/${totalTests} v14.6 visual & HUD checks PASSED.`);
+}
+
+runAll().catch((err) => {
+    console.error('Visual & HUD test run failed:', err && err.message ? err.message : err);
+    process.exit(1);
+});

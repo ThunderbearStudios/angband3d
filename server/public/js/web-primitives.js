@@ -22,7 +22,7 @@
         'btn-term-audio-config': '--yasd-audio-term',
         'btn-sanctum-audio-config': '--yasd-audio-sanctum'
     });
-    const AUDIO_TRIGGER_IDS = Object.keys(AUDIO_TRIGGER_ANCHORS);
+    const AUDIO_TRIGGER_IDS = Object.freeze([...Object.keys(AUDIO_TRIGGER_ANCHORS), 'btn-top-music']);
     const VI_DEFAULT_REALMS = new Set(['rogue', 'nethack', 'dcss', 'brogue']);
     const VI_KEY_MAP = { k: 8, j: 2, h: 4, l: 6, y: 7, u: 9, b: 1, n: 3 };
     let _initialized = false;
@@ -465,8 +465,30 @@
                 if (trigger) _popoverInvokers.set(qvp, trigger);
             }, true);
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && ((typeof qvp.matches === 'function' && qvp.matches(':popover-open')) || !qvp.classList.contains('hidden'))) {
+                if (e.key !== 'Escape') return;
+                let isNativeOpen = false;
+                if (typeof qvp.matches === 'function') {
+                    try { isNativeOpen = qvp.matches(':popover-open'); } catch (_) {}
+                }
+                const isCompatOpen = !isNativeOpen && !qvp.classList.contains('hidden');
+                if (isNativeOpen) {
                     qvp._yasdExplicitClose = true;
+                } else if (isCompatOpen) {
+                    qvp._yasdExplicitClose = false;
+                    if (window.__app && typeof window.__app.hideQuickVolumePopover === 'function') {
+                        window.__app.hideQuickVolumePopover();
+                    } else {
+                        qvp.classList.add('hidden');
+                        qvp.classList.remove('is-open', ':popover-open');
+                        syncAudioTriggerState(null);
+                    }
+                    const invoker = _popoverInvokers.get(qvp);
+                    _popoverInvokers.delete(qvp);
+                    if (invoker && typeof invoker.focus === 'function' && invoker.isConnected) {
+                        setTimeout(() => {
+                            try { invoker.focus({ preventScroll: true }); } catch (_) { try { invoker.focus(); } catch (_) {} }
+                        }, 0);
+                    }
                 }
             }, true);
             qvp.addEventListener('beforetoggle', (e) => {

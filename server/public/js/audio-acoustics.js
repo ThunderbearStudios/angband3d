@@ -120,6 +120,7 @@
             ? sound._acousticBaseWet
             : (IR_PROFILES[sound._activeAcousticRoom] ? IR_PROFILES[sound._activeAcousticRoom].wet : 0.22);
         sound._acousticBaseWet = baseWet;
+        if (sound._irSwapTimer) return;
         const lvl = Number.isFinite(sound.reverbLevel) ? Math.max(0, Math.min(1, sound.reverbLevel)) : 1.0;
         const targetWet = Math.min(0.48, baseWet * lvl);
         try { holdAndRamp(sound.reverbWetGain.gain, targetWet, sound.ctx.currentTime, 0.025, false); } catch (_) {}
@@ -144,24 +145,42 @@
             sound._irSwapToken = (sound._irSwapToken || 0) + 1;
             const tok = sound._irSwapToken;
             const now = sound.ctx.currentTime;
-            const swapAt = now + 0.040;
-            try { holdAndRamp(sound.reverbWetGain.gain, 0.0001, now, 0.035, true); } catch (_) {}
-            const finishSwap = () => {
+            const applyIrSwap = (tNow) => {
                 sound._irSwapTimer = null;
                 if (tok !== sound._irSwapToken || !sound.ctx || !sound.reverbConvolver || !sound.reverbWetGain) return;
-                const tNow = sound.ctx.currentTime;
-                if (tNow < swapAt - 0.005) {
-                    sound._irSwapTimer = setTimeout(finishSwap, Math.max(1, Math.ceil((swapAt - tNow) * 1000)));
-                    return;
-                }
                 try {
                     sound.reverbConvolver.buffer = newIr;
                     const lvl = Number.isFinite(sound.reverbLevel) ? Math.max(0, Math.min(1, sound.reverbLevel)) : 1.0;
                     const curBase = Number.isFinite(sound._acousticBaseWet) ? sound._acousticBaseWet : baseWet;
-                    holdAndRamp(sound.reverbWetGain.gain, Math.min(0.48, curBase * lvl), tNow, 0.045, true);
+                    const targetWet = Math.min(0.48, curBase * lvl);
+                    if (sound.ctx.state === 'running') {
+                        holdAndRamp(sound.reverbWetGain.gain, targetWet, tNow, 0.045, true);
+                    } else {
+                        const gp = sound.reverbWetGain.gain;
+                        if (typeof gp.cancelScheduledValues === 'function') gp.cancelScheduledValues(tNow);
+                        gp.setValueAtTime(targetWet, tNow);
+                    }
                 } catch (_) {}
             };
-            sound._irSwapTimer = setTimeout(finishSwap, 40);
+            if (sound.ctx.state !== 'running') {
+                applyIrSwap(now);
+            } else {
+                const swapAt = now + 0.040;
+                try { holdAndRamp(sound.reverbWetGain.gain, 0.0001, now, 0.035, true); } catch (_) {}
+                let retries = 0;
+                const finishSwap = () => {
+                    sound._irSwapTimer = null;
+                    if (tok !== sound._irSwapToken || !sound.ctx || !sound.reverbConvolver || !sound.reverbWetGain) return;
+                    const tNow = sound.ctx.currentTime;
+                    if (sound.ctx.state === 'running' && tNow < swapAt - 0.005 && retries < 10) {
+                        retries += 1;
+                        sound._irSwapTimer = setTimeout(finishSwap, Math.max(1, Math.ceil((swapAt - tNow) * 1000)));
+                        return;
+                    }
+                    applyIrSwap(tNow);
+                };
+                sound._irSwapTimer = setTimeout(finishSwap, 40);
+            }
         }
         if (frame.realm === 'ryod' || (root && root.__activeRyodBlueprint)) {
             const bp = root && root.__activeRyodBlueprint;
@@ -315,6 +334,7 @@
         const dest = sound.sfxGain || sound.masterGain || ctx.destination;
         if (!dest) return;
         if (!sound._proxLoops) {
+            const created = [];
             try {
                 const len = Math.floor(ctx.sampleRate * 1.6);
                 const nBuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -327,9 +347,11 @@
                     flt.type = 'bandpass'; flt.frequency.value = filterFreq; flt.Q.value = q;
                     const gain = ctx.createGain();
                     gain.gain.value = 0.0;
+                    const item = { src, flt, gain };
+                    created.push(item);
                     src.connect(flt); flt.connect(gain); gain.connect(dest);
                     src.start();
-                    return { src, flt, gain };
+                    return item;
                 };
                 const wL = mkLoop(680, 1.4);
                 const lL = mkLoop(2200, 1.2);
@@ -338,6 +360,12 @@
                     lavaSrc: lL.src, lavaFlt: lL.flt, lavaGain: lL.gain
                 };
             } catch (_) {
+                for (const item of created) {
+                    try { item.src.stop(); } catch (_) {}
+                    try { item.src.disconnect(); } catch (_) {}
+                    try { item.flt.disconnect(); } catch (_) {}
+                    try { item.gain.disconnect(); } catch (_) {}
+                }
                 sound._proxLoops = null;
                 return;
             }

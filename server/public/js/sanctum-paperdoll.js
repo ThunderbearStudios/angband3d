@@ -288,12 +288,23 @@
         }).then((resolvedUrl) => new Promise((resolve) => {
             loader.load(resolvedUrl, (gltf) => {
                 const sc = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
-                if (!sc) { resolve(null); return; }
+                if (!sc) {
+                    _glbPromiseCache.delete(url);
+                    resolve(null);
+                    return;
+                }
                 const entry = { scene: sc, animations: Array.isArray(gltf.animations) ? gltf.animations : [] };
                 _glbSceneCache.set(url, entry);
+                _glbPromiseCache.delete(url);
                 resolve(entry);
-            }, undefined, () => resolve(null));
-        })).catch(() => null);
+            }, undefined, () => {
+                _glbPromiseCache.delete(url);
+                resolve(null);
+            });
+        })).catch(() => {
+            _glbPromiseCache.delete(url);
+            return null;
+        });
         _glbPromiseCache.set(url, p);
         return p;
     }
@@ -801,12 +812,21 @@
             _rimLight.intensity = 1.35;
         }
 
-        const vx = Math.max(0, Math.round(rect.left - cRect.left));
-        const vw = Math.min(Math.round(cRect.width - vx), Math.round(rect.width));
-        const vh = Math.round(rect.height);
-        const vyTop = rect.top - cRect.top;
-        const vy = Math.max(0, Math.round(cRect.height - vyTop - vh));
-        if (vw < 16 || vh < 16) return false;
+        const canvasW = Math.round(cRect.width);
+        const canvasH = Math.round(cRect.height);
+        const sx = Math.round(rect.left - cRect.left);
+        const sw = Math.round(rect.width);
+        const sh = Math.round(rect.height);
+        const sy = Math.round(cRect.height - (rect.top - cRect.top) - rect.height);
+        const x0 = Math.max(0, Math.min(canvasW, sx));
+        const x1 = Math.max(x0, Math.min(canvasW, sx + sw));
+        const y0 = Math.max(0, Math.min(canvasH, sy));
+        const y1 = Math.max(y0, Math.min(canvasH, sy + sh));
+        const vx = x0;
+        const vy = y0;
+        const vw = x1 - x0;
+        const vh = y1 - y0;
+        if (vw <= 0 || vh <= 0 || vw < 16 || vh < 16) return false;
 
         const aspect = vw / vh;
         _studioCamera.aspect = aspect;

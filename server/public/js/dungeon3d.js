@@ -578,16 +578,11 @@ class Dungeon3D {
                 if (window.Dungeon3DFoliage && typeof window.Dungeon3DFoliage.clearFoliage === 'function') {
                     window.Dungeon3DFoliage.clearFoliage(this);
                 }
-                if (window.Dungeon3DTown && typeof window.Dungeon3DTown.disposeTownArchitecture === 'function') {
-                    window.Dungeon3DTown.disposeTownArchitecture(this);
-                }
-                if (window.Dungeon3DOutdoorProps && typeof window.Dungeon3DOutdoorProps.update === 'function') {
-                    window.Dungeon3DOutdoorProps.update(this, null, 0, 0, false, 1);
-                }
+                if (window.Dungeon3DTown && typeof window.Dungeon3DTown.disposeTownArchitecture === 'function') window.Dungeon3DTown.disposeTownArchitecture(this);
+                if (window.Dungeon3DOutdoorProps && typeof window.Dungeon3DOutdoorProps.update === 'function') window.Dungeon3DOutdoorProps.update(this, null, 0, 0, false, 1);
             }
-            if (this._gpuInitialized && typeof this.purgeAllSceneEntities === 'function') {
-                this.purgeAllSceneEntities();
-            }
+            if (this._gpuInitialized && typeof this.purgeAllSceneEntities === 'function') this.purgeAllSceneEntities();
+            if (typeof window !== 'undefined' && window.Dungeon3DLights && typeof window.Dungeon3DLights.pruneHookedMaterials === 'function') window.Dungeon3DLights.pruneHookedMaterials(this, false);
             if (typeof document !== 'undefined') {
                 const flankEl = document.getElementById('flank-threat-overlay');
                 if (flankEl) flankEl.innerHTML = '';
@@ -660,18 +655,11 @@ class Dungeon3D {
             }
             this._floatingTextTexCache.clear();
         }
-        if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.dispose === 'function') {
-            window.Dungeon3DV2Pipeline.dispose(this);
-        }
-        if (window.Dungeon3DDecals && typeof window.Dungeon3DDecals.dispose === 'function') {
-            window.Dungeon3DDecals.dispose(this);
-        }
-        if (window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.dispose === 'function') {
-            window.Dungeon3DAtmosphere.dispose(this);
-        }
-        if (window.Dungeon3DMechanisms && typeof window.Dungeon3DMechanisms.dispose === 'function') {
-            window.Dungeon3DMechanisms.dispose(this);
-        }
+        if (window.Dungeon3DV2Pipeline && typeof window.Dungeon3DV2Pipeline.dispose === 'function') window.Dungeon3DV2Pipeline.dispose(this);
+        if (window.Dungeon3DLights && typeof window.Dungeon3DLights.pruneHookedMaterials === 'function') window.Dungeon3DLights.pruneHookedMaterials(this, true);
+        if (window.Dungeon3DDecals && typeof window.Dungeon3DDecals.dispose === 'function') window.Dungeon3DDecals.dispose(this);
+        if (window.Dungeon3DAtmosphere && typeof window.Dungeon3DAtmosphere.dispose === 'function') window.Dungeon3DAtmosphere.dispose(this);
+        if (window.Dungeon3DMechanisms && typeof window.Dungeon3DMechanisms.dispose === 'function') window.Dungeon3DMechanisms.dispose(this);
         if (window.Dungeon3DRealmKits && typeof window.Dungeon3DRealmKits.dispose === 'function') {
             window.Dungeon3DRealmKits.dispose(this);
         }
@@ -13322,27 +13310,7 @@ class Dungeon3D {
             if (typeof window !== 'undefined' && window.Dungeon3DAtmosphere && window.Dungeon3DAtmosphere.setPlayerDeathVignette) window.Dungeon3DAtmosphere.setPlayerDeathVignette(false);
         }
         // Floating combat texts (damage numbers, crits, misses drifting upward)
-        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
-            const ft = this.floatingTexts[i];
-            ft.elapsed += delta;
-            const tNorm = Math.min(1, ft.elapsed / Math.max(0.01, ft.duration));
-            const easeOut = 1 - Math.pow(1 - tNorm, 2);
-            ft.sprite.position.y = ft.basePos.y + easeOut * 0.95;
-            if (ft.baseScaleX && ft.sprite.scale) {
-                const pop = tNorm < 0.16 ? (1.32 - (tNorm / 0.16) * 0.32) : 1.0;
-                ft.sprite.scale.set(ft.baseScaleX * pop, ft.baseScaleY * pop, 1);
-            }
-            const alpha = Math.max(0, 1.0 - tNorm * tNorm);
-            ft.material.opacity = alpha;
-            if (ft.elapsed >= ft.duration) {
-                this.scene.remove(ft.sprite);
-                ft.material.dispose();
-                if (ft.material.map && !ft.material.map._cachedFloatingTex) {
-                    ft.material.map.dispose();
-                }
-                this.floatingTexts.splice(i, 1);
-            }
-        }
+        this._updateFloatingTexts(delta);
 
         // Persistent pooled VFX flash PointLight decay (zero shader recompilation stalls)
         if (this.vfxFlashLight && this._vfxFlashState && this._vfxFlashState.active) {
@@ -14474,6 +14442,28 @@ class Dungeon3D {
         }
     }
 
+    _updateFloatingTexts(delta) {
+        if (!Array.isArray(this.floatingTexts) || this.floatingTexts.length === 0) return;
+        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+            const ft = this.floatingTexts[i];
+            ft.elapsed += delta;
+            const tNorm = Math.min(1, ft.elapsed / Math.max(0.01, ft.duration));
+            ft.sprite.position.y = ft.basePos.y + (1 - Math.pow(1 - tNorm, 2)) * 0.95;
+            if (ft.baseScaleX && ft.sprite.scale) {
+                const pScale = ft.punchScale || (ft.isCrit ? 1.38 : 1.0);
+                const pDur = ft.punchDuration || 0.16;
+                const pop = (pScale > 1.0 && ft.elapsed < pDur) ? (pScale - (1 - Math.pow(1 - Math.max(0, ft.elapsed / pDur), 3)) * (pScale - 1.0)) : 1.0;
+                ft.sprite.scale.set(ft.baseScaleX * pop, ft.baseScaleY * pop, 1);
+            }
+            ft.material.opacity = Math.max(0, 1.0 - tNorm * tNorm);
+            if (ft.elapsed >= ft.duration) {
+                if (this.scene) this.scene.remove(ft.sprite);
+                ft.material.dispose();
+                if (ft.material.map && !ft.material.map._cachedFloatingTex) ft.material.map.dispose();
+                this.floatingTexts.splice(i, 1);
+            }
+        }
+    }
 }
 
 window.Dungeon3D = Dungeon3D;

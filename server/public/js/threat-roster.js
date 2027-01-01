@@ -17,6 +17,9 @@
     let _lastDockSig = '';
     let _observersAttached = false;
     let _dockRaf = 0;
+    let _chronObserver = null;
+    let _resizeObserver = null;
+    let _resizeHandler = null;
 
     function isEnabled() {
         const flags = root && root.YASD_FLAGS;
@@ -132,7 +135,10 @@
             const mm = minimapRect ? minimapRect.bottom : 0;
             const cp = charPanelRect ? charPanelRect.bottom : 0;
             const bn = bannerRect ? bannerRect.bottom : 0;
-            const top = Math.max(156, Math.ceil(Math.max(mm, cp, bn)) + 8);
+            const maxDomBottom = Math.max(mm, cp, bn);
+            const domTop = maxDomBottom > 0 ? Math.ceil(maxDomBottom) + 8 : 0;
+            const topFromDom = domTop > 156;
+            const top = topFromDom ? domTop : 156;
             const right = 12;
             const left = Math.max(12, vw - right - width);
             return {
@@ -145,6 +151,8 @@
                 bottom: top + height,
                 width,
                 height,
+                topFromDom,
+                rightFromDom: false,
                 maxWidth: 'min(210px, calc(100vw - 24px))'
             };
         }
@@ -153,12 +161,15 @@
         const height = Number(o.rosterHeight) > 0 ? Number(o.rosterHeight) : 200;
         let top = 56;
         let right = 12;
+        let topFromDom = false;
+        let rightFromDom = false;
         let mode = 'desktop-default';
 
         if (chronicleRect && chronicleRect.right > vw * 0.5) {
             const fitsUnder = chronicleRect.bottom + 10 + height <= vh - 76;
             if (fitsUnder) {
                 top = Math.ceil(chronicleRect.bottom + 10);
+                topFromDom = true;
                 right = 12;
                 mode = 'desktop-under-chronicle';
             } else {
@@ -172,12 +183,18 @@
                     if (hitsCompass || hitsMinimap) {
                         const clearCompass = Math.ceil((compassRect ? compassRect.bottom : 80) + 10);
                         const clearMinimap = (hitsMinimap && minimapRect) ? Math.ceil(minimapRect.bottom + 12) : 0;
-                        top = Math.max(top, clearCompass, clearMinimap);
+                        const cleared = Math.max(clearCompass, clearMinimap);
+                        if (cleared > top) {
+                            top = cleared;
+                            topFromDom = true;
+                        }
                     }
                     right = shiftedRight;
+                    rightFromDom = true;
                     mode = 'desktop-left-of-chronicle';
                 } else {
                     top = Math.ceil(chronicleRect.bottom + 10);
+                    topFromDom = true;
                     right = 12;
                     mode = 'desktop-under-chronicle';
                 }
@@ -187,14 +204,22 @@
         if (compassRect) {
             const curRect = makeRect(vw - right - width, top, width, height);
             if (rectsOverlap(curRect, compassRect)) {
-                top = Math.max(top, Math.ceil(compassRect.bottom + 10));
+                const cleared = Math.ceil(compassRect.bottom + 10);
+                if (cleared > top) {
+                    top = cleared;
+                    topFromDom = true;
+                }
             }
         }
 
         if (minimapRect) {
             const curRect = makeRect(vw - right - width, top, width, height);
             if (rectsOverlap(curRect, minimapRect)) {
-                top = Math.max(top, Math.ceil(minimapRect.bottom + 12));
+                const cleared = Math.ceil(minimapRect.bottom + 12);
+                if (cleared > top) {
+                    top = cleared;
+                    topFromDom = true;
+                }
             }
         }
 
@@ -202,6 +227,7 @@
             const curRect = makeRect(vw - right - width, top, width, height);
             if (rectsOverlap(curRect, chronicleRect)) {
                 top = Math.ceil(chronicleRect.bottom + 10);
+                topFromDom = true;
                 mode = 'desktop-under-chronicle';
             }
         }
@@ -217,6 +243,8 @@
             bottom: top + height,
             width,
             height,
+            topFromDom,
+            rightFromDom,
             maxWidth: 'min(240px, 44vw)'
         };
     }
@@ -226,11 +254,17 @@
         const el = document.getElementById('yasd-threat-roster');
         if (!el) return null;
         const rect = computeDockRect(forceOpts);
-        const dockSig = `${rect.mode}|${rect.top}|${rect.right}|${rect.maxWidth}`;
+        const dockSig = `${rect.mode}|${rect.top}|${rect.right}|${rect.topFromDom ? 1 : 0}|${rect.rightFromDom ? 1 : 0}|${rect.maxWidth}`;
         if (dockSig === _lastDockSig) return rect;
         _lastDockSig = dockSig;
-        el.style.top = `${rect.top}px`;
-        el.style.right = `${rect.right}px`;
+        const topPx = Math.round(rect.top);
+        const rightPx = Math.round(rect.right);
+        el.style.top = rect.topFromDom
+            ? `max(${topPx}px, var(--safe-top, 0px))`
+            : `calc(${topPx}px + var(--safe-top, 0px))`;
+        el.style.right = rect.rightFromDom
+            ? `max(${rightPx}px, var(--safe-right, 0px))`
+            : `calc(${rightPx}px + var(--safe-right, 0px))`;
         el.style.left = 'auto';
         el.style.maxWidth = rect.maxWidth;
         el.dataset.dockMode = rect.mode;
@@ -250,10 +284,32 @@
         });
     }
 
+    function detachDockObservers() {
+        if (_dockRaf && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+            window.cancelAnimationFrame(_dockRaf);
+        }
+        _dockRaf = 0;
+        if (_resizeHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+            window.removeEventListener('resize', _resizeHandler);
+        }
+        _resizeHandler = null;
+        if (_chronObserver && typeof _chronObserver.disconnect === 'function') {
+            _chronObserver.disconnect();
+        }
+        _chronObserver = null;
+        if (_resizeObserver && typeof _resizeObserver.disconnect === 'function') {
+            _resizeObserver.disconnect();
+        }
+        _resizeObserver = null;
+        _observersAttached = false;
+    }
+
     function attachDockObservers() {
         if (_observersAttached || typeof window === 'undefined' || typeof document === 'undefined') return;
+        detachDockObservers();
         _observersAttached = true;
-        window.addEventListener('resize', scheduleDockSync, { passive: true });
+        _resizeHandler = scheduleDockSync;
+        window.addEventListener('resize', _resizeHandler, { passive: true });
         const watchedIds = ['chronicle-window', 'minimap-container', 'char-panel', 'top-message-banner', 'compass-tape'];
         const watchedNodes = [];
         for (let i = 0; i < watchedIds.length; i++) {
@@ -263,28 +319,32 @@
         const compassNode = typeof document.querySelector === 'function' ? document.querySelector('.yasd-compass-tape') : null;
         if (compassNode && watchedNodes.indexOf(compassNode) === -1) watchedNodes.push(compassNode);
         if (typeof MutationObserver === 'function') {
-            const mo = new MutationObserver(scheduleDockSync);
+            _chronObserver = new MutationObserver(scheduleDockSync);
             for (let i = 0; i < watchedNodes.length; i++) {
-                mo.observe(watchedNodes[i], { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+                _chronObserver.observe(watchedNodes[i], { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
             }
         }
         if (typeof ResizeObserver === 'function') {
-            const ro = new ResizeObserver(scheduleDockSync);
+            _resizeObserver = new ResizeObserver(scheduleDockSync);
             for (let i = 0; i < watchedNodes.length; i++) {
-                ro.observe(watchedNodes[i]);
+                _resizeObserver.observe(watchedNodes[i]);
             }
         }
     }
 
     function ensureEl() {
-        if (typeof document === 'undefined' || !document.body) return null;
+        if (typeof document === 'undefined') return null;
+        const mountParent = (typeof document.getElementById === 'function' && document.getElementById('app-container')) || document.body;
+        if (!mountParent) return null;
         let el = document.getElementById('yasd-threat-roster');
         if (!el) {
             el = document.createElement('div');
             el.id = 'yasd-threat-roster';
             el.className = 'w6-threat-roster';
             el.setAttribute('aria-label', 'Visible Threats');
-            document.body.appendChild(el);
+            mountParent.appendChild(el);
+        } else if (el.parentNode !== mountParent) {
+            mountParent.appendChild(el);
         }
         attachDockObservers();
         return el;
@@ -371,5 +431,15 @@
         return items;
     }
 
-    return { isEnabled, collectThreats, sync, computeDockRect, syncDockPosition };
+    function dispose() {
+        detachDockObservers();
+        _lastSig = '';
+        _lastDockSig = '';
+        if (typeof document !== 'undefined') {
+            const el = document.getElementById('yasd-threat-roster');
+            if (el && el.parentNode) el.parentNode.removeChild(el);
+        }
+    }
+
+    return { isEnabled, collectThreats, sync, computeDockRect, syncDockPosition, dispose };
 });

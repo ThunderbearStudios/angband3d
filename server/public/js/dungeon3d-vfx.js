@@ -264,12 +264,14 @@
             );
             const initPunch = isCrit ? 1.38 : 1.0;
 
+            if (!this.scene) return;
             const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true });
             const sprite = new THREE.Sprite(mat);
             sprite.scale.set(1.4 * scale * initPunch, 0.35 * scale * initPunch, 1.0);
             sprite.position.copy(stackedPos);
 
             this.scene.add(sprite);
+            if (!Array.isArray(this.floatingTexts)) this.floatingTexts = [];
             if (this.floatingTexts.length >= 32) {
                 const oldFt = this.floatingTexts.shift();
                 if (oldFt && oldFt.sprite && this.scene) this.scene.remove(oldFt.sprite);
@@ -283,8 +285,8 @@
                 baseScaleX: 1.4 * scale,
                 baseScaleY: 0.35 * scale,
                 isCrit: isCrit,
+                punchScale: initPunch,
                 punchDuration: 0.16,
-                _punchDone: false,
                 material: mat
             });
         };
@@ -2265,22 +2267,6 @@
         };
 
         Dungeon3DProto.updateActiveVfx = function updateActiveVfx(delta) {
-            if (Array.isArray(this.floatingTexts) && this.floatingTexts.length > 0) {
-                for (let fi = 0; fi < this.floatingTexts.length; fi++) {
-                    const ft = this.floatingTexts[fi];
-                    if (!ft || !ft.isCrit || !ft.baseScaleX || !ft.sprite || !ft.sprite.scale) continue;
-                    const punchDur = ft.punchDuration || 0.16;
-                    if (ft.elapsed < punchDur) {
-                        const u = Math.min(1.0, Math.max(0.0, ft.elapsed / punchDur));
-                        const easeOut = 1.0 - Math.pow(1.0 - u, 3);
-                        const punch = 1.38 - 0.38 * easeOut;
-                        ft.sprite.scale.set(ft.baseScaleX * punch, ft.baseScaleY * punch, 1.0);
-                    } else if (!ft._punchDone) {
-                        ft._punchDone = true;
-                        ft.sprite.scale.set(ft.baseScaleX, ft.baseScaleY, 1.0);
-                    }
-                }
-            }
             if (!this.activeProjectiles || this.activeProjectiles.length === 0) return;
             const nowSec = (typeof performance !== 'undefined' && performance.now) ? (performance.now() * 0.001) : 0;
             for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {

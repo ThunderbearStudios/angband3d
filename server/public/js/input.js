@@ -984,7 +984,7 @@ class InputController {
             localStorage.setItem('angband3d_dpad_run', this.dpadRunMode ? '1' : '0');
         } catch (_) {}
         this.updateRunToggleUI();
-        const msg = this.dpadRunMode ? '🏃 Run Mode ON (Tap D-Pad to Sprint)' : '🚶 Walk Mode ON (Normal movement)';
+        const msg = this.dpadRunMode ? 'Run Mode ON (Tap D-Pad to Sprint)' : 'Walk Mode ON (Normal movement)';
         const hud = (this.app && this.app.hud) || (window.__app && window.__app.hud);
         if (hud && typeof hud.showToast === 'function') hud.showToast(msg);
         else if (window.__app && typeof window.__app.showRealmToast === 'function') window.__app.showRealmToast(msg);
@@ -997,7 +997,7 @@ class InputController {
         if (dpadBtn) {
             dpadBtn.classList.toggle('is-running', active);
             dpadBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-            dpadBtn.textContent = active ? '🏃 RUN' : '🚶 WALK';
+            dpadBtn.textContent = active ? 'RUN' : 'WALK';
             dpadBtn.title = active ? 'Run Mode Active (Sprinting enabled). Tap or Alt+R for Walk.' : 'Walk Mode Active (Normal movement). Tap or Alt+R for Run.';
         }
         const actionBtn = document.getElementById('btn-run-toggle');
@@ -1005,7 +1005,7 @@ class InputController {
             actionBtn.classList.toggle('is-running', active);
             actionBtn.classList.toggle('action-suggested', active);
             actionBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-            actionBtn.innerHTML = active ? '🏃 Run <kbd>Alt+R</kbd>' : '🚶 Walk <kbd>Alt+R</kbd>';
+            actionBtn.innerHTML = active ? 'Run <kbd>Alt+R</kbd>' : 'Walk <kbd>Alt+R</kbd>';
             actionBtn.title = active ? 'Run Mode: ON (Sprinting enabled). Click or Alt+R to switch to Walk.' : 'Run Mode: OFF (Normal pace). Click or Alt+R to switch to Run.';
         }
     }
@@ -1022,15 +1022,10 @@ class InputController {
             // 1. Text inputs & selects -> browser default (WCAG 2.1.4)
             if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
                 if (e.key === 'Escape' || isBareBacktick) {
-                    if ((e.target.id === 'command-palette-input' || e.target.id === 'cmd-search-input') && window.__app && typeof window.__app.hideCommandPalette === 'function') {
-                        e.preventDefault();
-                        window.__app.hideCommandPalette();
-                        return;
-                    }
+                    if ((e.target.id === 'command-palette-input' || e.target.id === 'cmd-search-input') && window.__app && typeof window.__app.hideCommandPalette === 'function') { e.preventDefault(); window.__app.hideCommandPalette(); return; }
+                    if (e.key === 'Escape' && e.target.tagName !== 'SELECT' && e.target.closest && e.target.closest('#guide-modal, #help-modal') && e.target.value) { e.preventDefault(); e.target.value = ''; e.target.dispatchEvent(new Event('input', { bubbles: true })); return; }
                     e.target.blur();
-                    if (window.chronicleManager && typeof window.chronicleManager.preemptForGameplay === 'function') {
-                        window.chronicleManager.preemptForGameplay('escape');
-                    }
+                    if (window.chronicleManager && typeof window.chronicleManager.preemptForGameplay === 'function') window.chronicleManager.preemptForGameplay('escape');
                     return;
                 }
                 if (e.target.id === 'chronicle-query-input') {
@@ -1167,23 +1162,16 @@ class InputController {
             if ((window.__app && window.__app.isGuideOpen && window.__app.isGuideOpen()) || isHelpOpen) {
                 const inField = e.target && e.target.closest && e.target.closest('input, select, textarea');
                 if (inField) {
-                    if (e.key === 'Escape') {
-                        e.preventDefault();
-                        if (inField.value) { inField.value = ''; inField.dispatchEvent(new Event('input', { bubbles: true })); }
-                        else inField.blur();
-                    }
+                    if (e.key === 'Escape') { e.preventDefault(); if (inField.value) { inField.value = ''; inField.dispatchEvent(new Event('input', { bubbles: true })); } else inField.blur(); }
                     return;
                 }
-                if (e.key === 'Escape' || isBareBacktick || e.key === 'Enter') {
-                    e.preventDefault();
-                    if (this.audio) this.audio.playMenuNav();
-                    if (isHelpOpen) helpModal.classList.add('hidden');
-                    if (window.__app && window.__app.hideGuide) window.__app.hideGuide();
-                    return;
-                }
+                if (e.key === 'Enter' && e.target && e.target.closest && e.target.closest('a, button, summary, [role="button"], [role="tab"]')) return;
+                if (e.key === 'Escape' || isBareBacktick || e.key === 'Enter') { e.preventDefault(); if (this.audio) this.audio.playMenuNav(); if (isHelpOpen) helpModal.classList.add('hidden'); if (window.__app && window.__app.hideGuide) window.__app.hideGuide(); return; }
                 if (e.key >= '1' && e.key <= '8') { e.preventDefault(); window.__app.switchGuideTab(parseInt(e.key, 10) - 1); return; }
                 if (e.key === 'Tab' || e.key === 'ArrowRight') { e.preventDefault(); window.__app.cycleGuideTab(1); return; }
                 if (e.key === 'ArrowLeft') { e.preventDefault(); window.__app.cycleGuideTab(-1); return; }
+                if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); const gb = document.getElementById('guide-body'); if (gb) gb.scrollTop += (e.key === 'ArrowUp' ? -40 : e.key === 'ArrowDown' ? 40 : e.key === 'PageUp' ? -200 : 200); }
+                return;
             }
             // 3. Active CommandDispatcher plan or minimap auto-nav -> cancel on manual keydown (ignore bare modifier presses)
             if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) {
@@ -1305,21 +1293,30 @@ class InputController {
         }
     }
 
+    _dismissQuickVolumePopover() {
+        const qvPop = document.getElementById('quick-volume-popover');
+        if (!qvPop) return false;
+        let isOpen = !qvPop.classList.contains('hidden');
+        if (!isOpen && typeof qvPop.matches === 'function') { try { isOpen = qvPop.matches(':popover-open'); } catch (_) {} }
+        if (!isOpen) return false;
+        if (window.__app && typeof window.__app.hideQuickVolumePopover === 'function') { window.__app.hideQuickVolumePopover(); return true; }
+        try { if (typeof qvPop.hidePopover === 'function' && (!qvPop.matches || qvPop.matches(':popover-open'))) qvPop.hidePopover(); } catch (_) {}
+        qvPop.classList.add('hidden'); qvPop.classList.remove('is-open', ':popover-open');
+        for (const id of ['btn-sound-config', 'btn-global-audio-config', 'btn-term-audio-config', 'btn-menu-audio-settings', 'btn-sanctum-audio-config', 'btn-top-music']) {
+            const btn = document.getElementById(id);
+            if (btn) { btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false'); }
+        }
+        return true;
+    }
+
     _handleAppStateModalKey(e, appState) {
         const app = window.__app;
         if (!app) return false;
         const isCancelKey = Boolean(e.key === 'Escape' || (e.key === '`' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey));
 
         // # ROOT-CAUSE: Dismiss #quick-volume-popover first on Escape, support [9] ryod in #realm-selector-modal, support 2D arrow navigation in #pause-modal, and support Tab [7] in #guide-modal.
-        const qvPop = document.getElementById('quick-volume-popover');
-        if (isCancelKey && qvPop && !qvPop.classList.contains('hidden')) {
+        if (isCancelKey && this._dismissQuickVolumePopover()) {
             e.preventDefault();
-            qvPop.classList.add('hidden');
-            const cfgBtn = document.getElementById('btn-sound-config');
-            if (cfgBtn) {
-                cfgBtn.classList.remove('active');
-                cfgBtn.setAttribute('aria-expanded', 'false');
-            }
             return true;
         }
 
@@ -1430,23 +1427,15 @@ class InputController {
         if (appState === 'guide') {
             const inField = e.target && e.target.closest && e.target.closest('input, select, textarea');
             if (inField) {
-                if (e.key === 'Escape') {
-                    e.preventDefault();
-                    if (inField.value) { inField.value = ''; inField.dispatchEvent(new Event('input', { bubbles: true })); }
-                    else inField.blur();
-                }
+                if (e.key === 'Escape') { e.preventDefault(); if (inField.value) { inField.value = ''; inField.dispatchEvent(new Event('input', { bubbles: true })); } else inField.blur(); }
                 return true;
             }
+            if (e.key === 'Enter' && e.target && e.target.closest && e.target.closest('a, button, summary, [role="button"], [role="tab"]')) return true;
             if (isCancelKey || e.key === 'Enter') { e.preventDefault(); app.hideGuide?.(); return true; }
             if (['1', '2', '3', '4', '5', '6', '7', '8'].includes(e.key)) { e.preventDefault(); app.switchGuideTab?.(parseInt(e.key, 10) - 1); return true; }
             if (e.key === 'Tab' || e.key === 'ArrowRight') { e.preventDefault(); app.cycleGuideTab?.(1); return true; }
             if (e.key === 'ArrowLeft') { e.preventDefault(); app.cycleGuideTab?.(-1); return true; }
-            if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', ' '].includes(e.key)) {
-                e.preventDefault();
-                const gb = document.getElementById('guide-body');
-                if (gb) gb.scrollTop += (e.key === 'ArrowUp' ? -40 : e.key === 'ArrowDown' ? 40 : e.key === 'PageUp' ? -200 : 200);
-                return true;
-            }
+            if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); const gb = document.getElementById('guide-body'); if (gb) gb.scrollTop += (e.key === 'ArrowUp' ? -40 : e.key === 'ArrowDown' ? 40 : e.key === 'PageUp' ? -200 : 200); return true; }
             return true;
         }
 
@@ -1481,13 +1470,7 @@ class InputController {
             if (window.chronicleManager) window.chronicleManager._sketchModalDismissedByUser = true;
             return;
         }
-        const qvPopover = document.getElementById('quick-volume-popover');
-        if (qvPopover && !qvPopover.classList.contains('hidden')) {
-            qvPopover.classList.add('hidden');
-            const cfgBtn = document.getElementById('btn-sound-config');
-            if (cfgBtn) { cfgBtn.classList.remove('active'); cfgBtn.setAttribute('aria-expanded', 'false'); }
-            return;
-        }
+        if (this._dismissQuickVolumePopover()) return;
         const rad = (this.app && this.app.radialMenu) || window.radialMenu;
         if (rad && rad.isOpen && typeof rad.close === 'function') { rad.close(); return; }
         const cmdModal = document.getElementById('command-palette-modal');

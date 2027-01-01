@@ -268,8 +268,14 @@ class SoundEngine {
         }
     }
 
+    _clearStandbyMeta() {
+        if (this._standbyMetaDeck && this._standbyMetaHandler) { try { this._standbyMetaDeck.removeEventListener('loadedmetadata', this._standbyMetaHandler); } catch (_) {} }
+        this._standbyMetaDeck = null; this._standbyMetaHandler = null;
+    }
+
     _abortCrossfade(commitStandby = false) {
         if (this._bgmCrossfadeTimer) { clearInterval(this._bgmCrossfadeTimer); this._bgmCrossfadeTimer = null; }
+        this._clearStandbyMeta();
         this._themeCrossfading = false;
         if (!commitStandby && this._standbyThemeDeck) { try { this._standbyThemeDeck.pause(); this._standbyThemeDeck.volume = 0; } catch (_) {} }
     }
@@ -591,56 +597,43 @@ class SoundEngine {
                 standby.src = wantSrc;
                 const resumeAt = dir ? dir.consumeSavedPlayhead(entry.id) : 0;
                 try { standby.currentTime = resumeAt > 0 ? resumeAt : 0; } catch (_) { standby.currentTime = 0; }
+                this._clearStandbyMeta();
                 if (resumeAt > 0) {
-                    standby.addEventListener('loadedmetadata', () => {
-                        try { if (resumeAt < (standby.duration || 0) - 2) standby.currentTime = resumeAt; } catch (_) {}
-                    }, { once: true });
+                    const metaHandler = () => { if (this._standbyMetaHandler === metaHandler) this._clearStandbyMeta(); try { if (resumeAt < (standby.duration || 0) - 2) standby.currentTime = resumeAt; } catch (_) {} };
+                    this._standbyMetaDeck = standby; this._standbyMetaHandler = metaHandler;
+                    standby.addEventListener('loadedmetadata', metaHandler, { once: true });
                 }
                 standby.volume = 0;
                 standby.loop = Boolean(loop && !this.musicShuffle && !String(this.musicMode || '').startsWith('playlist:') && this.musicMode !== 'shuffle');
                 standby.muted = false;
-                standby.onended = () => {
-                    if (this.musicShuffle || this.musicMode === 'shuffle' || String(this.musicMode || '').startsWith('playlist:') || this.musicMode === 'auto') {
-                        this.nextMusicTrack(true);
-                    }
-                };
+                standby.onended = () => { if (this.musicShuffle || this.musicMode === 'shuffle' || String(this.musicMode || '').startsWith('playlist:') || this.musicMode === 'auto') this.nextMusicTrack(true); };
+                let playRejected = false;
                 const playPromise = standby.play();
-                if (playPromise && typeof playPromise.catch === 'function') playPromise.catch(() => {});
+                if (playPromise && typeof playPromise.catch === 'function') playPromise.catch(() => { playRejected = true; });
 
                 const crossfadeDuration = 1.8;
                 const startCrossfadeTime = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
                 if (this._bgmCrossfadeTimer) clearInterval(this._bgmCrossfadeTimer);
 
                 this._bgmCrossfadeTimer = setInterval(() => {
-                    if (!this.enabled || !this.musicEnabled) {
-                        this._abortCrossfade(false);
-                        try { active.volume = 0; } catch (_) {}
-                        return;
-                    }
+                    if (!this.enabled || !this.musicEnabled) { this._abortCrossfade(false); try { active.volume = 0; } catch (_) {} return; }
                     const curTarget = this._getThemeTargetVolume();
                     const elapsed = (((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - startCrossfadeTime) * 0.001;
                     const progress = Math.max(0, Math.min(1.0, elapsed / crossfadeDuration));
                     const outGain = Math.cos(progress * Math.PI * 0.5);
                     const inGain = Math.sin(progress * Math.PI * 0.5);
 
-                    try {
-                        active.volume = Math.max(0, Math.min(1, curTarget * outGain));
-                        standby.volume = Math.max(0, Math.min(1, curTarget * inGain));
-                    } catch (_) {}
+                    try { active.volume = Math.max(0, Math.min(1, curTarget * outGain)); standby.volume = Math.max(0, Math.min(1, curTarget * inGain)); } catch (_) {}
 
                     if (progress >= 1.0) {
                         clearInterval(this._bgmCrossfadeTimer);
                         this._bgmCrossfadeTimer = null;
-                        try {
-                            active.pause();
-                            active.currentTime = 0;
-                            active.volume = 0;
-                            standby.volume = curTarget;
-                        } catch (_) {}
+                        this._clearStandbyMeta();
+                        try { active.pause(); active.currentTime = 0; active.volume = 0; standby.volume = curTarget; } catch (_) {}
                         this._activeThemeDeck = standby;
                         this._standbyThemeDeck = active;
                         this._themeCrossfading = false;
-                        this._themeActuallyPlaying = true;
+                        this._themeActuallyPlaying = Boolean(!playRejected && !standby.paused);
                     }
                 }, 50);
 
@@ -1042,7 +1035,7 @@ class SoundEngine {
         const n = parseFloat(val);
         this.reverbLevel = Number.isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 1.0;
         try { if (typeof window !== 'undefined' && window.localStorage) localStorage.setItem('angband_reverb_level', String(this.reverbLevel)); } catch (_) {}
-        if (this.reverbWetGain) this._rampParam(this.reverbWetGain.gain, Math.min(0.48, (this._acousticBaseWet || 0.22) * this.reverbLevel), 0.025);
+        if (this.reverbWetGain && !this._irSwapTimer) this._rampParam(this.reverbWetGain.gain, Math.min(0.48, (this._acousticBaseWet || 0.22) * this.reverbLevel), 0.025);
         return this.reverbLevel;
     }
 

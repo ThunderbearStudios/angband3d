@@ -81,18 +81,26 @@
         _filterNode = null;
         _gainNode = null;
         if (!oldSrc) return;
+        let cleaned = false;
+        let fallbackTimer = null;
         const cleanup = () => {
+            if (cleaned) return;
+            cleaned = true;
+            if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+            oldSrc.onended = null;
+            try { oldSrc.stop(); } catch (_) {}
             try { oldSrc.disconnect(); } catch (_) {}
             if (oldFilter) { try { oldFilter.disconnect(); } catch (_) {} }
             if (oldGain) { try { oldGain.disconnect(); } catch (_) {} }
         };
-        if (ctx && oldGain) {
+        if (ctx && oldGain && ctx.state === 'running') {
             try {
                 const now = ctx.currentTime;
                 holdParam(oldGain.gain, now);
                 oldGain.gain.linearRampToValueAtTime(0.0, now + 0.12);
                 oldSrc.onended = cleanup;
                 oldSrc.stop(now + 0.135);
+                fallbackTimer = setTimeout(cleanup, 220);
                 return;
             } catch (_) {}
         }

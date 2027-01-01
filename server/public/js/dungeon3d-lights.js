@@ -90,13 +90,19 @@
 
         const posArr = [];
         const colArr = [];
+        const topCands = new Array(MAX_LIGHTS);
         for (let i = 0; i < MAX_LIGHTS; i++) {
             posArr.push(new T.Vector4(0, 0, 0, 0));
             colArr.push(new T.Vector3(0, 0, 0));
+            topCands[i] = { x: 0, y: 0, z: 0, invR2: 0, r: 0, g: 0, b: 0, distSq: Infinity };
         }
         d3d._dynLightArrayState = {
             posArr,
             colArr,
+            topCands,
+            vfxExtrasPool: null,
+            fallbackPlayer: { x: 0, y: 0 },
+            syncMatCb: null,
             countUniform: { value: 0 },
             posUniform: { value: posArr },
             colUniform: { value: colArr }
@@ -133,12 +139,84 @@
         u.uYasdLightCol.value = st.colUniform.value;
     }
 
-    function syncFromScene(d3d, player, sconces, extras) {
+    function untrackHookedMaterial(d3d, mat) {
+        const col = d3d && d3d._dynLightHookedMaterials;
+        if (!col || !mat) return;
+        if (typeof col.delete === 'function') {
+            col.delete(mat);
+        } else if (Array.isArray(col)) {
+            const idx = col.indexOf(mat);
+            if (idx >= 0) col.splice(idx, 1);
+        }
+    }
+
+    function pruneHookedMaterials(d3d, clearAll = false) {
+        const col = d3d && d3d._dynLightHookedMaterials;
+        if (!col) return 0;
+        let removed = 0;
+        if (typeof col.delete === 'function') {
+            if (clearAll) {
+                removed = col.size;
+                col.clear();
+                return removed;
+            }
+            for (const m of col) {
+                if (!m || m._disposed === true || !m._yasdDynLightHooked) {
+                    col.delete(m);
+                    removed++;
+                }
+            }
+            return removed;
+        }
+        if (Array.isArray(col)) {
+            if (clearAll) {
+                removed = col.length;
+                col.length = 0;
+                return removed;
+            }
+            for (let i = col.length - 1; i >= 0; i--) {
+                const m = col[i];
+                if (!m || m._disposed === true || !m._yasdDynLightHooked) {
+                    col.splice(i, 1);
+                    removed++;
+                }
+            }
+        }
+        return removed;
+    }
+
+    function insertTopCand(topCands, tierCap, candCount, x, y, z, invR2, r, g, b, distSq) {
+        if (candCount >= tierCap && distSq >= topCands[tierCap - 1].distSq) return candCount;
+        let ins;
+        if (candCount < tierCap) {
+            ins = candCount;
+            candCount++;
+        } else {
+            ins = tierCap - 1;
+        }
+        const slot = topCands[ins];
+        while (ins > 0 && topCands[ins - 1].distSq > distSq) {
+            topCands[ins] = topCands[ins - 1];
+            ins--;
+        }
+        slot.x = x;
+        slot.y = y;
+        slot.z = z;
+        slot.invR2 = invR2;
+        slot.r = r;
+        slot.g = g;
+        slot.b = b;
+        slot.distSq = distSq;
+        topCands[ins] = slot;
+        return candCount;
+    }
+
+    function syncFromScene(d3d, player, sconces, extras, extrasCount) {
         if (!d3d || !isEnabled()) return 0;
         const st = ensureState(d3d);
         if (!st) return 0;
         if (Array.isArray(sconces)) d3d._lastSconcesRef = sconces;
-        else sconces = d3d._lastSconcesRef || [];
+        else sconces = d3d._lastSconcesRef || null;
 
         const cs = d3d.cellSize || 2.0;
         const hasCam = d3d.camera && d3d.camera.position && Number.isFinite(d3d.camera.position.x) && Number.isFinite(d3d.camera.position.z);
@@ -159,8 +237,15 @@
         } else {
             sconceRgb[0] = baseRgb[0]; sconceRgb[1] = baseRgb[1]; sconceRgb[2] = baseRgb[2];
         }
-        const cands = [];
+
+        const gpuTier = d3d.renderBudget && String(d3d.renderBudget.gpuTier || '').toLowerCase();
+        const tierCap = (gpuTier === 'integrated' || gpuTier === 'mobile-saver') ? 8 : MAX_LIGHTS;
+        const topCands = st.topCands;
+        let count = 0;
+
         if (Array.isArray(sconces)) {
+            const sr = sconceRgb[0], sg = sconceRgb[1], sb = sconceRgb[2];
+            const sconceInvR2 = 1.0 / 54.0;
             for (let i = 0; i < sconces.length; i++) {
                 const s = sconces[i];
                 if (!s) continue;
@@ -169,11 +254,14 @@
                 const lz = Number.isFinite(s.lightZ) ? s.lightZ : (Number.isFinite(s.mountZ) ? s.mountZ : s.z);
                 if (!Number.isFinite(lx) || !Number.isFinite(lz)) continue;
                 const distSq = (lx - refX) * (lx - refX) + (lz - refZ) * (lz - refZ);
-                cands.push({ x: lx, y: ly, z: lz, invR2: 1.0 / 54.0, r: sconceRgb[0], g: sconceRgb[1], b: sconceRgb[2], distSq });
+                count = insertTopCand(topCands, tierCap, count, lx, ly, lz, sconceInvR2, sr, sg, sb, distSq);
             }
         }
         if (Array.isArray(extras)) {
-            for (let i = 0; i < extras.length; i++) {
+            const exLen = (typeof extrasCount === 'number' && extrasCount >= 0)
+                ? Math.min(extrasCount, extras.length)
+                : extras.length;
+            for (let i = 0; i < exLen; i++) {
                 const e = extras[i];
                 if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.z)) continue;
                 const distSq = (e.x - refX) * (e.x - refX) + (e.z - refZ) * (e.z - refZ);
@@ -181,22 +269,15 @@
                 const er = Number.isFinite(e.r) ? e.r : 1.0;
                 const eg = Number.isFinite(e.g) ? e.g : 0.5;
                 const eb = Number.isFinite(e.b) ? e.b : 0.2;
-                cands.push({
-                    x: e.x, y: Number.isFinite(e.y) ? e.y : 1.1, z: e.z,
-                    invR2: 1.0 / Math.max(4.0, radius * radius),
-                    r: er, g: eg, b: eb,
-                    distSq
-                });
+                const ey = Number.isFinite(e.y) ? e.y : 1.1;
+                const invR2 = 1.0 / Math.max(4.0, radius * radius);
+                count = insertTopCand(topCands, tierCap, count, e.x, ey, e.z, invR2, er, eg, eb, distSq);
             }
         }
 
-        cands.sort((a, b) => a.distSq - b.distSq);
-        const gpuTier = d3d.renderBudget && String(d3d.renderBudget.gpuTier || '').toLowerCase();
-        const tierCap = (gpuTier === 'integrated' || gpuTier === 'mobile-saver') ? 8 : MAX_LIGHTS;
-        const count = Math.min(tierCap, cands.length);
         st.countUniform.value = count;
         for (let i = 0; i < count; i++) {
-            const c = cands[i];
+            const c = topCands[i];
             st.posArr[i].set(c.x, c.y, c.z, c.invR2);
             st.colArr[i].set(c.r, c.g, c.b);
         }
@@ -205,45 +286,100 @@
                 syncMaterialUniforms(d3d._ws81PbrMaterials[i], d3d);
             }
         }
-        if (Array.isArray(d3d._dynLightHookedMaterials)) {
-            for (let i = 0; i < d3d._dynLightHookedMaterials.length; i++) {
-                syncMaterialUniforms(d3d._dynLightHookedMaterials[i], d3d);
+        const hooked = d3d._dynLightHookedMaterials;
+        if (hooked) {
+            if (typeof hooked.forEach === 'function' && !Array.isArray(hooked)) {
+                const syncCb = st.syncMatCb || (st.syncMatCb = (mat) => {
+                    if (!mat || mat._disposed === true) {
+                        if (d3d._dynLightHookedMaterials && typeof d3d._dynLightHookedMaterials.delete === 'function') {
+                            d3d._dynLightHookedMaterials.delete(mat);
+                        }
+                        return;
+                    }
+                    syncMaterialUniforms(mat, d3d);
+                });
+                hooked.forEach(syncCb);
+            } else if (Array.isArray(hooked)) {
+                for (let i = hooked.length - 1; i >= 0; i--) {
+                    const mat = hooked[i];
+                    if (!mat || mat._disposed === true) {
+                        hooked.splice(i, 1);
+                    } else {
+                        syncMaterialUniforms(mat, d3d);
+                    }
+                }
             }
         }
         return count;
     }
 
     function updateDynamicVfxLights(d3d) {
-        if (!d3d || !d3d._dynLightArrayState) return 0;
+        const st = d3d && d3d._dynLightArrayState;
+        if (!st) return 0;
         const projs = d3d.activeProjectiles;
         const hasProjs = Array.isArray(projs) && projs.length > 0;
-        const sceneExtras = Array.isArray(d3d._sceneExtraLights) ? d3d._sceneExtraLights : [];
-        if (!hasProjs && sceneExtras.length === 0 && !d3d._hadVfxLightsLastFrame) return 0;
-        const refP = (d3d.lastFrame && d3d.lastFrame.player) || { x: d3d.playerGridX || 0, y: d3d.playerGridY || 0 };
-        const dynSig = `${refP.x},${refP.y},${sceneExtras.length},${d3d._lastSconcesRef ? d3d._lastSconcesRef.length : 0}`;
-        if (!hasProjs && !d3d._hadVfxLightsLastFrame && !d3d._sceneExtraLightsDirty && d3d._lastDynLightSig === dynSig) return 0;
-        d3d._lastDynLightSig = dynSig;
+        const sceneExtras = Array.isArray(d3d._sceneExtraLights) ? d3d._sceneExtraLights : null;
+        const sceneExtrasLen = sceneExtras ? sceneExtras.length : 0;
+        if (!hasProjs && sceneExtrasLen === 0 && !d3d._hadVfxLightsLastFrame) return 0;
+
+        let refP = d3d.lastFrame && d3d.lastFrame.player;
+        if (!refP) {
+            refP = st.fallbackPlayer || (st.fallbackPlayer = { x: 0, y: 0 });
+            refP.x = d3d.playerGridX || 0;
+            refP.y = d3d.playerGridY || 0;
+        }
+        const scLen = d3d._lastSconcesRef ? d3d._lastSconcesRef.length : 0;
+        if (!hasProjs && !d3d._hadVfxLightsLastFrame && !d3d._sceneExtraLightsDirty &&
+            d3d._lastDynX === refP.x && d3d._lastDynY === refP.y &&
+            d3d._lastDynExLen === sceneExtrasLen && d3d._lastDynScLen === scLen) {
+            return 0;
+        }
+        d3d._lastDynX = refP.x;
+        d3d._lastDynY = refP.y;
+        d3d._lastDynExLen = sceneExtrasLen;
+        d3d._lastDynScLen = scLen;
         d3d._sceneExtraLightsDirty = false;
-        const extras = sceneExtras.slice(0, 14);
+
+        let pool = st.vfxExtrasPool;
+        if (!pool) {
+            pool = new Array(20);
+            for (let i = 0; i < 20; i++) {
+                pool[i] = { x: 0, y: 0, z: 0, radius: 5.0, r: 1.0, g: 0.5, b: 0.2 };
+            }
+            st.vfxExtrasPool = pool;
+        }
+        let exCount = 0;
+        const copyCap = sceneExtrasLen < 14 ? sceneExtrasLen : 14;
+        for (let i = 0; i < copyCap; i++) {
+            const se = sceneExtras[i];
+            if (!se) continue;
+            const dst = pool[exCount++];
+            dst.x = se.x;
+            dst.y = se.y;
+            dst.z = se.z;
+            dst.radius = se.radius;
+            dst.r = se.r;
+            dst.g = se.g;
+            dst.b = se.b;
+        }
         if (hasProjs) {
-            for (let i = 0; i < projs.length && extras.length < 20; i++) {
+            for (let i = 0; i < projs.length && exCount < 20; i++) {
                 const pr = projs[i];
                 if (!pr || !pr.group || !pr.group.position) continue;
                 const c = pr.colorHex != null ? pr.colorHex : 0xff7722;
                 const boost = (pr.kind === 'detonation' || pr.kind === 'beam') ? 1.45 : 1.05;
-                extras.push({
-                    x: pr.group.position.x,
-                    y: pr.group.position.y,
-                    z: pr.group.position.z,
-                    radius: pr.kind === 'detonation' ? 7.2 : 5.4,
-                    r: (((c >> 16) & 255) / 255) * boost,
-                    g: (((c >> 8) & 255) / 255) * boost,
-                    b: ((c & 255) / 255) * boost
-                });
+                const dst = pool[exCount++];
+                dst.x = pr.group.position.x;
+                dst.y = pr.group.position.y;
+                dst.z = pr.group.position.z;
+                dst.radius = pr.kind === 'detonation' ? 7.2 : 5.4;
+                dst.r = (((c >> 16) & 255) / 255) * boost;
+                dst.g = (((c >> 8) & 255) / 255) * boost;
+                dst.b = ((c & 255) / 255) * boost;
             }
         }
         d3d._hadVfxLightsLastFrame = hasProjs;
-        return syncFromScene(d3d, refP, d3d._lastSconcesRef || [], extras);
+        return syncFromScene(d3d, refP, d3d._lastSconcesRef || null, pool, exCount);
     }
 
     function getFragHeaderGlsl() {
@@ -319,8 +455,19 @@
         const uniforms = createUniforms(d3d);
         if (!mat.userData) mat.userData = {};
         mat.userData.yasdDynLightUniforms = uniforms;
-        if (!Array.isArray(d3d._dynLightHookedMaterials)) d3d._dynLightHookedMaterials = [];
-        if (!d3d._dynLightHookedMaterials.includes(mat)) d3d._dynLightHookedMaterials.push(mat);
+        if (!d3d._dynLightHookedMaterials) d3d._dynLightHookedMaterials = new Set();
+        if (typeof d3d._dynLightHookedMaterials.add === 'function') {
+            d3d._dynLightHookedMaterials.add(mat);
+        } else if (Array.isArray(d3d._dynLightHookedMaterials) && !d3d._dynLightHookedMaterials.includes(mat)) {
+            d3d._dynLightHookedMaterials.push(mat);
+        }
+        if (typeof mat.addEventListener === 'function' && !mat._yasdDynLightDisposeBound) {
+            mat._yasdDynLightDisposeBound = true;
+            mat.addEventListener('dispose', () => {
+                mat._disposed = true;
+                untrackHookedMaterial(d3d, mat);
+            });
+        }
 
         const prevCacheKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey.bind(mat) : null;
         mat.customProgramCacheKey = () => (prevCacheKey ? `${prevCacheKey()}|${cacheTag}` : cacheTag);
@@ -391,6 +538,7 @@
         syncFromScene,
         updateDynamicVfxLights,
         applyDynamicLightsHook,
+        pruneHookedMaterials,
         getFragHeaderGlsl,
         getLightsAccumGlsl
     };

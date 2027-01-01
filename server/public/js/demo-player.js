@@ -86,6 +86,7 @@
             this._keydownHandler = null;
             this._hudIdleTimeout = null;
             this._isHoveringControls = false;
+            this._lastTimecodeText = null;
 
             this.manifest = {
                 title: 'Angband3D — Award-Winning 10-Act Gameplay Walkthrough',
@@ -293,9 +294,13 @@
                 let lastScrubSeekTime = 0;
 
                 const getPosFromEvent = (e) => {
+                    if (!e) return Math.max(0, Math.min(1, this.currentTime / (this.getSafeDuration() || 1)));
                     const rect = this.scrubberTrackEl.getBoundingClientRect();
-                    const clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : (e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : 0));
-                    return Math.max(0, Math.min(1, (clientX - rect.left) / (rect.width || 1)));
+                    const touch = (e.touches && e.touches.length > 0 && e.touches[0]) || (e.changedTouches && e.changedTouches.length > 0 && e.changedTouches[0]) || null;
+                    const clientX = typeof e.clientX === 'number' ? e.clientX : (touch && typeof touch.clientX === 'number' ? touch.clientX : null);
+                    if (clientX === null) return Math.max(0, Math.min(1, this.currentTime / (this.getSafeDuration() || 1)));
+                    const pos = (clientX - rect.left) / (rect.width || 1);
+                    return Number.isFinite(pos) ? Math.max(0, Math.min(1, pos)) : 0;
                 };
 
                 const updateScrubberVisuals = (pos) => {
@@ -304,7 +309,11 @@
                     if (this.scrubberProgressEl) this.scrubberProgressEl.style.width = `${pct}%`;
                     if (this.scrubberHandleEl) this.scrubberHandleEl.style.left = `${pct}%`;
                     if (this.timecodeEl) {
-                        this.timecodeEl.textContent = `${this.formatTime(pos * dur)} / ${this.formatTime(dur)}`;
+                        const nextText = `${this.formatTime(pos * dur)} / ${this.formatTime(dur)}`;
+                        if (this._lastTimecodeText !== nextText) {
+                            this._lastTimecodeText = nextText;
+                            this.timecodeEl.textContent = nextText;
+                        }
                     }
                 };
 
@@ -376,7 +385,7 @@
                         if (this.isScrubbing) performScrub(e, false);
                         this.updateTooltip(e);
                     });
-                    window.addEventListener('mouseup', () => {
+                    window.addEventListener('mouseup', (e) => {
                         if (this.isScrubbing) {
                             this.isScrubbing = false;
                             performScrub(e, true);
@@ -392,7 +401,7 @@
                             performScrub(e, false);
                         }
                     }, { passive: false });
-                    this.scrubberTrackEl.addEventListener('touchend', () => {
+                    this.scrubberTrackEl.addEventListener('touchend', (e) => {
                         if (this.isScrubbing) {
                             this.isScrubbing = false;
                             performScrub(e, true);
@@ -1087,7 +1096,11 @@
 
             // Timecode display
             if (this.timecodeEl) {
-                this.timecodeEl.textContent = `${this.formatTime(safeCurrent)} / ${this.formatTime(dur)}`;
+                const nextText = `${this.formatTime(safeCurrent)} / ${this.formatTime(dur)}`;
+                if (this._lastTimecodeText !== nextText) {
+                    this._lastTimecodeText = nextText;
+                    this.timecodeEl.textContent = nextText;
+                }
             }
 
             // Scrubber progress & buffer

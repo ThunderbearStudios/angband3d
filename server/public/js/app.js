@@ -34,7 +34,7 @@ function __initApp() {
             document.body.appendChild(toast);
         }
         // G-E rule: textContent used, never auto-reload mid-game
-        toast.textContent = '✨ New version available! Tap here to reload.';
+        toast.textContent = 'New version available! Tap here to reload.';
         toast.classList.add('show');
     }
 
@@ -89,24 +89,32 @@ function __initApp() {
     // shell out to the default system browser instead of navigating within the game container.
     function openExternalUrl(url) {
         if (!url) return;
+        let parsed;
+        try {
+            parsed = new URL(String(url), window.location.href);
+        } catch (_) {
+            return;
+        }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+        const safeUrl = parsed.href;
         try {
             // 1. Standalone WebView2 Desktop: post message to host process
             if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function') {
-                window.chrome.webview.postMessage({ type: 'openExternal', url: url });
+                window.chrome.webview.postMessage({ type: 'openExternal', url: safeUrl });
                 return;
             }
             // 2. Capacitor Android / iOS App: use InAppBrowser / Browser plugin
             if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
-                window.Capacitor.Plugins.Browser.open({ url: url });
+                window.Capacitor.Plugins.Browser.open({ url: safeUrl });
                 return;
             }
             // 3. Standard web / browser: window.open in new tab
-            const win = window.open(url, '_blank', 'noopener,noreferrer');
+            const win = window.open(safeUrl, '_blank', 'noopener,noreferrer');
             if (!win || win.closed || typeof win.closed === 'undefined') {
-                window.location.href = url;
+                window.location.href = safeUrl;
             }
         } catch (_) {
-            window.location.href = url;
+            window.location.href = safeUrl;
         }
     }
     window.openExternalUrl = openExternalUrl;
@@ -4828,7 +4836,7 @@ function __initApp() {
     // Audio Configuration Popover Drawer Lifecycle
     // # ROOT-CAUSE: Remove the 7500ms auto-close timer and the broken mouseleave -> showQuickVolumePopover() listener (which re-opened the popover on the same frame when clicking ✕ or ⚙), and decouple #btn-sound (instant Global Mute on HUD) from #btn-sound-config (deterministic open/close toggle for #quick-volume-popover underneath).
     let popoverDismissTimer = null;
-    const AUDIO_CFG_BTN_IDS = ['btn-sound-config', 'btn-global-audio-config', 'btn-term-audio-config', 'btn-menu-audio-settings'];
+    const AUDIO_CFG_BTN_IDS = ['btn-sound-config', 'btn-global-audio-config', 'btn-term-audio-config', 'btn-menu-audio-settings', 'btn-sanctum-audio-config', 'btn-top-music'];
     function setConfigBtnExpanded(isOpen) {
         AUDIO_CFG_BTN_IDS.forEach((id) => {
             const cfgBtn = document.getElementById(id);
@@ -4873,10 +4881,13 @@ function __initApp() {
     function hideQuickVolumePopover() {
         const pop = document.getElementById('quick-volume-popover');
         if (pop) {
-            if (typeof pop.hidePopover === 'function' && pop.matches(':popover-open')) {
-                try { pop.hidePopover(); } catch (_) {}
-            }
+            try {
+                if (typeof pop.hidePopover === 'function' && (!pop.matches || pop.matches(':popover-open'))) {
+                    pop.hidePopover();
+                }
+            } catch (_) {}
             pop.classList.add('hidden');
+            pop.classList.remove('is-open', ':popover-open');
         }
         clearTimeout(popoverDismissTimer);
         setConfigBtnExpanded(false);
@@ -4916,7 +4927,7 @@ function __initApp() {
         const el = document.getElementById(cfgId);
         if (el) {
             el.setAttribute('aria-expanded', 'false');
-            if (!_hasNativeCmd || !el.hasAttribute('commandfor')) {
+            if (cfgId !== 'btn-top-music' && (!_hasNativeCmd || !el.hasAttribute('commandfor'))) {
                 bindFastTap(el, (e) => {
                     if (e && e.stopPropagation) e.stopPropagation();
                     toggleQuickVolumePopover(el);
@@ -5049,11 +5060,12 @@ function __initApp() {
                     audio._ensureThemePlayback();
                 }
                 const pop = document.getElementById('quick-volume-popover');
-                if (pop && !pop.classList.contains('hidden')) {
+                const isOpen = pop && ((typeof pop.matches === 'function' && pop.matches(':popover-open')) || !pop.classList.contains('hidden'));
+                if (isOpen) {
                     hideQuickVolumePopover();
                 } else {
                     syncAudioUI();
-                    showQuickVolumePopover();
+                    showQuickVolumePopover(btnTopMusic);
                 }
             }
         });
@@ -5068,8 +5080,8 @@ function __initApp() {
         });
         quickVolPop.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
         document.addEventListener('pointerdown', (e) => {
-            if (quickVolPop.classList.contains('hidden')) return;
-            if (e.target && e.target.closest('#quick-volume-popover, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings, #btn-top-music')) return;
+            if ((!quickVolPop.matches || !quickVolPop.matches(':popover-open')) && quickVolPop.classList.contains('hidden')) return;
+            if (e.target && e.target.closest('#quick-volume-popover, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings, #btn-sanctum-audio-config, #btn-top-music')) return;
             hideQuickVolumePopover();
         });
     }
@@ -5181,17 +5193,17 @@ function __initApp() {
 
     // # ROOT-CAUSE: Include #btn-global-audio-config and #btn-term-audio-config in outside-click dismissal exclusion and wire #btn-load-close-x, #btn-pause-close-x, and backdrop click-outside on #load-modal and #pause-modal.
     window.addEventListener('click', (e) => {
-        if (!e.target.closest('#sound-control-group, #quick-volume-popover, #btn-sound, #btn-top-music, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings')) {
+        if (!e.target.closest('#sound-control-group, #quick-volume-popover, #btn-sound, #btn-top-music, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings, #btn-sanctum-audio-config')) {
             hideQuickVolumePopover();
         }
     });
     window.addEventListener('touchstart', (e) => {
-        if (!e.target.closest('#sound-control-group, #quick-volume-popover, #btn-sound, #btn-top-music, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings')) {
+        if (!e.target.closest('#sound-control-group, #quick-volume-popover, #btn-sound, #btn-top-music, #btn-sound-config, #btn-global-audio-config, #btn-term-audio-config, #btn-menu-audio-settings, #btn-sanctum-audio-config')) {
             hideQuickVolumePopover();
         }
     }, { passive: true });
     window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && quickVolPop && !quickVolPop.classList.contains('hidden')) {
+        if (e.key === 'Escape' && quickVolPop && ((typeof quickVolPop.matches === 'function' && quickVolPop.matches(':popover-open')) || !quickVolPop.classList.contains('hidden'))) {
             hideQuickVolumePopover();
         }
     });
@@ -6096,6 +6108,7 @@ function __initApp() {
         activatePauseMenuItem,
         showGuide,
         hideGuide,
+        hideQuickVolumePopover,
         switchGuideTab,
         cycleGuideTab,
         isGuideOpen: () => appState === 'guide' || (guideModal && !guideModal.classList.contains('hidden')),
