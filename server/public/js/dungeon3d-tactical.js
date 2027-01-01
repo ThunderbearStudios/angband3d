@@ -2567,7 +2567,7 @@
                     '    antiTileTone *= mix(1.0, 0.72 + 0.14 * yasdNoiseDetail, baseGrime);',
                     '#endif',
                     'diffuseColor.rgb *= antiTileTone * yasdPomShadow;',
-                    FowTex ? FowTex.getColorApplyGlsl() : ''
+                    FowTex ? FowTex.getColorApplyGlsl() : 'vec3 yasdFowTint = vec3(1.0);'
                 ].join('\n');
 
                 shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', colorAndGeoFrag);
@@ -2636,7 +2636,7 @@
                     '            roughnessFactor = mix(clamp(baseRough * 0.68, 0.26, 0.64), 0.08, seamMask);',
                     '        }',
                     '        float borderM = smoothstep(0.0, 0.055, min(min(vFaceUv.x, 1.0 - vFaceUv.x), min(vFaceUv.y, 1.0 - vFaceUv.y)));',
-                    '        diffuseColor.rgb = veinAlbedo * mix(0.62, 1.0, borderM) * yasdInstShade * antiTileTone * yasdPomShadow;',
+                    '        diffuseColor.rgb = veinAlbedo * mix(0.62, 1.0, borderM) * yasdInstShade * antiTileTone * yasdPomShadow * yasdFowTint;',
                     '        yasdSavedSeam = seamMask;',
                     '    }',
                     '#else',

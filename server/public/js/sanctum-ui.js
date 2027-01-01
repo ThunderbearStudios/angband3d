@@ -1600,7 +1600,11 @@
         if (e.key === 'Escape') {
             e.preventDefault();
             const qvp = typeof document !== 'undefined' ? document.getElementById('quick-volume-popover') : null;
-            const qvpOpen = Boolean(qvp && ((typeof qvp.matches === 'function' && qvp.matches(':popover-open')) || !qvp.classList.contains('hidden')));
+            let qvpPopoverOpen = false;
+            if (qvp && typeof qvp.matches === 'function') {
+                try { qvpPopoverOpen = Boolean(qvp.matches(':popover-open')); } catch (_) { qvpPopoverOpen = false; }
+            }
+            const qvpOpen = Boolean(qvp && (qvpPopoverOpen || !qvp.classList.contains('hidden')));
             if (qvpOpen) {
                 if (root && root.__app && typeof root.__app.hideQuickVolumePopover === 'function') {
                     root.__app.hideQuickVolumePopover();

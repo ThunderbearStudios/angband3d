@@ -724,7 +724,7 @@ class InputController {
         if (btnStairEl && standingStair) {
             const isUp = currentFeat === 5 || curTileGlyph === '<';
             btnStairEl.dataset.key = isUp ? '<' : '>';
-            btnStairEl.textContent = isUp ? '⬆ Ascend [<]' : '⬇ Descend [>]';
+            btnStairEl.textContent = isUp ? '▲ Ascend [<]' : '▼ Descend [>]';
         }
 
         const rules = {
@@ -769,7 +769,7 @@ class InputController {
                 btn.classList.toggle('is-suggested', Boolean(cfg.suggest));
                 if (cfg.suggest && cfg.reason) {
                     if (!btn.dataset.baseTitle) btn.dataset.baseTitle = btn.title || '';
-                    btn.title = `${btn.dataset.baseTitle} — ⭐ ${cfg.reason}`;
+                    btn.title = `${btn.dataset.baseTitle} — ${cfg.reason}`;
                 } else if (btn.dataset.baseTitle) {
                     btn.title = btn.dataset.baseTitle;
                 }
@@ -788,10 +788,10 @@ class InputController {
         let ctxAlt = null;
         if (standingAltar && (curRealm === 'nethack' || curRealm === 'dcss' || curRealm === 'ryod')) {
             ctxPrimary = curRealm === 'nethack'
-                ? { icon: '🙏', label: 'Pray', key: '#pray', keyLabel: '#pray', title: 'Pray at this altar (#pray)' }
-                : { icon: '🙏', label: 'Pray', key: 'p', keyLabel: 'p', title: 'Pray at this altar (p)' };
+                ? { svgId: 'ico-torii', icon: '', label: 'Pray', key: '#pray', keyLabel: '#pray', title: 'Pray at this altar (#pray)' }
+                : { svgId: 'ico-torii', icon: '', label: 'Pray', key: 'p', keyLabel: 'p', title: 'Pray at this altar (p)' };
             if (curRealm === 'nethack') {
-                ctxAlt = { icon: '🕯️', label: 'Offer', key: '#offer', keyLabel: '#offer', title: 'Offer a corpse or item at this altar (#offer)' };
+                ctxAlt = { svgId: 'ico-lantern', icon: '', label: 'Offer', key: '#offer', keyLabel: '#offer', title: 'Offer a corpse or item at this altar (#offer)' };
             }
         } else if (standingFountain && (curRealm === 'nethack' || curRealm === 'dcss' || curRealm === 'ryod' || curRealm === 'brogue')) {
             ctxPrimary = { svgId: 'ico-flask', icon: '', label: 'Drink', key: 'q', keyLabel: 'q', title: 'Drink from this fountain (q)' };

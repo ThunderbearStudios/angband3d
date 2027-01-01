@@ -169,11 +169,13 @@
     function getColorApplyGlsl() {
         return [
             'float yasdFowRaw = 1.0;',
+            'vec3 yasdFowTint = vec3(1.0);',
             'if (uFowEnabled > 0.5) {',
             '    float fVis = yasdSampleFowVis();',
             '    yasdFowRaw = fVis;',
             '    float fCool = 1.0 - clamp((fVis - 0.38) / 0.62, 0.0, 1.0);',
-            '    diffuseColor.rgb *= vec3(fVis * (1.0 - fCool * 0.10), fVis * (1.0 - fCool * 0.04), fVis * (1.0 + fCool * 0.12));',
+            '    yasdFowTint = vec3(fVis * (1.0 - fCool * 0.10), fVis * (1.0 - fCool * 0.04), fVis * (1.0 + fCool * 0.12));',
+            '    diffuseColor.rgb *= yasdFowTint;',
             '}'
         ].join('\n');
     }

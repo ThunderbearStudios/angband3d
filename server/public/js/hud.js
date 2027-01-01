@@ -1974,7 +1974,7 @@ class WebHUD {
                 pRace = txTerm(pRace);
                 pClass = txTerm(pClass);
             }
-            const godSuffix = player.god && player.god !== 'No God' ? ` • ⛩ ${player.god}` : '';
+            const godSuffix = player.god && player.god !== 'No God' ? ` • ${player.god}` : '';
             const levPrefix = hasCharLevels ? `${progSchema.levelLabel === 'XL' ? 'XL ' : 'Lv.'}${pLev} ` : '';
             const subMetaStr = `${levPrefix}${pRace}${pClass ? ` ${pClass}` : ''} • ${depthLabel}${godSuffix}`;
             const subMetaSig = `${lang}:${subMetaStr}`;
@@ -2129,7 +2129,7 @@ class WebHUD {
                 if (!hasLevels || charPanelVisible) this._setElVisible(this.footerLevel, false);
                 else {
                     this._setElVisible(this.footerLevel, true, 'inline');
-                    const lvTxt = (realm === 'hengband' && _fLang === 'jp') ? `⭐ レベル ${_fLv}` : (realm === 'hengband' && _fLang === 'bilingual' ? `⭐ Lvl (Lv) ${_fLv}` : (progSchema.levelLabel === 'XL' ? `⭐ XL ${_fLv}` : `⭐ Lvl ${_fLv}`));
+                    const lvTxt = (realm === 'hengband' && _fLang === 'jp') ? `レベル ${_fLv}` : (realm === 'hengband' && _fLang === 'bilingual' ? `Lvl (Lv) ${_fLv}` : (progSchema.levelLabel === 'XL' ? `XL ${_fLv}` : `Lvl ${_fLv}`));
                     _sf(this.footerLevel, lvTxt);
                 }
             }
@@ -2156,11 +2156,11 @@ class WebHUD {
                         const unspent = Number(player.new_exp !== undefined ? player.new_exp : (player.exp || 0));
                         const total = Number(player.exp_max !== undefined ? player.exp_max : unspent);
                         const xpLbl = progSchema.xpLabel || 'XP';
-                        _sf(this.footerExp, total > unspent ? `✨ ${xpLbl} ${unspent.toLocaleString()} (${total.toLocaleString()} total)` : `✨ ${xpLbl} ${unspent.toLocaleString()}`);
+                        _sf(this.footerExp, total > unspent ? `${xpLbl} ${unspent.toLocaleString()} (${total.toLocaleString()} total)` : `${xpLbl} ${unspent.toLocaleString()}`);
                     } else {
                         const expVal = (player.exp !== undefined) ? player.exp.toLocaleString() : '0';
                         const nextStr = (player.exp_next !== undefined && player.exp_next > 0) ? `/${player.exp_next.toLocaleString()}` : ((player.exp_next === 0 && Number(_fLv) >= 20) ? ' (MAX)' : '');
-                        _sf(this.footerExp, (realm === 'hengband' && _fLang === 'jp') ? `✨ 経験値 ${expVal}${nextStr}` : (realm === 'hengband' && _fLang === 'bilingual' ? `✨ EXP (経験値) ${expVal}${nextStr}` : `✨ ${progSchema.xpLabel || 'EXP'} ${expVal}${nextStr}`));
+                        _sf(this.footerExp, (realm === 'hengband' && _fLang === 'jp') ? `経験値 ${expVal}${nextStr}` : (realm === 'hengband' && _fLang === 'bilingual' ? `EXP (経験値) ${expVal}${nextStr}` : `${progSchema.xpLabel || 'EXP'} ${expVal}${nextStr}`));
                     }
                 }
             }

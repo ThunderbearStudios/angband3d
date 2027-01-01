@@ -1757,6 +1757,96 @@ async function wave6_sweep11_npc_idle_nameplates_and_kits() {
     assert.ok(farNp.scale.x > 0.68 * 1.6, `Distant 8.25m NPC nameplate must scale up > 1.6x for legibility, got ${(farNp.scale.x / 0.68).toFixed(2)}x`);
 }
 
+function sweep13_fow_vein_mobile_sanctum_and_emoji_audit() {
+    // 1. [YASD-W5-H1] GPU FoW must NOT be bypassed by KTX2 vein diffuseColor.rgb overwrite in <roughnessmap_fragment>
+    const MockThree = createMockThree();
+    const { exports: FowTex } = loadModuleInVm('js/dungeon3d-fow-tex.js', { THREE: MockThree });
+    const fowGlsl = FowTex.getColorApplyGlsl();
+    assert.ok(fowGlsl.includes('vec3 yasdFowTint = vec3(1.0);') && fowGlsl.includes('diffuseColor.rgb *= yasdFowTint;'),
+        'dungeon3d-fow-tex.js getColorApplyGlsl must persist vec3 yasdFowTint for downstream vein/surface passes');
+    const { exports: Tactical } = loadModuleInVm('js/dungeon3d-tactical.js', {
+        THREE: MockThree,
+        window: { Dungeon3DFowTex: FowTex }
+    });
+    const fakeVeinMat = { roughnessMap: { _isKtx2: true }, userData: {}, color: { setRGB() {} }, onBeforeCompile: null };
+    Tactical.applyWorldPbrShader({}, fakeVeinMat, 'vein', 0);
+    const shader = {
+        uniforms: {},
+        vertexShader: '#include <common>\n#include <begin_vertex>\n#include <project_vertex>',
+        fragmentShader: '#include <uv_pars_fragment>\n#include <logdepthbuf_fragment>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n#include <normal_fragment_maps>\n#include <emissivemap_fragment>\n#include <lights_fragment_end>\n#include <opaque_fragment>'
+    };
+    fakeVeinMat.onBeforeCompile(shader);
+    assert.ok(shader.fragmentShader.includes('diffuseColor.rgb = veinAlbedo * mix(0.62, 1.0, borderM) * yasdInstShade * antiTileTone * yasdPomShadow * yasdFowTint;'),
+        'KTX2 vein fragment shader must multiply veinAlbedo diffuseColor.rgb by yasdFowTint so unseen/remembered veins respect GPU FoW');
+
+    // 2. [YASD-W5-M1] Collapsed mobile portrait action bar capped <= 5 buttons (<= 2 rows = 103px, top <= 109px < 114px #touch-controls & 118px #ftue-coachmark-pill)
+    const slCss = readPublic('css/sightline-polish.css');
+    const mobBarMatch = slCss.match(/#app-container\s+#action-bar:not\(\.drawer-open\)\s+:is\(([^)]+)\)\s*\{/);
+    assert.ok(mobBarMatch, 'Must find collapsed mobile #action-bar :is(...) rule');
+    const mobBtns = mobBarMatch[1].split(',').map((s) => s.trim()).filter(Boolean);
+    assert.ok(mobBtns.length <= 5, `Collapsed mobile #action-bar must show <= 5 buttons (2 rows max, <=109px) to clear #touch-controls (114px) & #ftue-coachmark-pill (118px), got ${mobBtns.length}: ${mobBtns.join(', ')}`);
+
+    // 3. [YASD-W5-M2] Broad UI-DARK-01 emoji guard on input.js context pills/tooltips/stair buttons and hud.js subMeta/footer/chrome
+    const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+    const inputLines = readPublic('js/input.js').split(/\r?\n/);
+    for (let ln = 720; ln <= 815 && ln <= inputLines.length; ln++) {
+        const line = inputLines[ln - 1];
+        if (/^\s*\/\//.test(line)) continue;
+        assert.ok(!emojiRe.test(line), `input.js:${ln} must not contain raw emoji: ${line.trim()}`);
+    }
+    const hudLines = readPublic('js/hud.js').split(/\r?\n/);
+    for (const [s, e] of [[1500, 1605], [1970, 1985], [2120, 2165]]) {
+        for (let ln = s; ln <= e && ln <= hudLines.length; ln++) {
+            const line = hudLines[ln - 1];
+            if (/^\s*\/\//.test(line)) continue;
+            assert.ok(!emojiRe.test(line), `hud.js:${ln} must not contain raw emoji: ${line.trim()}`);
+        }
+    }
+
+    // 4. [YASD-W5-L1] sanctum-ui.js guards :popover-open matches() when older browsers throw SyntaxError
+    const mkEl = (tag) => {
+        const cls = new Set();
+        return {
+            tagName: String(tag || 'div').toUpperCase(),
+            style: {},
+            dataset: {},
+            children: [],
+            classList: { add: (...a) => a.forEach((c) => cls.add(c)), remove: (...a) => a.forEach((c) => cls.delete(c)), toggle: (c, f) => (f === undefined ? (cls.has(c) ? cls.delete(c) : cls.add(c)) : (f ? cls.add(c) : cls.delete(c))), contains: (c) => cls.has(c) },
+            setAttribute() {}, getAttribute: () => null, removeAttribute() {},
+            addEventListener() {}, removeEventListener() {},
+            appendChild(c) { this.children.push(c); return c; },
+            replaceChildren(...a) { this.children = a; },
+            querySelector: () => null, querySelectorAll: () => [],
+            focus() {}, blur() {}, close() {}, showModal() {}
+        };
+    };
+    const throwingQvp = mkEl('div');
+    throwingQvp.matches = () => { throw new SyntaxError("Failed to execute 'matches': ':popover-open' is not a valid selector."); };
+    let dismissCount = 0;
+    const mockDoc = {
+        activeElement: null,
+        body: mkEl('body'),
+        getElementById: (id) => (id === 'quick-volume-popover' ? throwingQvp : null),
+        createElement: (t) => mkEl(t),
+        createElementNS: (_n, t) => mkEl(t),
+        createTextNode: (t) => ({ textContent: String(t || '') }),
+        querySelector: () => null,
+        querySelectorAll: () => []
+    };
+    const { exports: Sanctum } = loadModuleInVm('js/sanctum-ui.js', {
+        document: mockDoc,
+        window: {
+            __app: { hideQuickVolumePopover: () => { dismissCount++; throwingQvp.classList.add('hidden'); } },
+            addEventListener() {}
+        }
+    });
+    Sanctum.show({ player: { name: 'Hero', hp: 10, maxHp: 10, inventory: [], equipment: [] } }, 'angband', null, 'gear', 'pack');
+    assert.doesNotThrow(() => Sanctum.handleKeyDown({ key: 'Escape', preventDefault() {} }),
+        'Sanctum Escape must catch SyntaxError from unsupported :popover-open selector');
+    assert.strictEqual(dismissCount, 1, 'Sanctum Escape must still fall back to !hidden check and dismiss popover');
+    assert.strictEqual(Sanctum.isOpen(), true, 'Sanctum must stay open on first Escape while popover was visible');
+}
+
 async function runAll() {
     console.log('=== YASD 3D v14.6 Visual & HUD Regression Suite ===');
     runNamedTest(fow_wall_floor_and_monster_rim);
@@ -1769,6 +1859,7 @@ async function runAll() {
     runNamedTest(wave4_r128_kit_norm_fow_x4000_toast_and_chronicle_polish);
     runNamedTest(wave5_veins_portal_sanctum_mobile_and_emoji_polish);
     await asyncRunNamedTest(wave6_sweep11_npc_idle_nameplates_and_kits);
+    runNamedTest(sweep13_fow_vein_mobile_sanctum_and_emoji_audit);
     console.log(`ALL ${passedTests}/${totalTests} v14.6 visual & HUD checks PASSED.`);
 }
 

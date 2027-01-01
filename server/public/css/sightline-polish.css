@@ -543,7 +543,7 @@ dialog.yasd-modal-dialog,
         display:none;
     }
 
-    #app-container #action-bar:not(.drawer-open) :is(#btn-hero-action, #btn-inventory, #btn-equipment, #btn-quaff, #btn-explore, #btn-rest, #btn-action-more) {
+    #app-container #action-bar:not(.drawer-open) :is(#btn-hero-action, #btn-inventory, #btn-equipment, #btn-explore, #btn-action-more) {
         display:inline-flex;
         align-items:center;
         justify-content:center;
