@@ -4525,10 +4525,10 @@ class ChronicleGrounder {
             // In Angband, history typically reads: "You are the eldest son of a small land owner. You have blue eyes, straight dark brown hair, and an average complexion."
             const match = hist.match(/You are (?:the )?([^.]+?)(?:\.|$)/i);
             if (match && match[1]) {
-                const lineage = match[1].trim();
+                const lineage = match[1].trim().replace(/[.,;:\s]+$/, '');
                 const physMatch = hist.match(/You have ([^.]+?)(?:\.|$)/i);
                 if (physMatch && physMatch[1]) {
-                    return `born ${lineage}, marked by ${physMatch[1].trim()}`;
+                    return `born ${lineage}, marked by ${physMatch[1].trim().replace(/[.,;:\s]+$/, '')}`;
                 }
                 return `born ${lineage}`;
             }
@@ -4882,8 +4882,9 @@ class ChronicleGrounder {
                     prose = `Welcome to Classic Rogue, ${name}. Watch your rations, guard your armor against Aquators, and descend twenty-six floors for the Amulet of Yendor.`;
                     insight = "Fight in 1-tile doorways, eat ('e') when hungry, and drop Scrolls of Scare Monster to stand on them!";
                 } else {
-                    const arrivalBackstory = this.formatBackstorySummary(player);
+                    const arrivalBackstory = String(this.formatBackstorySummary(player) || '').replace(/[.,;:\s]+$/, '');
                     const bClause = arrivalBackstory ? `, ${arrivalBackstory},` : '';
+                    const bClauseEnd = arrivalBackstory ? `, ${arrivalBackstory}` : '';
                     if (traditionKey === 'khazad') {
                         title = 'Arrival at the Frontier';
                         prose = `${name} of the Seven Houses${bClause} stands above the Iron Hell. Visit General Store '1' for torches and rations before delving into Angband.`;
@@ -4894,7 +4895,7 @@ class ChronicleGrounder {
                         insight = "Press '1' to enter the General Store. Purchase torches ('p') and rations before descending.";
                     } else {
                         title = 'Arrival at the Frontier';
-                        prose = `Welcome to the frontier of Angband, ${name}${bClause}. Visit General Store '1' for torches and rations before taking the iron stairs down ('>').`;
+                        prose = `Welcome to the frontier of Angband, ${name}${bClauseEnd}. Visit General Store '1' for torches and rations before taking the iron stairs down ('>').`;
                         insight = "Press '1' to enter the General Store. Purchase torches ('p') and rations before descending.";
                     }
                 }

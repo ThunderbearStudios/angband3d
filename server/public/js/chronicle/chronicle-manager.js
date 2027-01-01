@@ -2079,7 +2079,7 @@ class ChronicleManager {
             }
         }
         if (this.activeMythicVow && this.activeMythicVow.epithet && !isDeath) {
-            headerBadge += ` • 🕯️ ${this.escapeHtml(this.activeMythicVow.epithet)}`;
+            headerBadge += ` • Vow: ${this.escapeHtml(this.activeMythicVow.epithet)}`;
         }
         if (entry.isStoryPrompt) {
             headerBadge = `${headerBadge} • Tale`;
@@ -2144,7 +2144,7 @@ class ChronicleManager {
             `).join('');
             html += `
                 <div class="chronicle-crossroads-box">
-                    <div class="chronicle-crossroads-header">🕯️ ${this.escapeHtml(entry.crossroads.heading || 'Mythic Crossroads')}</div>
+                    <div class="chronicle-crossroads-header"><svg class="menu-svg" aria-hidden="true"><use href="#ico-lantern"/></svg> ${this.escapeHtml(entry.crossroads.heading || 'Mythic Crossroads')}</div>
                     <div class="chronicle-crossroads-prompt">${this.escapeHtml(entry.crossroads.prompt || '')}</div>
                     <div class="chronicle-vow-choices">${choicesHtml}</div>
                 </div>
@@ -2975,7 +2975,7 @@ class ChronicleManager {
             this.store.appendChapter(this.activeChronicle, beat);
         }
         this.renderStoryEntry(beat, true);
-        this.showHudToast(`🕯️ Sworn: ${beat.title || vowId}`);
+        this.showHudToast(`Sworn: ${beat.title || vowId}`);
 
         if (this.audio && !this._isAudioMuted()) {
             const narrProfile = this.grounder.resolveVoiceProfile(null, hero, 'vow', this.tradition, false, realmKey, langMode);
@@ -3889,7 +3889,7 @@ class ChronicleManager {
             situationalFocus = `Cinematic dark-fantasy battle illustration! Depict ${name} the ${race} ${heroClass} mid-clash against ${visibleMonsters.map(m => m.name).join(' and ')}${visibleAllies.length ? ` alongside loyal ${visibleAllies[0].name}` : ''}, capturing dramatic rim lighting, dynamic weapon arcs, and atmospheric subterranean scale.`;
         } else {
             sceneTone = depth === 0 ? 'humor' : 'humor_horror';
-            toneBadge = depth === 0 ? '🃏 Town Shenanigans' : '🕯️ Subterranean Delve';
+            toneBadge = depth === 0 ? 'Town Shenanigans' : 'Subterranean Delve';
             situationalFocus = depth === 0
                 ? `Wry dark-fantasy town vignette! Depict ${name} the ${race} ${heroClass} in ${locationLabel}, weighed down by an assortment of dungeon gear and clutching their gold purse tightly while eyeing eccentric townsfolk and lantern-lit timber storefronts.`
                 : `Atmospheric dark-fantasy dungeon exploration painting! Depict ${name} the ${race} ${heroClass} advancing cautiously through ${locationLabel} past ancient carved pillars${visibleItems.length ? ` toward ${visibleItems[0]} glinting in the torchlight` : ''}, as glowing eyes watch from the oppressive darkness.`;
@@ -4903,7 +4903,7 @@ class ChronicleManager {
             prose: primarySummary,
             quote: '',
             tactics: detailSummary,
-            chatBtnLabel: '💬 Chronicle',
+            chatBtnLabel: 'Chronicle',
             stateObj
         };
     }
@@ -5004,7 +5004,7 @@ class ChronicleManager {
             prose: primarySummary,
             quote: '',
             tactics: detailSummary,
-            chatBtnLabel: '💬 Chronicle'
+            chatBtnLabel: 'Chronicle'
         };
     }
 
@@ -5104,13 +5104,13 @@ class ChronicleManager {
                 if (this.inspectTactics && this.inspectTactics.classList) {
                     const expanded = this.inspectTactics.classList.toggle('is-expanded');
                     this.inspectTactics.classList.toggle('hidden', !expanded);
-                    detailBtn.textContent = expanded ? (isHengJp ? '▴ 閉じる' : '▴ Hide Info') : (isHengJp ? '🔍 詳細' : '🔍 More Info');
+                    detailBtn.textContent = expanded ? (isHengJp ? '▴ 閉じる' : '▴ Hide Info') : (isHengJp ? '▾ 詳細' : '▾ More Info');
                 }
             };
         }
 
         if (this.inspectChatBtn) {
-            this.inspectChatBtn.textContent = isHengJp ? '💬 年代記' : details.chatBtnLabel;
+            this.inspectChatBtn.innerHTML = `<svg class="menu-svg" aria-hidden="true"><use href="#ico-chat"/></svg> ${this.escapeHtml(isHengJp ? '年代記' : (details.chatBtnLabel || 'Chronicle'))}`;
             if (this.inspectChatBtn.style) {
                 this.inspectChatBtn.style.display = this.isStandalone ? 'none' : '';
             }
@@ -5131,7 +5131,7 @@ class ChronicleManager {
         // # ROOT-CAUSE: Wire #inspect-popover-voice-btn and #inspect-popover-vow-btn in the 3D Entity Inspect Popover and clamp popover coordinates above the bottom HUD bar.
         if (this.inspectVoiceBtn && this.inspectVoiceBtn.style) {
             this.inspectVoiceBtn.style.display = 'inline-flex';
-            if (isHengJp) this.inspectVoiceBtn.textContent = '🔊 朗読';
+            if (isHengJp) this.inspectVoiceBtn.innerHTML = '<svg class="menu-svg" aria-hidden="true"><use href="#ico-audio"/></svg> 朗読';
             this.inspectVoiceBtn.onclick = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -5348,16 +5348,16 @@ class ChronicleManager {
 
             const actionBtnsHtml = stateObj.isTame
                 ? `
-                    <button type="button" class="chronicle-enc-btn" data-enc-act="praise" title="Praise and encourage your faithful companion">🐾 Praise</button>
-                    <button type="button" class="chronicle-enc-btn" data-enc-act="instincts" title="Check companion instincts and BUC scent">🦴 Instincts</button>
-                    <button type="button" class="chronicle-enc-btn" data-enc-act="study" title="Request Lorekeeper companion care & lore">📜 Companion Lore</button>
-                    <button type="button" class="chronicle-enc-btn" data-enc-act="vow" title="Swear a Mythic Vow in the Living Chronicle">🕯️ Swear Vow</button>
+                    <button type="button" class="chronicle-enc-btn" data-enc-act="praise" title="Praise and encourage your faithful companion">Praise</button>
+                    <button type="button" class="chronicle-enc-btn" data-enc-act="instincts" title="Check companion instincts and BUC scent">Instincts</button>
+                    <button type="button" class="chronicle-enc-btn" data-enc-act="study" title="Request Lorekeeper companion care & lore"><svg class="menu-svg" aria-hidden="true"><use href="#ico-codex"/></svg> Companion Lore</button>
+                    <button type="button" class="chronicle-enc-btn" data-enc-act="vow" title="Swear a Mythic Vow in the Living Chronicle"><svg class="menu-svg" aria-hidden="true"><use href="#ico-lantern"/></svg> Swear Vow</button>
                 `
                 : `
-                    <button type="button" class="chronicle-enc-btn" data-enc-act="parley" title="${stateObj.canSpeak ? 'Parley or question creature in character' : 'Observe creature behavior and demeanor'}">${stateObj.canSpeak ? '🗣️ Parley' : '🔍 Observe'}</button>
-                    <button type="button" class="chronicle-enc-btn" data-enc-act="challenge" title="Issue a martial challenge">⚔️ Challenge</button>
-                    <button type="button" class="chronicle-enc-btn" data-enc-act="study" title="Request deep Lorekeeper tactical study">📜 Tactics</button>
-                    <button type="button" class="chronicle-enc-btn" data-enc-act="vow" title="Swear a Mythic Vow in the Living Chronicle">🕯️ Swear Vow</button>
+                    <button type="button" class="chronicle-enc-btn" data-enc-act="parley" title="${stateObj.canSpeak ? 'Parley or question creature in character' : 'Observe creature behavior and demeanor'}"><svg class="menu-svg" aria-hidden="true"><use href="${stateObj.canSpeak ? '#ico-chat' : '#ico-search'}"/></svg> ${stateObj.canSpeak ? 'Parley' : 'Observe'}</button>
+                    <button type="button" class="chronicle-enc-btn" data-enc-act="challenge" title="Issue a martial challenge"><svg class="menu-svg" aria-hidden="true"><use href="#ico-sword"/></svg> Challenge</button>
+                    <button type="button" class="chronicle-enc-btn" data-enc-act="study" title="Request deep Lorekeeper tactical study"><svg class="menu-svg" aria-hidden="true"><use href="#ico-codex"/></svg> Tactics</button>
+                    <button type="button" class="chronicle-enc-btn" data-enc-act="vow" title="Swear a Mythic Vow in the Living Chronicle"><svg class="menu-svg" aria-hidden="true"><use href="#ico-lantern"/></svg> Swear Vow</button>
                 `;
 
             card.innerHTML = `

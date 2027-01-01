@@ -152,15 +152,16 @@
             '}',
             'float yasdSampleFowVis() {',
             '    vec2 sampleXZ = vWorldPos.xz;',
+            '    float fowRes = yasdSampleFowAt(sampleXZ);',
             '    #ifdef YASD_IS_WALL',
             '        if (abs(vWorldNormal.y) < 0.8) {',
             '            vec2 hN = normalize(vWorldNormal).xz;',
             '            float visIn = yasdSampleFowAt(sampleXZ - hN * (uFowCellSize * 0.24));',
             '            float visOut = yasdSampleFowAt(sampleXZ + hN * (uFowCellSize * 0.42));',
-            '            return max(visIn, visOut * 0.82);',
+            '            fowRes = max(visIn, visOut * 0.82);',
             '        }',
             '    #endif',
-            '    return yasdSampleFowAt(sampleXZ);',
+            '    return fowRes;',
             '}'
         ].join('\n');
     }

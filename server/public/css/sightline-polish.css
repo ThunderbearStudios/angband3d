@@ -623,7 +623,7 @@ dialog.yasd-modal-dialog,
 
     body .realm-toast,
     .realm-toast {
-        top:calc(146px + var(--safe-top, 0px));
+        top:calc(176px + var(--safe-top, 0px));
         left:50%;
         right:auto;
         max-width:calc(100vw - 24px);

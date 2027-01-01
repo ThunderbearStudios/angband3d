@@ -82,6 +82,29 @@
         let normMat = null;
         if (typeof T.Matrix3 === 'function') normMat = new T.Matrix3();
 
+        const normScale = (attr) => {
+            if (!attr || !attr.normalized) return 1.0;
+            const arr = attr.isInterleavedBufferAttribute ? (attr.data && attr.data.array) : attr.array;
+            if (!arr) return 1.0;
+            if (arr instanceof Uint8Array || arr instanceof Uint8ClampedArray) return 1 / 255;
+            if (arr instanceof Int8Array) return 1 / 127;
+            if (arr instanceof Uint16Array) return 1 / 65535;
+            if (arr instanceof Int16Array) return 1 / 32767;
+            return 1.0;
+        };
+        const readAttrComp = (attr, idx, comp, scale) => {
+            let raw;
+            if (attr.isInterleavedBufferAttribute && attr.data && attr.data.array) {
+                raw = attr.data.array[idx * attr.data.stride + attr.offset + comp];
+            } else if (attr.array) {
+                raw = attr.array[idx * (attr.itemSize || 3) + comp];
+            } else {
+                raw = comp === 0 ? attr.getX(idx) : (comp === 1 ? attr.getY(idx) : attr.getZ(idx));
+                return raw;
+            }
+            return scale === 1.0 ? raw : Math.max(-1.0, raw * scale);
+        };
+
         let vOff = 0;
         for (let p = 0; p < parts.length; p++) {
             const { geo, tempNonIdx, matrix } = parts[p];
@@ -89,15 +112,19 @@
             const norm = geo.attributes.normal;
             const uv = geo.attributes.uv;
             const col = geo.attributes.color;
+            const posScale = normScale(pos);
+            const normScl = normScale(norm);
+            const uvScale = normScale(uv);
+            const colScale = normScale(col);
             const vc = pos.count;
             if (normMat && matrix && typeof normMat.getNormalMatrix === 'function') {
                 normMat.getNormalMatrix(matrix);
             }
 
             for (let i = 0; i < vc; i++) {
-                const vx = typeof pos.getX === 'function' ? pos.getX(i) : pos.array[i * 3];
-                const vy = typeof pos.getY === 'function' ? pos.getY(i) : pos.array[i * 3 + 1];
-                const vz = typeof pos.getZ === 'function' ? pos.getZ(i) : pos.array[i * 3 + 2];
+                const vx = readAttrComp(pos, i, 0, posScale);
+                const vy = readAttrComp(pos, i, 1, posScale);
+                const vz = readAttrComp(pos, i, 2, posScale);
                 tmpV.set(vx, vy, vz);
                 if (matrix && typeof tmpV.applyMatrix4 === 'function') tmpV.applyMatrix4(matrix);
                 const d3 = (vOff + i) * 3;
@@ -106,9 +133,9 @@
                 posArr[d3 + 2] = tmpV.z;
 
                 if (norm) {
-                    const nx = typeof norm.getX === 'function' ? norm.getX(i) : norm.array[i * 3];
-                    const ny = typeof norm.getY === 'function' ? norm.getY(i) : norm.array[i * 3 + 1];
-                    const nz = typeof norm.getZ === 'function' ? norm.getZ(i) : norm.array[i * 3 + 2];
+                    const nx = readAttrComp(norm, i, 0, normScl);
+                    const ny = readAttrComp(norm, i, 1, normScl);
+                    const nz = readAttrComp(norm, i, 2, normScl);
                     tmpN.set(nx, ny, nz);
                     if (normMat && typeof tmpN.applyMatrix3 === 'function') tmpN.applyMatrix3(normMat);
                     if (typeof tmpN.normalize === 'function') tmpN.normalize();
@@ -121,18 +148,17 @@
 
                 if (uv) {
                     const d2 = (vOff + i) * 2;
-                    uvArr[d2] = typeof uv.getX === 'function' ? uv.getX(i) : uv.array[i * 2];
-                    uvArr[d2 + 1] = typeof uv.getY === 'function' ? uv.getY(i) : uv.array[i * 2 + 1];
+                    uvArr[d2] = readAttrComp(uv, i, 0, uvScale);
+                    uvArr[d2 + 1] = readAttrComp(uv, i, 1, uvScale);
                 }
 
                 if (col) {
-                    const itemSz = col.itemSize || 3;
-                    const r = typeof col.getX === 'function' ? col.getX(i) : col.array[i * itemSz];
-                    const gVal = typeof col.getY === 'function' ? col.getY(i) : col.array[i * itemSz + 1];
-                    const b = typeof col.getZ === 'function' ? col.getZ(i) : col.array[i * itemSz + 2];
-                    colArr[d3] = Number.isFinite(r) ? r : 1.0;
-                    colArr[d3 + 1] = Number.isFinite(gVal) ? gVal : 1.0;
-                    colArr[d3 + 2] = Number.isFinite(b) ? b : 1.0;
+                    const r = readAttrComp(col, i, 0, colScale);
+                    const gVal = readAttrComp(col, i, 1, colScale);
+                    const b = readAttrComp(col, i, 2, colScale);
+                    colArr[d3] = Number.isFinite(r) ? Math.max(0, Math.min(1, r)) : 1.0;
+                    colArr[d3 + 1] = Number.isFinite(gVal) ? Math.max(0, Math.min(1, gVal)) : 1.0;
+                    colArr[d3 + 2] = Number.isFinite(b) ? Math.max(0, Math.min(1, b)) : 1.0;
                 }
             }
             vOff += vc;

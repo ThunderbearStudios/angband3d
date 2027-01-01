@@ -1276,6 +1276,106 @@ async function sweep3_and_m1_fow_paperdoll_vfx_css_tactical() {
     assert.strictEqual(countsTac.portal, 8, 'Two isolated explored tiles must emit 4 frontier portals each using hoisted _FRONTIER_PORTAL_DIRS');
 }
 
+function wave4_r128_kit_norm_fow_x4000_toast_and_chronicle_polish() {
+    const MockThree = createMockThree();
+    class BufferAttribute {
+        constructor(array, itemSize, normalized = false) {
+            this.array = array;
+            this.itemSize = itemSize;
+            this.normalized = Boolean(normalized);
+            this.count = Math.floor(array.length / itemSize);
+        }
+        // Emulate Three.js r128 unnormalized getX/Y/Z behavior (returns raw integer!)
+        getX(i) { return this.array[i * this.itemSize]; }
+        getY(i) { return this.array[i * this.itemSize + 1]; }
+        getZ(i) { return this.array[i * this.itemSize + 2]; }
+    }
+    class BufferGeometry {
+        constructor() { this.attributes = {}; }
+        setAttribute(k, v) { this.attributes[k] = v; }
+        computeBoundingBox() {}
+        computeBoundingSphere() {}
+    }
+    MockThree.BufferAttribute = BufferAttribute;
+    MockThree.BufferGeometry = BufferGeometry;
+    MockThree.Matrix3 = class { getNormalMatrix() { return this; } };
+    MockThree.Vector3.prototype.applyMatrix4 = function () { return this; };
+    MockThree.Vector3.prototype.applyMatrix3 = function () { return this; };
+    MockThree.Vector3.prototype.normalize = function () { return this; };
+
+    // 1. Dungeon3DRealmKits.extractMergedGeometry must normalize Uint16 & Uint8 COLOR_0 even under r128 unnormalized getX()
+    const { exports: RealmKits } = loadModuleInVm('js/dungeon3d-realm-kits.js', { THREE: MockThree });
+    const fakeMeshU16 = {
+        isMesh: true,
+        matrixWorld: {},
+        geometry: {
+            attributes: {
+                position: new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3, false),
+                normal: new BufferAttribute(new Int8Array([0, 0, 127, 0, 0, 127, 0, 0, 127]), 3, true),
+                uv: new BufferAttribute(new Uint16Array([0, 0, 65535, 0, 0, 65535]), 2, true),
+                color: new BufferAttribute(new Uint16Array([43253, 41942, 39321, 32768, 32768, 32768, 65535, 0, 16384]), 3, true)
+            }
+        }
+    };
+    const fakeMeshU8 = {
+        isMesh: true,
+        matrixWorld: {},
+        geometry: {
+            attributes: {
+                position: new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3, false),
+                color: new BufferAttribute(new Uint8Array([153, 128, 102, 255, 204, 51, 0, 255, 128]), 3, true)
+            }
+        }
+    };
+    const fakeRoot = {
+        updateMatrixWorld() {},
+        traverse(fn) { fn(fakeMeshU16); fn(fakeMeshU8); }
+    };
+    const merged = RealmKits.extractMergedGeometry(fakeRoot);
+    assert.ok(merged && merged.attributes && merged.attributes.color, 'extractMergedGeometry must return merged color BufferAttribute');
+    const cArr = merged.attributes.color.array;
+    for (let i = 0; i < cArr.length; i++) {
+        assert.ok(cArr[i] >= 0 && cArr[i] <= 1.0, `Normalized vertex color[${i}]=${cArr[i]} must stay in [0, 1] (no r128 white blowout)`);
+    }
+    assert.ok(Math.abs(cArr[0] - 43253 / 65535) < 0.002, `Uint16 normalized R expected ~0.66, got ${cArr[0]}`);
+    assert.ok(Math.abs(cArr[9] - 153 / 255) < 0.005, `Uint8 normalized R expected ~0.60, got ${cArr[9]}`);
+    assert.ok(Math.abs(merged.attributes.uv.array[2] - 1.0) < 0.002, 'Uint16 normalized UV must decode to 1.0');
+
+    // 2. Dungeon3DFowTex.getFragHeaderGlsl single-return yasdSampleFowVis (zero ANGLE HLSL X4000 warnings)
+    const { exports: FowTex } = loadModuleInVm('js/dungeon3d-fow-tex.js', { THREE: MockThree });
+    const fowGlsl = FowTex.getFragHeaderGlsl();
+    const fnMatch = fowGlsl.match(/float yasdSampleFowVis\(\)\s*\{([\s\S]*?)\n\}/);
+    assert.ok(fnMatch, 'Must find yasdSampleFowVis() in getFragHeaderGlsl()');
+    const retCount = (fnMatch[1].match(/\breturn\b/g) || []).length;
+    assert.strictEqual(retCount, 1, `yasdSampleFowVis() must have exactly 1 return statement to avoid HLSL X4000, got ${retCount}`);
+
+    // 3. Mobile .realm-toast clears Hero & Minimap cards (>= 172px)
+    const sightlineCss = readPublic('css/sightline-polish.css');
+    const mobToastMatch = sightlineCss.match(/body\s+\.realm-toast,\s*\.realm-toast\s*\{([^}]*)\}/);
+    assert.ok(mobToastMatch, 'Must find mobile .realm-toast rule in sightline-polish.css');
+    const topPxMatch = mobToastMatch[1].match(/top:\s*calc\((\d+)px/);
+    assert.ok(topPxMatch && Number(topPxMatch[1]) >= 172, `Mobile .realm-toast top must be >= 172px to clear Hero/Minimap, got ${mobToastMatch[1]}`);
+
+    // 4. ChronicleGrounder Book I arrival prose has zero ",." double punctuation
+    const { exports: ChronicleGrounder } = loadModuleInVm('js/chronicle/chronicle-grounder.js', {});
+    const summary = ChronicleGrounder.formatBackstorySummary({
+        history: 'You are the adopted child of a Serf. You have brown eyes, curly red hair, and a dark complexion.'
+    });
+    assert.ok(!/[.,]\s*$/.test(summary), `formatBackstorySummary must not end in punctuation: ${summary}`);
+    const beat = ChronicleGrounder.generateProceduralChapter(
+        { type: 'ONBOARDING_TOWN_ARRIVAL' },
+        { name: 'Calir', race: 'Half-Orc', class: 'Priest', realm: 'angband', depth: 0, history: 'You are the adopted child of a Serf. You have brown eyes, curly red hair, and a dark complexion.' },
+        'westmarch'
+    );
+    assert.ok(beat && beat.prose && beat.prose.includes('dark complexion. Visit'), `Expected clean punctuation in Book I prose: ${beat && beat.prose}`);
+    assert.ok(!beat.prose.includes(',.'), `Book I arrival prose must not contain ",.": ${beat && beat.prose}`);
+
+    // 5. ChronicleManager inspect popover & mythic vow labels contain zero UI-DARK-01 emojis
+    const cmSrc = readPublic('js/chronicle/chronicle-manager.js');
+    assert.ok(!/chatBtnLabel:\s*'[^']*[\u{1F300}-\u{1FAFF}]/u.test(cmSrc), 'chatBtnLabel must not contain emoji');
+    assert.ok(!/Sworn:|activeMythicVow\.epithet/.test('') && !cmSrc.includes('🕯️'), 'Mythic vow badges/toasts must not contain candle emoji');
+}
+
 async function runAll() {
     console.log('=== YASD 3D v14.6 Visual & HUD Regression Suite ===');
     runNamedTest(fow_wall_floor_and_monster_rim);
@@ -1285,6 +1385,7 @@ async function runAll() {
     runNamedTest(threat_roster_mount_safecss_and_dispose);
     runNamedTest(v2_pipeline_dispose_clears_scene_environment);
     await asyncRunNamedTest(sweep3_and_m1_fow_paperdoll_vfx_css_tactical);
+    runNamedTest(wave4_r128_kit_norm_fow_x4000_toast_and_chronicle_polish);
     console.log(`ALL ${passedTests}/${totalTests} v14.6 visual & HUD checks PASSED.`);
 }
 
