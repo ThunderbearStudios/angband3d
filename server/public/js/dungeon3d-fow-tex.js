@@ -87,7 +87,7 @@
             for (let x = 0; x < copyW; x++) {
                 const v = smoothVis[srcBase + x];
                 const rawB = v <= 0 ? 0 : (v >= 1 ? 255 : Math.round(v * 255));
-                const b = rawB >= 20 ? Math.max(62, rawB) : rawB;
+                const b = rawB >= 20 ? Math.max(88, rawB) : 0;
                 if (data[dstBase + x] !== b) {
                     data[dstBase + x] = b;
                     changed = true;
@@ -134,6 +134,7 @@
 
     function getFragHeaderGlsl() {
         return [
+            '#define YASD_HAS_FOW_RAW 1',
             'uniform sampler2D uFowTex;',
             'uniform vec2 uFowTexSize;',
             'uniform float uFowCellSize;',
@@ -141,7 +142,7 @@
             'float yasdSampleFowVis() {',
             '    vec2 sampleXZ = vWorldPos.xz;',
             '    #ifdef YASD_IS_WALL',
-            '        if (abs(vWorldNormal.y) < 0.8) sampleXZ -= normalize(vWorldNormal).xz * (uFowCellSize * 0.36);',
+            '        if (abs(vWorldNormal.y) < 0.8) sampleXZ -= normalize(vWorldNormal).xz * (uFowCellSize * 0.24);',
             '    #endif',
             '    vec2 fUv = (sampleXZ / max(0.1, uFowCellSize) + 0.5) / uFowTexSize;',
             '    if (fUv.x < 0.0 || fUv.x > 1.0 || fUv.y < 0.0 || fUv.y > 1.0) return 0.0;',
@@ -152,8 +153,10 @@
 
     function getColorApplyGlsl() {
         return [
+            'float yasdFowRaw = 1.0;',
             'if (uFowEnabled > 0.5) {',
             '    float fVis = yasdSampleFowVis();',
+            '    yasdFowRaw = fVis;',
             '    float fCool = 1.0 - clamp((fVis - 0.38) / 0.62, 0.0, 1.0);',
             '    diffuseColor.rgb *= vec3(fVis * (1.0 - fCool * 0.10), fVis * (1.0 - fCool * 0.04), fVis * (1.0 + fCool * 0.12));',
             '}'

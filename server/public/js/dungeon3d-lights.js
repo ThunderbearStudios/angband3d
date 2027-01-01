@@ -169,7 +169,7 @@
                 const lz = Number.isFinite(s.lightZ) ? s.lightZ : (Number.isFinite(s.mountZ) ? s.mountZ : s.z);
                 if (!Number.isFinite(lx) || !Number.isFinite(lz)) continue;
                 const distSq = (lx - refX) * (lx - refX) + (lz - refZ) * (lz - refZ);
-                cands.push({ x: lx, y: ly, z: lz, invR2: 1.0 / 34.0, r: sconceRgb[0], g: sconceRgb[1], b: sconceRgb[2], distSq });
+                cands.push({ x: lx, y: ly, z: lz, invR2: 1.0 / 54.0, r: sconceRgb[0], g: sconceRgb[1], b: sconceRgb[2], distSq });
             }
         }
         if (Array.isArray(extras)) {
@@ -261,17 +261,22 @@
     function getLightsAccumGlsl() {
         return [
             '#include <lights_fragment_end>',
+            'vec3 yasdViewDir = yasdDlSafeNorm(cameraPosition - vWorldPos, vec3(0.0, 0.0, 1.0));',
+            'float yasdFowBase = max(yasdInstShade.r, max(yasdInstShade.g, yasdInstShade.b));',
+            '#ifdef YASD_HAS_FOW_RAW',
+            '    yasdFowBase = min(yasdFowBase, yasdFowRaw);',
+            '#endif',
+            'float yasdLightFow = smoothstep(0.06, 0.34, yasdFowBase);',
+            'float yasdSconceFow = smoothstep(0.06, 0.22, yasdFowBase) * max(yasdLightFow, 0.38);',
             'if (uYasdLightCount > 0) {',
             '    vec3 yasdDynSum = vec3(0.0);',
             '    vec3 yasdSpecSum = vec3(0.0);',
-            '    vec3 yasdViewDir = yasdDlSafeNorm(cameraPosition - vWorldPos, vec3(0.0, 0.0, 1.0));',
             '    float yasdRough = clamp(roughnessFactor, 0.08, 1.0);',
             '    // GGX NDF uses yasdA2 (replaces Blinn-Phong yasdSpecPow)',
             '    float yasdA = yasdRough * yasdRough;',
             '    float yasdA2 = yasdA * yasdA;',
             '    float yasdNdv = max(0.05, dot(yasdN, yasdViewDir));',
             '    vec3 yasdF0 = mix(vec3(0.04), diffuseColor.rgb, clamp(metalnessFactor, 0.0, 1.0));',
-            '    float yasdLightFow = smoothstep(0.06, 0.34, max(yasdInstShade.r, max(yasdInstShade.g, yasdInstShade.b)));',
             `    for (int li = 0; li < ${MAX_LIGHTS}; li++) {`,
             '        if (li >= uYasdLightCount) break;',
             '        vec4 lp = uYasdLightPos[li];',
@@ -283,29 +288,34 @@
             '        if (att > 0.002) {',
             '            vec3 ld = toL * inversesqrt(max(0.001, d2));',
             '            float ndl = max(0.0, dot(yasdN, ld));',
-            '            if (ndl > 0.0005) {',
-            '                yasdDynSum += uYasdLightCol[li] * (att * ndl * 0.38);',
-            '                vec3 halfV = yasdDlSafeNorm(ld + yasdViewDir, yasdN);',
-            '                float ndh = max(0.0, dot(yasdN, halfV));',
-            '                float vdh = clamp(dot(yasdViewDir, halfV), 0.0, 1.0);',
-            '                float denom = (ndh * ndh) * (yasdA2 - 1.0) + 1.0;',
-            '                float dGgx = yasdA2 / max(0.001, 3.14159265 * denom * denom);',
-            '                vec3 fSchlick = yasdF0 + (vec3(1.0) - yasdF0) * pow(max(1e-4, 1.0 - vdh), 5.0);',
-            '                float specVis = 0.25 / max(0.08, ndl * yasdNdv + 0.18);',
-            '                yasdSpecSum += uYasdLightCol[li] * fSchlick * (att * ndl * min(1.6, dGgx * specVis) * 0.36);',
+            '            float ndlWrap = max(0.0, (dot(yasdN, ld) + 0.16) / 1.16);',
+            '            if (ndlWrap > 0.0005) {',
+            '                yasdDynSum += uYasdLightCol[li] * (att * ndlWrap * 0.38);',
+            '                if (ndl > 0.0005) {',
+            '                    vec3 halfV = yasdDlSafeNorm(ld + yasdViewDir, yasdN);',
+            '                    float ndh = max(0.0, dot(yasdN, halfV));',
+            '                    float vdh = clamp(dot(yasdViewDir, halfV), 0.0, 1.0);',
+            '                    float denom = (ndh * ndh) * (yasdA2 - 1.0) + 1.0;',
+            '                    float dGgx = yasdA2 / max(0.001, 3.14159265 * denom * denom);',
+            '                    vec3 fSchlick = yasdF0 + (vec3(1.0) - yasdF0) * pow(max(1e-4, 1.0 - vdh), 5.0);',
+            '                    float specVis = 0.25 / max(0.08, ndl * yasdNdv + 0.18);',
+            '                    yasdSpecSum += uYasdLightCol[li] * fSchlick * (att * ndl * min(1.6, dGgx * specVis) * 0.36);',
+            '                }',
             '            }',
             '        }',
             '    }',
-            '    reflectedLight.directDiffuse += diffuseColor.rgb * min(yasdDynSum, vec3(12.0)) * yasdLightFow;',
-            '    reflectedLight.directSpecular += min(yasdSpecSum, vec3(12.0)) * yasdLightFow;',
+            '    reflectedLight.directDiffuse += diffuseColor.rgb * min(yasdDynSum, vec3(12.0)) * yasdSconceFow;',
+            '    reflectedLight.directSpecular += min(yasdSpecSum, vec3(12.0)) * yasdSconceFow;',
             '}'
         ].join('\n');
     }
 
     /** Idempotent native-UV 16-light GGX shader hook for sculpted GLBs (never overrides vMapUv). */
-    function applyDynamicLightsHook(d3d, mat) {
+    function applyDynamicLightsHook(d3d, mat, opts = {}) {
         if (!d3d || !mat || mat._yasdDynLightHooked || mat._ws81PbrApplied) return false;
         mat._yasdDynLightHooked = true;
+        const useMonsterRim = Boolean(opts && opts.monsterRim === true);
+        const cacheTag = useMonsterRim ? 'yasd_dl16_v1_rim' : 'yasd_dl16_v1';
         const uniforms = createUniforms(d3d);
         if (!mat.userData) mat.userData = {};
         mat.userData.yasdDynLightUniforms = uniforms;
@@ -313,7 +323,7 @@
         if (!d3d._dynLightHookedMaterials.includes(mat)) d3d._dynLightHookedMaterials.push(mat);
 
         const prevCacheKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey.bind(mat) : null;
-        mat.customProgramCacheKey = () => (prevCacheKey ? `${prevCacheKey()}|yasd_dl16_v1` : 'yasd_dl16_v1');
+        mat.customProgramCacheKey = () => (prevCacheKey ? `${prevCacheKey()}|${cacheTag}` : cacheTag);
 
         const prevCompile = typeof mat.onBeforeCompile === 'function' ? mat.onBeforeCompile : null;
         mat.onBeforeCompile = (shader, renderer) => {
@@ -346,13 +356,20 @@
                     .replace(/vWorldPos/g, 'vYasdDlWp')
                     .replace(/\byasdN\b/g, 'yDlN')
                     .replace(/\byasdInstShade\b/g, 'yDlShade');
+                const rimGlsl = useMonsterRim ? [
+                    'float yRimDist = clamp(1.0 - length(cameraPosition - vYasdDlWp) / 26.0, 0.0, 1.0);',
+                    'float yRimF = pow(max(1e-5, 1.0 - max(0.0, dot(yDlN, yasdViewDir))), 2.8);',
+                    'vec3 yRimCol = min(vec3(0.28), mix(vec3(0.085, 0.095, 0.115), max(diffuseColor.rgb * 1.25, vec3(0.05)), 0.45));',
+                    'reflectedLight.indirectDiffuse += yRimCol * (yRimF * 0.42 * yRimDist * yasdSconceFow);'
+                ].join('\n') : '';
                 const glslInject = [
                     'vec3 yDlN = yasdDlSafeNorm(vYasdDlWn, vec3(0.0, 1.0, 0.0));',
                     'vec3 yDlShade = vec3(1.0);',
                     '#if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)',
                     '    yDlShade = vColor.rgb;',
                     '#endif',
-                    glslBody
+                    glslBody,
+                    rimGlsl
                 ].join('\n');
                 shader.fragmentShader = shader.fragmentShader
                     .replace('#include <common>', `#include <common>\nvarying vec3 vYasdDlWp;\nvarying vec3 vYasdDlWn;\n${getFragHeaderGlsl()}`)

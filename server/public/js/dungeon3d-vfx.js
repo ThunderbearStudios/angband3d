@@ -169,7 +169,13 @@
             return getRealmVfxProfile(realm !== undefined ? realm : this.realm);
         };
 
-        Dungeon3DProto.spawnFloatingText = function spawnFloatingText(text, worldPos, colorHex = '#ffcc00', scale = 1.0) {
+        const FT_SCATTER_X = [0, -0.16, 0.16, -0.28, 0.28];
+
+        Dungeon3DProto.spawnFloatingText = function spawnFloatingText(text, worldPos, colorHex = '#ffcc00', scale = 1.0, opts = null) {
+            if (scale && typeof scale === 'object') {
+                opts = scale;
+                scale = Number(opts.scale) || 1.0;
+            }
             this._floatingTextTexCache = this._floatingTextTexCache || new Map();
             const cacheKey = `${text}|${colorHex}`;
             let tex = this._floatingTextTexCache.get(cacheKey);
@@ -207,25 +213,60 @@
                 this._floatingTextTexCache.set(cacheKey, tex);
             }
 
+            const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            const wx = worldPos ? (Number(worldPos.x) || 0) : 0;
+            const wy = worldPos ? (Number(worldPos.y) || 0) : 0;
+            const wz = worldPos ? (Number(worldPos.z) || 0) : 0;
+            const prevMs = this._ftLastSpawnMs || 0;
+            const sameTarget = !Number.isFinite(this._ftLastTargetX) ||
+                ((wx - this._ftLastTargetX) * (wx - this._ftLastTargetX) + (wz - this._ftLastTargetZ) * (wz - this._ftLastTargetZ)) < 0.64;
+            if (prevMs > 0 && (nowMs - prevMs) <= 350 && sameTarget) {
+                this._ftBurstIdx = ((this._ftBurstIdx || 0) + 1) % FT_SCATTER_X.length;
+            } else {
+                this._ftBurstIdx = 0;
+            }
+            this._ftLastSpawnMs = nowMs;
+            this._ftLastTargetX = wx;
+            this._ftLastTargetZ = wz;
+
             let stackCount = 0;
             if (Array.isArray(this.floatingTexts) && worldPos) {
                 for (let i = 0; i < this.floatingTexts.length; i++) {
                     const ft = this.floatingTexts[i];
                     if (ft && ft.basePos && ft.elapsed < 0.35) {
-                        const dx = ft.basePos.x - worldPos.x;
-                        const dz = ft.basePos.z - worldPos.z;
+                        const dx = ft.basePos.x - wx;
+                        const dz = ft.basePos.z - wz;
                         if (dx * dx + dz * dz < 0.36) stackCount++;
                     }
                 }
             }
-            const stackedPos = worldPos.clone();
-            if (stackCount > 0) {
-                stackedPos.y += Math.min(4, stackCount) * 0.26;
+            const stackedPos = (worldPos && typeof worldPos.clone === 'function')
+                ? worldPos.clone()
+                : new THREE.Vector3(wx, wy, wz);
+            const scatterIdx = Math.max(this._ftBurstIdx || 0, stackCount);
+            if (scatterIdx > 0) {
+                stackedPos.x += FT_SCATTER_X[scatterIdx % FT_SCATTER_X.length];
+                stackedPos.y += Math.min(4, scatterIdx) * 0.09;
             }
+
+            const strText = String(text || '');
+            const colLow = String(colorHex || '').toLowerCase();
+            const isRedOrGold = colLow === '#ff3333' || colLow === '#ff4444' || colLow === '#ff9900' ||
+                colLow === '#ffd700' || colLow === '#ffcc00' || colLow === '#fde047' ||
+                colLow === '#ef4444' || colLow === '#f59e0b';
+            const numHitMatch = /^-?(\d+)/.exec(strText);
+            const dmgNum = numHitMatch ? Number(numHitMatch[1]) : 0;
+            const isCrit = Boolean(
+                (opts && opts.isCrit) ||
+                strText.includes('!') ||
+                /crit/i.test(strText) ||
+                (isRedOrGold && (dmgNum >= 20 || scale >= 1.2))
+            );
+            const initPunch = isCrit ? 1.38 : 1.0;
 
             const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true });
             const sprite = new THREE.Sprite(mat);
-            sprite.scale.set(1.4 * scale, 0.35 * scale, 1.0);
+            sprite.scale.set(1.4 * scale * initPunch, 0.35 * scale * initPunch, 1.0);
             sprite.position.copy(stackedPos);
 
             this.scene.add(sprite);
@@ -241,6 +282,9 @@
                 basePos: stackedPos,
                 baseScaleX: 1.4 * scale,
                 baseScaleY: 0.35 * scale,
+                isCrit: isCrit,
+                punchDuration: 0.16,
+                _punchDone: false,
                 material: mat
             });
         };
@@ -2221,6 +2265,22 @@
         };
 
         Dungeon3DProto.updateActiveVfx = function updateActiveVfx(delta) {
+            if (Array.isArray(this.floatingTexts) && this.floatingTexts.length > 0) {
+                for (let fi = 0; fi < this.floatingTexts.length; fi++) {
+                    const ft = this.floatingTexts[fi];
+                    if (!ft || !ft.isCrit || !ft.baseScaleX || !ft.sprite || !ft.sprite.scale) continue;
+                    const punchDur = ft.punchDuration || 0.16;
+                    if (ft.elapsed < punchDur) {
+                        const u = Math.min(1.0, Math.max(0.0, ft.elapsed / punchDur));
+                        const easeOut = 1.0 - Math.pow(1.0 - u, 3);
+                        const punch = 1.38 - 0.38 * easeOut;
+                        ft.sprite.scale.set(ft.baseScaleX * punch, ft.baseScaleY * punch, 1.0);
+                    } else if (!ft._punchDone) {
+                        ft._punchDone = true;
+                        ft.sprite.scale.set(ft.baseScaleX, ft.baseScaleY, 1.0);
+                    }
+                }
+            }
             if (!this.activeProjectiles || this.activeProjectiles.length === 0) return;
             const nowSec = (typeof performance !== 'undefined' && performance.now) ? (performance.now() * 0.001) : 0;
             for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {

@@ -195,9 +195,23 @@
     let _heroPivot = null;
     let _pedestalGroup = null;
     let _mixer = null;
+    const CAMERA_PRESETS = Object.freeze({
+        full: Object.freeze({ zoom: 1.0, camY: 1.06, lookY: 0.94 }),
+        upper: Object.freeze({ zoom: 0.72, camY: 1.42, lookY: 1.28 }),
+        bust: Object.freeze({ zoom: 0.72, camY: 1.42, lookY: 1.28 }),
+        head: Object.freeze({ zoom: 0.58, camY: 1.60, lookY: 1.52 }),
+        closeup: Object.freeze({ zoom: 0.58, camY: 1.60, lookY: 1.52 }),
+        hands: Object.freeze({ zoom: 0.74, camY: 1.12, lookY: 1.00 }),
+        feet: Object.freeze({ zoom: 0.72, camY: 0.46, lookY: 0.34 })
+    });
+
     let _yaw = 0.28;
     let _zoom = 1.0;
     let _camPreset = 'full';
+    let _camCurY = 1.06;
+    let _camCurZ = 3.55;
+    let _lookCurY = 0.94;
+    let _camInit = false;
     let _dragging = false;
     let _dragX = 0;
     let _pulseTimer = 0;
@@ -305,6 +319,10 @@
         _studioCamera = new T.PerspectiveCamera(34, 1.0, 0.1, 25);
         _studioCamera.position.set(0, 1.06, 3.55);
         _studioCamera.lookAt(0, 0.94, 0);
+        _camCurY = 1.06;
+        _camCurZ = 3.55;
+        _lookCurY = 0.94;
+        _camInit = true;
 
         const hemi = new T.HemisphereLight(0x8aa2c8, 0x10141c, 0.95);
         const key = new T.DirectionalLight(0xffe4b5, 2.35);
@@ -740,11 +758,20 @@
     function isHeroLoaded() { return Boolean(_currentHeroRoot); }
     function resetCamera() { _yaw = 0.28; _zoom = 1.0; _camPreset = 'full'; }
     function setCameraPreset(preset) {
-        if (preset === 'upper') { _camPreset = 'upper'; _zoom = 0.72; }
-        else if (preset === 'reset') { resetCamera(); }
-        else { _camPreset = 'full'; _zoom = 1.0; }
+        const key = String(preset || 'full').toLowerCase();
+        if (key === 'reset') { resetCamera(); return _camPreset; }
+        const cfg = CAMERA_PRESETS[key];
+        if (cfg) {
+            _camPreset = key;
+            _zoom = cfg.zoom;
+        } else {
+            _camPreset = 'full';
+            _zoom = CAMERA_PRESETS.full.zoom;
+        }
+        return _camPreset;
     }
-    function adjustZoom(deltaZ) { _zoom = Math.max(0.62, Math.min(1.45, _zoom + (Number(deltaZ) || 0))); }
+    function getCameraPreset() { return _camPreset; }
+    function adjustZoom(deltaZ) { _zoom = Math.max(0.54, Math.min(1.45, _zoom + (Number(deltaZ) || 0))); }
     function pulseEquipEffect() { _pulseTimer = 0.65; }
 
     function renderScissorPass(d3d, delta) {
@@ -783,10 +810,24 @@
 
         const aspect = vw / vh;
         _studioCamera.aspect = aspect;
-        const isUpper = _camPreset === 'upper' || _zoom < 0.85;
+        const presetCfg = CAMERA_PRESETS[_camPreset] || CAMERA_PRESETS.full;
         const fitZ = aspect < 0.62 ? (2.10 / Math.max(0.36, aspect)) : 3.55;
-        _studioCamera.position.set(0, isUpper ? 1.42 : 1.06 + (1.0 - _zoom) * 0.40, fitZ * _zoom);
-        _studioCamera.lookAt(0, isUpper ? 1.28 : 0.94, 0);
+        const targetCamY = _camPreset === 'full' ? (1.06 + (1.0 - _zoom) * 0.40) : presetCfg.camY;
+        const targetCamZ = fitZ * _zoom;
+        const targetLookY = _camPreset === 'full' ? 0.94 : presetCfg.lookY;
+        if (!_camInit || isReducedMotion()) {
+            _camCurY = targetCamY;
+            _camCurZ = targetCamZ;
+            _lookCurY = targetLookY;
+            _camInit = true;
+        } else {
+            const lerpAlpha = Math.min(1.0, 1.0 - Math.exp(-10.0 * dt));
+            _camCurY += (targetCamY - _camCurY) * lerpAlpha;
+            _camCurZ += (targetCamZ - _camCurZ) * lerpAlpha;
+            _lookCurY += (targetLookY - _lookCurY) * lerpAlpha;
+        }
+        _studioCamera.position.set(0, _camCurY, _camCurZ);
+        _studioCamera.lookAt(0, _lookCurY, 0);
         _studioCamera.updateProjectionMatrix();
 
         if (!_scratchScissor && typeof T.Vector4 === 'function') _scratchScissor = new T.Vector4();
@@ -845,6 +886,7 @@
         isHeroLoaded,
         resetCamera,
         setCameraPreset,
+        getCameraPreset,
         adjustZoom,
         pulseEquipEffect,
         renderScissorPass,

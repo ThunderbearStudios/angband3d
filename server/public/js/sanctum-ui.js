@@ -34,7 +34,8 @@
         cmd: ['M4 6h16', 'M4 12h16', 'M4 18h10'],
         pack: ['M6 7h12v13H6z', 'M9 7V5a3 3 0 0 1 6 0v2'],
         crt: ['M3 4h18v12H3z', 'M8 20h8', 'M12 16v4'],
-        close: ['M6 6l12 12', 'M18 6L6 18']
+        close: ['M6 6l12 12', 'M18 6L6 18'],
+        audio: ['M11 5L6 9H2v6h4l5 4V5z', 'M15.5 8.5a5 5 0 0 1 0 7', 'M18.5 6a8.5 8.5 0 0 1 0 12']
     });
 
     const RESIST_DEFS = Object.freeze([
@@ -76,6 +77,39 @@
         { id: 'feet', label: 'Feet', col: 'right', icon: 'feet', hints: ['feet', 'boot', 'greave', 'sandal'] },
         { id: 'ring2', label: 'Right Ring', col: 'right', icon: 'ring', hints: ['right hand', 'ring'] }
     ]);
+
+    const SOCKET_CAMERA_PRESETS = Object.freeze({
+        head: 'head',
+        helm: 'head',
+        amulet: 'head',
+        body: 'upper',
+        armor: 'upper',
+        cloak: 'upper',
+        light: 'upper',
+        shield: 'upper',
+        melee: 'hands',
+        weapon: 'hands',
+        bow: 'hands',
+        hands: 'hands',
+        gloves: 'hands',
+        ring1: 'hands',
+        ring2: 'hands',
+        ring_l: 'hands',
+        ring_r: 'hands',
+        feet: 'feet',
+        boots: 'feet'
+    });
+
+    function resolveSocketCameraPreset(slotId) {
+        if (!slotId) return 'full';
+        return SOCKET_CAMERA_PRESETS[String(slotId).toLowerCase()] || 'full';
+    }
+
+    function applyPaperdollCameraPreset(preset) {
+        _state.camPreset = preset || 'full';
+        const pd = getPaperdoll();
+        if (pd && typeof pd.setCameraPreset === 'function') pd.setCameraPreset(_state.camPreset);
+    }
 
     const _state = {
         open: false,
@@ -595,6 +629,29 @@
 
         const actions = el('div', 'sanctum-header-actions');
         const goldPill = el('div', 'sanctum-gold-pill', '0 Au');
+        const audioBtn = el('button', 'sanctum-btn-crt sanctum-btn-audio');
+        audioBtn.id = 'btn-sanctum-audio-config';
+        audioBtn.type = 'button';
+        audioBtn.setAttribute('aria-label', 'Audio Configuration');
+        audioBtn.setAttribute('aria-expanded', 'false');
+        audioBtn.title = 'Audio & Music Settings';
+        audioBtn.appendChild(svgEl('audio', 14, 'menu-svg'));
+        audioBtn.addEventListener('click', (e) => {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            const wp = root && (root.YasdWebPrimitives || root.YasdPrimitives);
+            if (wp && typeof wp.openPopover === 'function') {
+                wp.openPopover('quick-volume-popover', audioBtn);
+                return;
+            }
+            const qvp = typeof document !== 'undefined' ? document.getElementById('quick-volume-popover') : null;
+            if (!qvp) return;
+            if (qvp.classList) qvp.classList.remove('hidden');
+            if (typeof qvp.showPopover === 'function') {
+                try { qvp.showPopover({ source: audioBtn }); } catch (_) {
+                    try { qvp.showPopover(); } catch (_) {}
+                }
+            }
+        });
         const crtBtn = el('button', 'sanctum-btn-crt');
         crtBtn.id = 'sanctum-btn-crt';
         crtBtn.type = 'button';
@@ -608,7 +665,7 @@
         closeBtn.appendChild(svgEl('close', 14));
         closeBtn.appendChild(el('span', null, 'Esc'));
         closeBtn.addEventListener('click', () => hide());
-        actions.append(goldPill, crtBtn, closeBtn);
+        actions.append(goldPill, audioBtn, crtBtn, closeBtn);
         header.append(brand, nav, actions);
         shell.appendChild(header);
 
@@ -663,7 +720,21 @@
             const valEl = el('span', 'sock-val', 'Empty');
             meta.appendChild(valEl);
             btn.appendChild(meta);
-            btn.addEventListener('click', () => { _state.selectedSlotId = def.id; _state.inspSource = 'slot'; render(); });
+            btn.addEventListener('click', () => {
+                if (_state.inspSource === 'slot' && _state.selectedSlotId === def.id) {
+                    _state.selectedSlotId = null;
+                    _state.inspSource = 'pack';
+                    applyPaperdollCameraPreset('full');
+                } else {
+                    _state.selectedSlotId = def.id;
+                    _state.inspSource = 'slot';
+                    applyPaperdollCameraPreset(resolveSocketCameraPreset(def.id));
+                }
+                render();
+            });
+            btn.addEventListener('focus', () => {
+                applyPaperdollCameraPreset(resolveSocketCameraPreset(def.id));
+            });
             btn.addEventListener('contextmenu', (e) => {
                 e.preventDefault();
                 const sock = resolveEquipSlots(getPlayer(_state.frame), _state.realm).sockets.find((s) => s.id === def.id);
@@ -704,7 +775,7 @@
         for (const st of [{ id: 'pack', label: 'Pack' }, { id: 'quiver', label: 'Quiver' }, { id: 'ground', label: 'Floor' }]) {
             const b = el('button', 'sanctum-subtab', st.label);
             b.type = 'button';
-            b.addEventListener('click', () => { _state.subTab = st.id; _state.selectedIndex = 0; _state.inspSource = 'pack'; render(); });
+            b.addEventListener('click', () => { _state.subTab = st.id; _state.selectedIndex = 0; _state.inspSource = 'pack'; applyPaperdollCameraPreset('full'); render(); });
             subTabs.appendChild(b);
             subTabBtns.set(st.id, b);
         }
@@ -729,7 +800,7 @@
         for (const c of [{ id: 'all', label: 'All' }, { id: 'weapons', label: 'Weapons' }, { id: 'armor', label: 'Armor' }, { id: 'consumables', label: 'Supplies' }, { id: 'jewelry', label: 'Relics' }]) {
             const cp = el('button', 'sanctum-cat-pill', c.label);
             cp.type = 'button';
-            cp.addEventListener('click', () => { _state.category = c.id; _state.selectedIndex = 0; _state.inspSource = 'pack'; render(); });
+            cp.addEventListener('click', () => { _state.category = c.id; _state.selectedIndex = 0; _state.inspSource = 'pack'; applyPaperdollCameraPreset('full'); render(); });
             catBar.appendChild(cp);
             catBtns.set(c.id, cp);
         }
@@ -979,6 +1050,7 @@
                     }
                     _state.selectedIndex = i;
                     _state.inspSource = 'pack';
+                    applyPaperdollCameraPreset('full');
                     render();
                 });
                 row.addEventListener('dblclick', () => handlePrimaryItemAction(it, _state.subTab));
@@ -1584,6 +1656,7 @@
     return Object.freeze({
         resolveItemCategory,
         detectRarityClass,
+        resolveSocketCameraPreset,
         buildHeroStatsVm,
         buildSpellsVm,
         resolveEquipSlots,

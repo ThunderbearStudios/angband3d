@@ -294,15 +294,18 @@
         if (d3d._sconceHaloSystem) return d3d._sconceHaloSystem;
 
         const maxHalos = 64;
+        const bloomOn = Boolean(d3d._postFx && d3d._postFx.enabled && d3d._postFx.bloomPass);
         const geo = new THREE.PlaneGeometry(0.42, 0.42);
         const mat = new THREE.ShaderMaterial({
             uniforms: {
                 uColor: { value: new THREE.Color(0xff8a24) },
                 uTime: { value: 0 },
-                uOpacity: { value: 0.085 }
+                uOpacity: { value: bloomOn ? 0.085 : 0.104 },
+                uScale: { value: bloomOn ? 1.0 : 1.18 }
             },
             vertexShader: [
                 'uniform float uTime;',
+                'uniform float uScale;',
                 'varying vec2 vUv;',
                 'varying float vSeed;',
                 'void main() {',
@@ -316,7 +319,7 @@
                 '    vec4 mvPos = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);',
                 '  #endif',
                 '  float pulse = 0.92 + 0.08 * sin(uTime * 5.2 + vSeed * 19.0);',
-                '  mvPos.xy += position.xy * pulse;',
+                '  mvPos.xy += position.xy * (pulse * uScale);',
                 '  mvPos.z += 0.16;',
                 '  gl_Position = projectionMatrix * mvPos;',
                 '}'
@@ -477,12 +480,16 @@
             }
         }
         if (d3d._sconceHaloSystem && d3d._sconceHaloSystem.mat && d3d._sconceHaloSystem.mat.uniforms) {
-            d3d._sconceHaloSystem.mat.uniforms.uTime.value = timeSec;
-            if (d3d._sconceHaloSystem.mat.uniforms.uColor) {
+            const haloU = d3d._sconceHaloSystem.mat.uniforms;
+            const bloomOn = Boolean(d3d._postFx && d3d._postFx.enabled && d3d._postFx.bloomPass);
+            haloU.uTime.value = timeSec;
+            if (haloU.uOpacity) haloU.uOpacity.value = bloomOn ? 0.085 : 0.104;
+            if (haloU.uScale) haloU.uScale.value = bloomOn ? 1.0 : 1.18;
+            if (haloU.uColor) {
                 const haloHex = (realm === 'ryod' && d3d.currentBiome && typeof d3d.currentBiome.torchColor === 'number')
                     ? d3d.currentBiome.torchColor
                     : (REALM_SCONCE_HALO_COLORS[realm] || 0xff9b3d);
-                d3d._sconceHaloSystem.mat.uniforms.uColor.value.setHex(haloHex);
+                haloU.uColor.value.setHex(haloHex);
             }
         }
         tickAmbientEcology(d3d, timeSec);

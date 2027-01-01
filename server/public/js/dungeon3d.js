@@ -9731,19 +9731,19 @@ class Dungeon3D {
                         `{
                             float yN2 = dot(${nVar}, ${nVar});
                             vec3 nUp = yN2 > 1e-8 ? (${nVar} * inversesqrt(yN2)) : vec3(0.0, 1.0, 0.0);
-                            float dorsal = clamp(nUp.y * 0.5 + 0.5, 0.0, 1.0);
-                            float counterShade = mix(0.68, 1.06, dorsal);
+                            float counterShade = mix(0.72, 1.08, clamp(nUp.y * 0.5 + 0.5, 0.0, 1.0));
                             float yV2 = dot(vViewPosition, vViewPosition);
                             vec3 vDir = yV2 > 1e-8 ? (vViewPosition * inversesqrt(yV2)) : vec3(0.0, 0.0, 1.0);
-                            float sssRim = pow(max(1e-5, 1.0 - max(0.0, dot(nUp, vDir))), 2.6) * 0.14;
-                            gl_FragColor.rgb = gl_FragColor.rgb * counterShade + gl_FragColor.rgb * sssRim;
+                            float rimW = pow(max(1e-5, 1.0 - max(0.0, dot(nUp, vDir))), 2.6) * 0.42 * clamp(1.0 - sqrt(yV2) / 26.0, 0.0, 1.0);
+                            vec3 rimTint = mix(vec3(0.085, 0.095, 0.115), max(gl_FragColor.rgb * 1.4, vec3(0.06)), 0.45);
+                            gl_FragColor.rgb = gl_FragColor.rgb * counterShade + rimTint * rimW;
                         }
                         ${anchor}`
                     );
                 };
             }
             m.onBeforeCompile = this._countershadeOnBeforeCompile;
-            m.customProgramCacheKey = () => 'tb_countershade_v2';
+            m.customProgramCacheKey = () => 'tb_countershade_v3';
         }
         m.needsUpdate = true;
     }

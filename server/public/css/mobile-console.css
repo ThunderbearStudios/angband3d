@@ -145,12 +145,15 @@ html.yasd-handheld #app-container #top-message-banner {
     right:calc(168px + var(--hh-safe-right));
     width:auto;
     max-width:none;
-    height:44px;
-    min-height:44px;
+    height:auto;
+    min-height:28px;
     margin:0;
-    padding:0 10px;
+    padding:4px 10px;
     display:flex;
     align-items:center;
+    line-height:1.3;
+    box-sizing:border-box;
+    overflow:hidden;
     background:var(--hh-bg-surface);
     border:1px solid var(--hh-border);
     border-radius:6px;
@@ -171,7 +174,12 @@ html.yasd-handheld #app-container #top-message-banner.banner-suppressed {
 }
 
 html.yasd-handheld #app-container #top-message-banner #message-text {
+    display:block;
     color:var(--hh-ink);
+    font-size:12px;
+    line-height:1.3;
+    margin:0;
+    padding:0;
     white-space:nowrap;
     overflow:hidden;
     text-overflow:ellipsis;
@@ -1197,12 +1205,25 @@ html.yasd-handheld.is-portrait #app-container #top-message-banner {
     top: calc(48px + var(--hh-safe-top));
     left: calc(6px + var(--hh-safe-left));
     right: calc(6px + var(--hh-safe-right));
-    height: 24px;
-    min-height: 24px;
-    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    height: auto;
+    min-height: 28px;
+    line-height: 1.3;
+    padding: 4px 10px;
+    box-sizing: border-box;
+    overflow: hidden;
     pointer-events: none;
-    background: rgba(14, 17, 23, 0.78);
-    font-size: 0.6875rem;
+    background: rgba(14, 17, 23, 0.86);
+    font-size: 0.75rem;
+    z-index: 32;
+}
+
+html.yasd-handheld.is-portrait #app-container #top-message-banner #message-text {
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    padding-left: 0;
 }
 
 html.yasd-handheld.is-portrait #app-container #viewport-canvas,
@@ -1262,7 +1283,7 @@ html.yasd-handheld.is-portrait .ftue-coachmark-pill {
 }
 
 html.yasd-handheld.is-portrait #yasd-compass-tape {
-    top: calc(74px + var(--hh-safe-top));
+    top: calc(78px + var(--hh-safe-top));
     left: 50%;
     transform: translateX(-50%);
     width: min(220px, 58vw);
@@ -1271,11 +1292,91 @@ html.yasd-handheld.is-portrait #yasd-compass-tape {
 }
 
 html.yasd-handheld.is-portrait .w6-survival-strip {
-    top: calc(100px + var(--hh-safe-top));
+    top: calc(104px + var(--hh-safe-top));
     left: 6px;
     right: auto;
     transform: none;
     justify-content: flex-start;
     max-width: calc(100vw - 12px);
+}
+
+html.yasd-handheld #app-container #yasd-threat-roster {
+    top: calc(156px + var(--hh-safe-top));
+    right: calc(12px + var(--hh-safe-right));
+    left: auto;
+    width: min(210px, calc(100vw - 24px));
+    max-width: min(210px, calc(100vw - 24px));
+    gap: 3px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html.yasd-handheld #app-container #yasd-threat-roster .w6-threat-row {
+    padding: 3px 6px;
+    gap: 5px;
+    min-height: 26px;
+    font-size: 11px;
+    border-radius: 6px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html.yasd-handheld #app-container #yasd-threat-roster .w6-threat-glyph {
+    font-size: 12px;
+    min-width: 12px;
+}
+
+html.yasd-handheld #app-container #yasd-threat-roster .w6-threat-dist {
+    font-size: 11px;
+}
+
+@media (max-width: 600px) {
+    html:not(.yasd-handheld) #app-container #top-message-banner {
+        top: calc(48px + var(--safe-top, 0px));
+        left: calc(6px + var(--safe-left, 0px));
+        right: calc(6px + var(--safe-right, 0px));
+        width: auto;
+        height: auto;
+        min-height: 28px;
+        display: flex;
+        align-items: center;
+        line-height: 1.3;
+        padding: 4px 10px;
+        box-sizing: border-box;
+        overflow: hidden;
+        z-index: 32;
+    }
+
+    html:not(.yasd-handheld) #app-container #top-message-banner #message-text {
+        display: block;
+        font-size: 0.75rem;
+        line-height: 1.3;
+        padding-left: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        width: 100%;
+    }
+
+    #app-container #yasd-threat-roster {
+        top: calc(156px + var(--safe-top, 0px));
+        right: calc(12px + var(--safe-right, 0px));
+        left: auto;
+        width: min(210px, calc(100vw - 24px));
+        max-width: min(210px, calc(100vw - 24px));
+        gap: 3px;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    #app-container #yasd-threat-roster .w6-threat-row {
+        padding: 3px 6px;
+        gap: 5px;
+        min-height: 26px;
+        font-size: 11px;
+        border-radius: 6px;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
 }
 }
